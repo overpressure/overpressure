@@ -199,6 +199,14 @@ h3 {
   border-color: var(--primary-hover);
 }
 
+/* An answer that erases or deletes: red, also over .primary. */
+.btn.danger,
+.btn.danger:hover:not(:disabled) {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--bg);
+}
+
 .btn.secondary {
   background: var(--button);
 }
