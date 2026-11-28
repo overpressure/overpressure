@@ -254,7 +254,7 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 11px 12px 15px; /* room for the bar below the line, as much over it as under it */
+    padding: 9px 12px 13px; /* room for the bar below the line, as much over it as under it */
   }
 
   .task.running {
@@ -263,7 +263,7 @@
 
   .tmark {
     width: 16px;
-    height: 20px;
+    height: 24px; /* the task line's height: the mark centred on the title */
     flex-shrink: 0;
     display: grid;
     place-items: center;
@@ -337,7 +337,7 @@
     position: absolute;
     left: 38px;
     right: 12px;
-    bottom: 6px;
+    bottom: 5px;
     height: 3px;
     border-radius: 2px;
     background: var(--track);
