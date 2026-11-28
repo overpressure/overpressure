@@ -164,34 +164,26 @@ export function overall(state: RunState): Overall {
 }
 
 /** How long what is left takes, by the plan's estimates: seconds, and whether a task without one makes it more. */
+/** The time left, from the plan's estimates. */
 export interface Left {
   seconds: number;
-  /** A task left has no estimate: it takes at least this long. */
-  atLeast: boolean;
 }
 
-/** The tasks not finished yet, a running one by what of it is left (its reported fraction, else all of it). */
+/** A stage's time left: its tasks' estimates, a running one by what of it is left. A task without an estimate (a
+ *  question, a short check) takes no time worth telling. */
 export function stageLeft(stage: StageState): Left {
   let seconds = 0;
-  let atLeast = false;
   for (const task of stage.tasks) {
-    if (FINISHED.includes(task.status)) continue;
-    if (task.seconds === null) {
-      atLeast = true;
-      continue;
-    }
+    if (FINISHED.includes(task.status) || task.seconds === null) continue;
     const share = task.status === "running" && task.fraction !== null ? 1 - Math.min(Math.max(task.fraction, 0), 1) : 1;
     seconds += task.seconds * share;
   }
-  return { seconds, atLeast };
+  return { seconds };
 }
 
-/** What the whole run has left. */
+/** The run's time left: its stages'. */
 export function runLeft(state: RunState): Left {
-  return state.stages.map(stageLeft).reduce(
-    (sum, left) => ({ seconds: sum.seconds + left.seconds, atLeast: sum.atLeast || left.atLeast }),
-    { seconds: 0, atLeast: false },
-  );
+  return { seconds: state.stages.map(stageLeft).reduce((sum, left) => sum + left.seconds, 0) };
 }
 
 /** When something happened, in words: "today at 14:02", "yesterday at 09:15", "on 3 November at 18:40". */
@@ -213,10 +205,10 @@ export function when(at: string, now: Date = new Date()): string {
 
 /** A time in words: "under a minute", "about 6 min", "about 1 h 20 min"; "" for nothing known. */
 export function duration(left: Left): string {
-  const { seconds, atLeast } = left;
+  const { seconds } = left;
   if (seconds <= 0) return "";
-  const about = atLeast ? "at least" : "about";
-  if (seconds < 60) return atLeast ? "at least a minute" : "under a minute";
+  const about = "about";
+  if (seconds < 60) return "under a minute";
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${about} ${minutes} min`;
   const hours = Math.floor(minutes / 60);
