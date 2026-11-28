@@ -67,6 +67,21 @@
     return { tone: "", title: ready.title, text: workflow?.summary ?? "" };
   });
 
+  /** The one sentence the questions' card starts with: how the last run ended and where it goes on, or what the
+   *  workflow does. */
+  const context = $derived.by((): string => {
+    const inTask = where ? `, in “${where}”` : "";
+    if (fromTitle) return `It runs again from “${fromTitle}”.`;
+    if (complete) return "Every stage is done: it runs them all again, skipping what is still on the headset.";
+    if (earlier?.status === "failed")
+      return `The last run failed ${at}${inTask}${earlier.error ? `: ${earlier.error}` : ""}. It tries again from there.`;
+    if (earlier?.status === "stopped") return `The last run stopped ${at}${inTask}. It goes on from there.`;
+    if (earlier?.status === "running" || (begun && !earlier))
+      return `The last run did not finish${inTask}. It goes on from there.`;
+    return workflow?.summary ?? "";
+  });
+  let showStages = $state(false);
+
   // After a failure the engine's words say "Press Retry": the button says so too.
   const primary = $derived(
     complete ? `${ready.title} again` : earlier?.status === "failed" ? "Retry" : begun ? "Continue" : "Start",
@@ -123,76 +138,80 @@
 
 
 <div class="ready">
-  <section class="status" class:good={said.tone === "good"} class:bad={said.tone === "bad"}>
-    <div class="head">
-      {#if said.tone}
-        <span class="sign {said.tone}"><Icon name={said.tone === "good" ? "check" : "alert"} size={20} /></span>
-      {/if}
-      <div class="words">
-        <p class="eyebrow">{app.headset?.name ?? "Headset"} · {ready.title}</p>
-        <h2>{said.title}</h2>
-        {#if said.text}<p class="text">{said.text}</p>{/if}
-      </div>
-    </div>
-
-    {#if earlier?.error && !complete}
-      <div class="why">
-        <b>{earlier.error}</b>
-        {#if earlier.where}<span>{earlier.where}</span>{/if}
-      </div>
-    {:else if earlier?.status === "stopped" && earlier.where && !complete}
-      <p class="text">{earlier.where}</p>
-    {/if}
-
-    {#if begun}
-      <StageBar stages={bar} label="{done} of {statuses.length} stages done" />
-    {/if}
-    <div class="facts">
-      {#if begun}
-        <span class="strong">{done} of {statuses.length} stages done</span>
-        {#if left && !complete}<span>{left} left</span>{/if}
-      {:else}
-        <span class="strong">{statuses.length} {statuses.length === 1 ? "stage" : "stages"}</span>
-        {#if left}<span>{left}</span>{/if}
-      {/if}
-      {#if workflow?.erases && !begun}
-        <span class="erases"><Icon name="alert" size={13} /> Erases the headset</span>
-      {/if}
-    </div>
-
-    {#if begun && !complete && next}
-      <p class="hint">
-        {primary} picks up at “{next.title}”. What is done is not done again, unless its result is gone.
-      </p>
-    {/if}
-
-    {#if fromTitle}
-      <p class="hint">
-        It runs again from “{fromTitle}”. <button class="link" onclick={() => (from = "")}>Undo</button>
-      </p>
-    {/if}
-
-    <div class="actions">
-      {#if reached && !asks}<span class="aside">Open a stage to run it again from there.</span>{/if}
-      <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
-      {#if !asks}
-        <button class="btn primary" bind:this={button} disabled={busy} onclick={go}>{primary}</button>
-      {/if}
-    </div>
-  </section>
-
   {#if asks}
     <Questions
       questions={ready.questions}
+      eyebrow="{app.headset?.name ?? 'Headset'} · {ready.title}"
+      {context}
+      bad={earlier?.status === "failed" && !complete}
       start={fromTitle ? "Run it again" : primary}
       {busy}
       onstart={(answers, remember) => void begin(answers, remember)}
     />
-    <details class="stages">
-      <summary>The stages ({shown.stages.length})</summary>
-      <StageList run={shown} active={now.stage} {again} />
-    </details>
+    <div class="under">
+      <button class="btn ghost" onclick={() => app.leaveRun()}><Icon name="left" /> Back</button>
+      <span class="grow"></span>
+      {#if from}<button class="link" onclick={() => (from = "")}>Not from “{fromTitle}”</button>{/if}
+      <button class="link" aria-expanded={showStages} onclick={() => (showStages = !showStages)}
+        >{showStages ? "Hide what it does" : `What it does (${shown.stages.length} stages)`}</button
+      >
+    </div>
+    {#if showStages}
+      <section class="list" aria-label="Stages">
+        <StageList run={shown} active={now.stage} {again} />
+      </section>
+    {/if}
   {:else}
+    <section class="status" class:good={said.tone === "good"} class:bad={said.tone === "bad"}>
+      <div class="head">
+        {#if said.tone}
+          <span class="sign {said.tone}"><Icon name={said.tone === "good" ? "check" : "alert"} size={20} /></span>
+        {/if}
+        <div class="words">
+          <p class="eyebrow">{app.headset?.name ?? "Headset"} · {ready.title}</p>
+          <h2>{said.title}</h2>
+          {#if said.text}<p class="text">{said.text}</p>{/if}
+        </div>
+      </div>
+
+      {#if earlier?.error && !complete}
+        <div class="why">
+          <b>{earlier.error}</b>
+          {#if earlier.where}<span>{earlier.where}</span>{/if}
+        </div>
+      {:else if earlier?.status === "stopped" && earlier.where && !complete}
+        <p class="text">{earlier.where}</p>
+      {/if}
+
+      {#if begun}
+        <StageBar stages={bar} label="{done} of {statuses.length} stages done" />
+      {/if}
+      <div class="facts">
+        {#if begun}
+          <span class="strong">{done} of {statuses.length} stages done</span>
+          {#if left && !complete}<span>{left} left</span>{/if}
+        {:else}
+          <span class="strong">{statuses.length} {statuses.length === 1 ? "stage" : "stages"}</span>
+          {#if left}<span>{left}</span>{/if}
+        {/if}
+        {#if workflow?.erases && !begun}
+          <span class="erases"><Icon name="alert" size={13} /> Erases the headset</span>
+        {/if}
+      </div>
+
+      {#if begun && !complete && next}
+        <p class="hint">
+          {primary} picks up at “{next.title}”. What is done is not done again, unless its result is gone.
+        </p>
+      {/if}
+
+      <div class="actions">
+        {#if reached}<span class="aside">Open a stage to run it again from there.</span>{/if}
+        <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
+        <button class="btn primary" bind:this={button} disabled={busy} onclick={go}>{primary}</button>
+      </div>
+    </section>
+
     <section class="list" aria-label="Stages">
       <StageList run={shown} active={now.stage} {again} />
     </section>
@@ -318,19 +337,20 @@
     line-height: 1.5;
   }
 
-  .stages summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 4px;
+  .under {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 4px;
   }
 
-  .stages[open] summary {
-    margin-bottom: 8px;
+  .grow {
+    flex: 1;
   }
 
   .link {
     color: var(--blue-text);
+    font-size: 13px;
     font-weight: 600;
   }
 

@@ -274,13 +274,14 @@ settings; the window's title bar names overpressure.
   *Start*, *Continue*, *Retry* after a failure, or *Install again* (every stage) once all are done; below, the
   stages as that run left them, and a stage it reached offers *Run again from here*. What is done is not done
   again unless its result is gone: each task's done check decides. What the workflow asks
-  (`Headset.questions`) is answered there first, under *Before you start*, so the run goes on without the owner:
-  one question at a time with a count and a bar of steps, its first sentence shown and the rest under *More*,
-  and the button is the answer: *It's done* for what to do first (plug the headset in), the consent's own words
-  in red, *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from Settings: a kept password or key is
-  never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi). The last question's button starts the
-  run; the stages are folded away meanwhile, and a stage chosen there runs again from it once they are
-  answered. What the look shows already is not asked: a headset connected and answering skips *Connect your
+  (`Headset.questions`) is answered there first, so the run goes on without the owner, and the page is then one
+  card and nothing else: the headset and the workflow with the question's count, one sentence on the last run
+  (where it stopped or failed, and that it goes on from there) or on what the workflow does, and one question at
+  a time, its first sentence shown and the rest under *More*. The button is the answer: *It's done* for what to
+  do first (plug the headset in), the consent's own words in red, *Next* or *Skip* for a form (Wi-Fi and the SSH
+  key, filled in from Settings: a kept password or key is never shown, the start fills it in; *Keep it in
+  Settings* for the Wi-Fi). The last question's button starts the run. Under the card only *Back* and *What it
+  does*, which shows the stages; a stage chosen there runs again from it once the questions are answered. What the look shows already is not asked: a headset connected and answering skips *Connect your
   headset*. *Retry* and *Start again* take the same answers again (in the app's memory only).
 - **A run:** one column, read from the top. The status card names what happens now (the running task, its
   progress in words), the stage (*Stage 2 of 4*), a bar split into the stages, the share done, the time left

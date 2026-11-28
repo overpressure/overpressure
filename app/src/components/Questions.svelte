@@ -10,6 +10,12 @@
 
   interface Props {
     questions: Question[];
+    /** What the card is about: the headset and the workflow (PICO 4 · Install). */
+    eyebrow: string;
+    /** One sentence before the first question: how the last run ended, or what the workflow does. */
+    context?: string;
+    /** A context that says something failed. */
+    bad?: boolean;
     /** What the last step's button says: Start, Continue, Retry, … */
     start: string;
     /** Start with these answers; the Wi-Fi typed here is kept first when rememberWifi. */
@@ -17,7 +23,7 @@
     busy?: boolean;
   }
 
-  let { questions, start, onstart, busy = false }: Props = $props();
+  let { questions, eyebrow, context = "", bad = false, start, onstart, busy = false }: Props = $props();
 
   const PSK = { least: 8, most: 63 };
   const ICONS: Record<Question["kind"], IconName> = { action: "plug", confirm: "alert", form: "settings" };
@@ -95,11 +101,12 @@
   }
 </script>
 
-<section class="questions" aria-labelledby="before-title">
+<section class="questions" aria-label="{eyebrow}: before it starts">
   <div class="top">
-    <h3 id="before-title">Before you start</h3>
-    <span class="count">{step + 1} of {questions.length}</span>
+    <p class="eyebrow">{eyebrow}</p>
+    <span class="count">Question {step + 1} of {questions.length}</span>
   </div>
+  {#if context && step === 0}<p class="context" class:bad>{context}</p>{/if}
   <div class="dots" aria-hidden="true">
     {#each questions as each, i (each.id)}<span class:done={i < step} class:now={i === step}></span>{/each}
   </div>
@@ -169,7 +176,7 @@
   .questions {
     display: grid;
     gap: 12px;
-    padding: 18px 20px 16px;
+    padding: 20px 24px 18px;
     border: 1px solid var(--line);
     border-radius: 14px;
     background: var(--panel);
@@ -181,9 +188,21 @@
     justify-content: space-between;
   }
 
-  h3 {
-    font-size: 15px;
-    font-weight: 650;
+  .eyebrow {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .context {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .context.bad {
+    color: var(--bad-text);
   }
 
   .count {
