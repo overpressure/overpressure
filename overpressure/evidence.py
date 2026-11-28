@@ -17,12 +17,12 @@ import subprocess
 import time
 from http import HTTPStatus
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Callable, TypeVar
+from typing import IO, TYPE_CHECKING, Any, TypeVar
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 if TYPE_CHECKING:
     import os
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from email.message import Message
 
 T = TypeVar("T")
@@ -48,7 +48,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def utc() -> str:
     """Return the current time in UTC, as the result records it."""
-    return dt.datetime.now(dt.timezone.utc).isoformat()
+    return dt.datetime.now(dt.UTC).isoformat()
 
 
 def require(condition: object, message: str) -> None:
@@ -146,7 +146,7 @@ class Runner:
         while time.monotonic() < deadline:
             try:
                 return operation(max(0.1, min(10, deadline - time.monotonic())))
-            except (ValueError, OSError) as exc:  # noqa: PERF203  # each attempt may fail until the deadline
+            except (ValueError, OSError) as exc:  # each attempt may fail until the deadline
                 last = str(exc)
                 time.sleep(min(2, max(0, deadline - time.monotonic())))
         msg = f"Timed out waiting for {name}: {last}"

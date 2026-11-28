@@ -9,7 +9,7 @@ pull requests.
 
 ## A new headset
 
-overpressure is built for more than one headset: the installer, the window, the build container and the formats
+overpressure is built for more than one headset: the app, the installer's engine, the build container and the formats
 Android-based headsets share are generic, and a headset is a repository of its own with its plan, images and
 drivers, dropped into `devices/`. [docs/adding-a-headset.md](docs/adding-a-headset.md) walks through it; open an
 issue early, so the generic parts can grow where your headset needs them.
@@ -17,9 +17,9 @@ issue early, so the generic parts can grow where your headset needs them.
 ## A bug
 
 Open an issue with the bug template in the repository it concerns: a headset's system, drivers or install
-steps in its own ([the PICO 4's](https://github.com/overpressure/phoenix/issues/new/choose)), the installer
-window, the command line or the generic tooling here. Attach the headset's support bundle (the PICO 4's:
-`python -m overpressure dev support-bundle`). Its identifiers are masked, and it is plain text: read it first.
+steps in its own ([the PICO 4's](https://github.com/overpressure/phoenix/issues/new/choose)), the app, the
+command line or the generic tooling here. Attach the headset's support bundle (the PICO 4's:
+`overpressure dev support-bundle`). Its identifiers are masked, and it is plain text: read it first.
 
 ## A change
 
@@ -30,8 +30,8 @@ window, the command line or the generic tooling here. Attach the headset's suppo
 - Work on a branch and open a pull request against `main` of the repository you change (this one, or a
   headset's such as [overpressure/phoenix](https://github.com/overpressure/phoenix)), titled as a conventional
   commit; it is merged by rebase or squash, and `main` takes no direct pushes. CI has to pass: here the host
-  tests on Linux with Python 3.9 and 3.13 (a system Python may be either) and on Windows and macOS with 3.12
-  (what the start scripts install), `make lint` (ruff and ty through uv:
+  tests on Linux with Python 3.12 (the app's) and 3.13 and on Windows and macOS with 3.12, the command line's
+  Rust on all three, `make lint` (ruff and ty through uv:
   [docs/tool.md](docs/tool.md#development)), shellcheck, the link check, the private-data scan, and the tests
   of each headset's `main` and of its oldest supported release against the change; a headset's CI runs its
   own tests, lint and checks against this repository's `main`.

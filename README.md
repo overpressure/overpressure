@@ -61,43 +61,47 @@ publishes no image and no vendor file: you build your own from the makers' publi
 ## Quick start
 
 **You need** the headset and a USB-C data cable, and a computer with Windows, macOS or Linux and an internet
-connection (the PICO 4 builds its own system through it). On Linux also your distribution's Tk for Python (`python3-tk`; Fedora `python3-tkinter`, Arch
-`tk`), or the window looks rough, and its Android udev rules (Arch `android-udev`, Debian `android-udev-rules`)
-for USB access to the headset; the installer's first stage checks both and says what to install. The disk space and time the install takes are in the headset's README.
+connection (the PICO 4 builds its own system through it). On Linux also your distribution's Android udev rules
+(Arch `android-udev`, Debian `android-udev-rules`) for USB access to the headset; the installer's first stage checks
+them and says what to install. The disk space and time the install takes are in the headset's README.
 
-1. Download the newest release's zip from [the releases](https://github.com/overpressure/overpressure/releases)
-   and unpack it (while there is no stable release, the newest is a beta, marked *Pre-release*). A newer
-   overpressure unpacks beside the one before: on its first start it offers to bring your settings, your
-   headset's backup and what the installer knows over ([how](docs/tool.md#a-newer-overpressure)).
-2. Start the installer: double-click `Install.cmd` (Windows) or `Install.command` (macOS; the first time
-   right-click, *Open*), or run `sh install.sh` (Linux). It fetches its own Python into `cache/`; nothing is
-   installed on the computer.
+1. Download the app for your computer from [the releases](https://github.com/overpressure/overpressure/releases)
+   (while there is no stable release, the newest is a beta, marked *Pre-release*): Windows
+   `overpressure-app-windows-x86_64.setup.exe`, macOS `overpressure-app-darwin-aarch64.app.tar.gz` (unpack it and
+   move `overpressure.app` to Applications; the first time right-click, *Open*), Linux
+   `overpressure-app-linux-x86_64.AppImage` (make it executable). On Windows run the installer: it needs no
+   administrator rights. The app brings its own Python; nothing else is installed on the computer.
+2. Start overpressure. On its first start it offers to bring over what an earlier overpressure folder holds: your
+   settings, your headset's backup and what the installer knows ([how](docs/tool.md#a-newer-overpressure)). It
+   updates itself when a newer release is out.
 3. Accept the disclaimer and choose your headset. The first time, **Download** fetches its newest stable
    release (or a beta, a preview of its development state, an older release) into `devices/`.
 4. Choose what to do: **Install**, **Upgrade** or **Restore to stock**. Each is a few stages with one button
    each, and goes on where it stopped when started again.
 
 Stuck, or not sure? Ask in the [Help room](https://matrix.to/#/#overpressure-help:matrix.org) of the project's
-Matrix space. A bug goes to its headset's issues (the headset's README says how), with the logs the window saves.
+Matrix space. A bug goes to its headset's issues (the headset's README says how), with the logs the app saves (*Save logs*).
 
 ## For developers
 
-Everything the window does, the command line does too ([docs/tool.md](docs/tool.md)); Python 3.9+, from the
+Everything the app does, the command line does too ([docs/tool.md](docs/tool.md#the-command-line)): the app's
+executable runs it with the app's own Python (`overpressure doctor`; on Windows the installer puts it on your
+`PATH`). A development checkout runs it with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer, from the
 repository root:
 
 ```sh
-python -m overpressure headset list  # the headsets there are, and which release devices/ holds
-python -m overpressure headset add phoenix  # download its newest stable release, never a beta (--channel beta|preview, --version V, --branch NAME)
-python -m overpressure headset update phoenix  # what its channel offers now, when newer
-python -m overpressure devices       # the headsets in devices/, and those this version cannot run
-python -m overpressure doctor        # what this computer lacks, with fixes
-python -m overpressure gui           # the window (--advanced: every step, one click each)
-python -m overpressure install       # the installer in a terminal; also upgrade, restore
-python -m overpressure steps         # the headset's steps and the command lines they run
-python -m unittest                   # the tool's host tests and each downloaded headset's, in seconds; make lint: ruff and ty
+uv run python -m overpressure headset list  # the headsets there are, and which release devices/ holds
+uv run python -m overpressure headset add phoenix  # its newest stable release, never a beta (--channel beta|preview, --version V, --branch NAME)
+uv run python -m overpressure headset update phoenix  # what its channel offers now, when newer
+uv run python -m overpressure devices       # the headsets in devices/, and those this version cannot run
+uv run python -m overpressure doctor        # what this computer lacks, with fixes
+uv run python -m overpressure install       # the installer in a terminal; also upgrade, restore
+uv run python -m overpressure steps         # the headset's steps and the command lines they run
+uv run python -m unittest                   # the tool's host tests and each downloaded headset's, in seconds; make lint: ruff and ty
+cd app && pnpm install && pnpm tauri dev    # the app from the checkout, with its demo engine
 ```
 
-`overpressure/` is the generic tool: the installer, the window, the build container, the formats Android-based
+`overpressure/` is the generic tool: the installer's engine, the build container, the formats Android-based
 headsets share. `devices/<codename>/` holds one headset each, downloaded or a Git clone of its repository
 (`git clone https://github.com/overpressure/phoenix devices/phoenix`): its plan, images and drivers. A new
 headset is a repository of its own and an entry in the catalogue ([adding a headset](docs/adding-a-headset.md)). Device data, vendor files and builds

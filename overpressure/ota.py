@@ -31,13 +31,13 @@ import zlib
 from concurrent import futures
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Callable, TypeVar, cast
+from typing import IO, TYPE_CHECKING, Any, cast
 
 from . import payload, progress, web
 
 if TYPE_CHECKING:
     import os
-    from collections.abc import Generator, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 
 CHUNK = 8 * 1024 * 1024
 #: Range requests one member downloads with at once: PICO's server gives each connection about 3 MB/s.
@@ -185,15 +185,12 @@ class PinnedMember:
     sha256: str
 
 
-P = TypeVar("P", bound=PinnedMember)
-
-
 def read_pinned(item: PinnedMember, log: Callable[[str], None] = print) -> bytes:
     """Return a pinned member's data, read from its zip over HTTP ranges (CRC-32 checked, not yet the hash)."""
     return read_member(payload.open_source(item.url, log), item.member, log)
 
 
-def fetch_pinned(
+def fetch_pinned[P: PinnedMember](
     item: P, path: Path, log: Callable[[str], None] = print, read: Callable[[P], bytes] | None = None
 ) -> Path:
     """Put a pinned member at @p path unless it is there already; return the path.
@@ -522,7 +519,7 @@ class BrotliReader(io.RawIOBase):
 def brotli_module() -> Any | None:  # noqa: ANN401  # the brotli module has no types
     """Return the brotli package, None when this Python lacks it (plain python without uv)."""
     try:
-        import brotli  # noqa: PLC0415  # optional: the start scripts and uv sync install it
+        import brotli  # noqa: PLC0415  # optional: the app carries it, uv sync installs it
     except ImportError:
         return None
     return brotli
@@ -544,7 +541,7 @@ def decompressed(
     command = which("brotli")
     if command is None:
         msg = (
-            "decompressing the OTA needs the brotli package (the start scripts and uv sync install it) "
+            "decompressing the OTA needs the brotli package (the app carries it, uv sync installs it) "
             "or the brotli command"
         )
         raise SystemExit(msg)

@@ -14,10 +14,10 @@ import ctypes
 import os
 import struct
 import sys
-from typing import IO, TYPE_CHECKING, Callable
+from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
 #: The unit zero runs are found in: NTFS frees a sparse file's space in 64 KiB units.

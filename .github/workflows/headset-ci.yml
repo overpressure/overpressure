@@ -86,7 +86,7 @@ jobs:
           path: devices/${{ inputs.codename }}
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
           python-version: "3.12"
       - run: uv sync --locked
       # As overpressure's own CI loads each headset (its headsets job): a refused one would never show.
@@ -135,7 +135,7 @@ jobs:
           path: devices/${{ inputs.codename }}
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
       - run: uv sync --locked
       - name: Formatting
         run: uv run ruff format --check "devices/$CODENAME"

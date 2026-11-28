@@ -120,7 +120,7 @@ class RetryTests(unittest.TestCase):
     def test_the_reasons_say_what_failed(self):
         self.assertEqual(web.describe(urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))),
                          "the name does not resolve (getaddrinfo failed)")  # fmt: skip
-        self.assertEqual(web.describe(urllib.error.URLError(socket.timeout("timed out"))), "no answer in time")
+        self.assertEqual(web.describe(urllib.error.URLError(TimeoutError("timed out"))), "no answer in time")
         self.assertEqual(web.describe(ConnectionRefusedError(10061, "refused")), "the connection was refused")
         dropped = web.describe(ConnectionResetError(10054, "reset"))
         self.assertEqual(dropped, "the connection dropped ([Errno 10054] reset)")
@@ -150,9 +150,9 @@ class ContextTests(unittest.TestCase):
 
     def test_with_truststore_the_system_verifies(self):
         try:
-            import truststore  # noqa: PLC0415  # only where it is installed (Python 3.10+)
+            import truststore  # noqa: PLC0415  # only where it is installed
         except ImportError:
-            self.skipTest("truststore is not installed (Python 3.9)")
+            self.skipTest("truststore is not installed")
         context = web.context()
         self.assertIsInstance(context, truststore.SSLContext)
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)

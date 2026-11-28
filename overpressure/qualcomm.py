@@ -18,7 +18,7 @@ import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import holes, progress, usbaccess
 from .android import executable
@@ -28,7 +28,7 @@ from .usbaccess import UsbMode
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from .process import Timing
 
@@ -58,8 +58,8 @@ def usb_count(vendor: int, product: int) -> int | None:
     device descriptors libusb lists, no device opened or claimed, nothing sent.
     """
     try:
-        import libusb_package  # noqa: PLC0415  # optional: the start scripts and uv sync install it
-        import usb.core  # noqa: PLC0415  # optional: the start scripts and uv sync install it
+        import libusb_package  # noqa: PLC0415  # optional: the app carries it, uv sync installs it
+        import usb.core  # noqa: PLC0415  # optional: the app carries it, uv sync installs it
 
         backend = libusb_package.get_libusb1_backend()
         if backend is None:

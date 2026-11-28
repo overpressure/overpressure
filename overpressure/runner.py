@@ -14,11 +14,13 @@ import os
 import shlex
 import subprocess
 import sys
-from typing import IO, TYPE_CHECKING, Callable, cast
+from typing import IO, TYPE_CHECKING, cast
 
 from . import REPO, linux
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .headset import Headset, Step
 
 

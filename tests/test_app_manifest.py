@@ -29,7 +29,7 @@ class ManifestTests(unittest.TestCase):
         out = self.temp / "out"
         collected = app_manifest.collect("windows-x86_64", bundle, out)
         self.assertEqual(collected.name, "overpressure-app-windows-x86_64.setup.exe")
-        when = dt.datetime(2026, 12, 3, 11, 54, tzinfo=dt.timezone.utc)
+        when = dt.datetime(2026, 12, 3, 11, 54, tzinfo=dt.UTC)
         data = app_manifest.manifest("2026.12.0b3", out, "Notes", when)
         self.assertEqual(data["version"], "2026.12.0-beta.3")
         self.assertEqual(data["pub_date"], "2026-12-03T11:54:00Z")

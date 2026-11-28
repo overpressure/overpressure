@@ -153,7 +153,7 @@ def tag_spelling(text: str) -> str:
 
 def stamp(when: dt.datetime) -> int:
     """Return a commit's time as a preview's development number: YYYYMMDDHHMM in UTC."""
-    return int(when.astimezone(dt.timezone.utc).strftime("%Y%m%d%H%M"))
+    return int(when.astimezone(dt.UTC).strftime("%Y%m%d%H%M"))
 
 
 def committed_at(text: str) -> dt.datetime | None:
@@ -163,8 +163,8 @@ def committed_at(text: str) -> dt.datetime | None:
         return None
     try:
         if text.isdigit():
-            return dt.datetime.fromtimestamp(int(text), dt.timezone.utc)
-        return dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+            return dt.datetime.fromtimestamp(int(text), dt.UTC)
+        return dt.datetime.fromisoformat(text)
     except (ValueError, OverflowError):
         return None
 
@@ -182,7 +182,7 @@ def preview_words(text: str, when: dt.datetime | None, sha: str = "") -> str:
     found = parse(text)
     words = found.display() if found is not None else text
     if when is not None:
-        utc = when.astimezone(dt.timezone.utc)
+        utc = when.astimezone(dt.UTC)
         words += f" from {utc.day} {utc:%B %Y}"
     return words + (f" ({sha[:7]})" if sha else "")
 

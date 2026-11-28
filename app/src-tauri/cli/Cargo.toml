@@ -1,0 +1,20 @@
+[package]
+name = "overpressure-cli"
+version = "0.0.0"
+description = "overpressure's command line on Windows: the console twin of the app's executable, on the user's PATH"
+license = "Unlicense"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+# The standard library only: it shares the app's cli.rs, not its crates.
+[[bin]]
+name = "overpressure"
+path = "src/main.rs"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

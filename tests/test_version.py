@@ -73,7 +73,7 @@ class VersionTests(unittest.TestCase):
             version.preview_words("2026.12.0.dev0", WHEN, "4d8f9770123"),
             "2026.12.0 preview from 3 December 2026 (4d8f977)",
         )
-        self.assertEqual(version.committed_at("1764762840"), dt.datetime(2025, 12, 3, 11, 54, tzinfo=dt.timezone.utc))
+        self.assertEqual(version.committed_at("1764762840"), dt.datetime(2025, 12, 3, 11, 54, tzinfo=dt.UTC))
         self.assertEqual(version.committed_at("2026-12-03T12:54:00+01:00"), WHEN)
         self.assertIsNone(version.committed_at("$Format:%ct$"))
 

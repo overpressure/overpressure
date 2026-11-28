@@ -14,14 +14,12 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Callable, Protocol, TypeVar
+from typing import IO, TYPE_CHECKING, Protocol
 
 from . import REPO
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-T = TypeVar("T")
+    from collections.abc import Callable, Sequence
 
 
 class Final(Exception):  # noqa: N818  # a marker mixed into the errors it applies to
@@ -168,7 +166,7 @@ class Clock:
     sleep: Callable[[float], None] = time.sleep
 
 
-def until(what: str, seconds: float, operation: Callable[[], T], clock: Timing, interval: float = 3) -> T:
+def until[T](what: str, seconds: float, operation: Callable[[], T], clock: Timing, interval: float = 3) -> T:
     """Return @p operation's result once it returns.
 
     It is retried every @p interval s while it raises, for at most @p seconds; a Final error ends
@@ -178,7 +176,7 @@ def until(what: str, seconds: float, operation: Callable[[], T], clock: Timing, 
     while True:
         try:
             return operation()
-        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:  # noqa: PERF203  # a retry loop
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:  # a retry loop
             if isinstance(exc, Final):
                 raise
             if clock.monotonic() > end:

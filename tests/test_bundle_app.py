@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""scripts/bundle-app.py: the app's bundled Python comes from the uv the start scripts pin, on every system."""
+"""scripts/bundle-app.py: the app's bundled Python comes from the pinned uv, on every system."""
 
 import importlib.util
 import re
@@ -24,13 +24,11 @@ class PinTests(unittest.TestCase):
             ("darwin", "x86_64"): "uv-x86_64-apple-darwin.tar.gz",
             ("darwin", "arm64"): "uv-aarch64-apple-darwin.tar.gz",
         }
-        scripts = (ROOT / "Install.cmd").read_text(encoding="utf-8") + (ROOT / "install.sh").read_text(encoding="utf-8")
         for (system, machine), asset in systems.items():
             with self.subTest(system=system, machine=machine):
                 version, found, digest = bundle_app.uv_pin(system, machine)
-                self.assertEqual(found, asset)
-                self.assertIn(digest, scripts)  # the very SHA-256 a start script checks
-                self.assertIn(version, scripts)
+                self.assertEqual((version, found), (bundle_app.UV_VERSION, asset))
+                self.assertRegex(digest, "^[0-9a-f]{64}$")
 
     def test_a_system_without_a_pin_stops_the_bundle(self):
         for system, machine in (("linux", "riscv64"), ("win32", "x86")):
@@ -40,15 +38,10 @@ class PinTests(unittest.TestCase):
     def test_the_bundle_carries_what_the_engine_reads_at_run_time(self):
         for name in bundle_app.ROOT_FILES:
             self.assertTrue((ROOT / name).is_file(), name)
-        # Tk is trimmed: outside the Tk window only these import it, each without failing when it is missing (the
-        # doctor's check of the window's Tk, the elevated-rights dialog, the Tk window's carry-over question).
+        # Tk is trimmed: nothing imports it.
         imports = re.compile(r"^\s*(?:import|from) (?:tkinter|idlelib|turtledemo)\b", re.MULTILINE)
-        users = {
-            p.name
-            for p in (ROOT / "overpressure").rglob("*.py")
-            if "window" not in p.parts and imports.search(p.read_text(encoding="utf-8"))
-        }
-        self.assertEqual(users, {"doctor.py", "elevated.py", "__main__.py"})
+        users = {p.name for p in (ROOT / "overpressure").rglob("*.py") if imports.search(p.read_text(encoding="utf-8"))}
+        self.assertEqual(users, set())
 
 
 if __name__ == "__main__":

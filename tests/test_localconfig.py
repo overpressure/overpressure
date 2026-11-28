@@ -100,7 +100,7 @@ class UpdateTests(unittest.TestCase):
         link = self.root / "linked.env"
         try:
             link.hardlink_to(self.env)
-        except (AttributeError, OSError):  # Python 3.9, or a file system without hard links
+        except OSError:  # a file system without hard links
             self.skipTest("no hard links here")
         localconfig.update({"EXAMPLE_ADB_SERIAL": "A3"}, self.env, self.example)
         self.assertEqual(link.read_text(), "EXAMPLE_ADB_SERIAL=A3\n")

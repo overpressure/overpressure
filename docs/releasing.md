@@ -2,8 +2,9 @@
 
 **TL;DR.** overpressure and each headset are released apart, each from its own repository by a pushed,
 annotated tag that is the release's calendar version (`2026.12.0`, a beta `2026.12.0b3`): a GitHub release with
-the source zip and its SHA-256, nothing uploaded by hand. An owner downloads overpressure's zip; its installer
-downloads the headset's release ([tool.md](tool.md#headsets-in-devices)). This page is overpressure's release and
+its notes and, for overpressure, the app for each system; a headset's with its source zip and SHA-256; nothing
+uploaded by hand. An owner downloads overpressure's app; it downloads the headset's release
+([tool.md](tool.md#headsets-in-devices)). This page is overpressure's release and
 the [versions across the project](#versions-across-the-project); a headset's release is in its repository (the
 PICO 4's: [docs/releasing.md](https://github.com/overpressure/phoenix/blob/main/docs/releasing.md)).
 
@@ -95,12 +96,9 @@ A pushed tag makes the release; nothing is uploaded by hand.
      supported release as they are now;
    - refuses a tag that is not annotated, not on `main`, not a calendar release, or another version than
      `pyproject.toml`'s (`python scripts/release.py check TAG`);
-   - writes the notes and the zip's `CHANGELOG.md` (`python scripts/release.py notes TAG`, [Changelog](#changelog)),
-     and scans both for private data before anything is published;
-   - makes the zip with `git archive`: the tagged tree under `overpressure-VERSION/`, with `CHANGELOG.md`, the
-     start scripts executable and `Install.cmd` with Windows line endings; and its SHA-256;
-   - creates the GitHub release titled by the tag's first line, with the notes, the zip and its checksum, as a
-     pre-release for a beta.
+   - writes the notes and `CHANGELOG.md` (`python scripts/release.py notes TAG`, [Changelog](#changelog)), and
+     scans both for private data before anything is published;
+   - creates the GitHub release titled by the tag's first line, with the notes, as a pre-release for a beta.
    - then closes the issues the release brings: every open issue whose Stage is Awaiting release gets a comment
      linking the release and is closed as completed (`python scripts/release.py close TAG --repo OWNER/NAME`,
      `--dry-run` lists them; [CLAUDE.md](../CLAUDE.md#backlog)). A failure there leaves the release published.
@@ -111,7 +109,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
 
 6. **The next version.** Right after the release, `python scripts/release.py bump next` writes the next
    development version (after `2026.12.0b0`, `2026.12.0b1.dev0`; after `2026.12.0`, `2026.12.1.dev0`), by pull
-   request: a preview of `main` then says so (`python -m overpressure --version`, the window) and is never taken
+   request: a preview of `main` then says so (`overpressure --version`, the app) and is never taken
    for the release.
 
 ## The app

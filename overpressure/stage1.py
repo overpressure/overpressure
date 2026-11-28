@@ -17,12 +17,12 @@ import re
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import alpine, bootimg, compress, cpio, headset, kernelinfo
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
 #: overpressure's headset runtime: the files a stage 1 takes under its headset's overlay (Spec.runtime).
 RUNTIME = Path(__file__).resolve().parent / "runtime"

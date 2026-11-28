@@ -35,8 +35,7 @@ from .fat import Fat, FatError
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from types import TracebackType
-
-    from typing_extensions import Self  # typing's from Python 3.11 on
+    from typing import Self  # typing's from Python 3.11 on
 
 SCHEMA = 2
 CHUNK = 1 << 22

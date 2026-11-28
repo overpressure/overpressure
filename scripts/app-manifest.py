@@ -70,7 +70,7 @@ def manifest(tag: str, folder: Path, notes: str = "", now: dt.datetime | None = 
     if not platforms:
         msg = f"no signed update file in {folder}"
         raise SystemExit(msg)
-    when = (now or dt.datetime.now(dt.timezone.utc)).replace(microsecond=0)
+    when = (now or dt.datetime.now(dt.UTC)).replace(microsecond=0)
     return {
         "version": appupdate.semver(tag),
         "notes": notes,

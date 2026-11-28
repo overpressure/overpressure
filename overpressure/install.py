@@ -41,9 +41,10 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Callable, ClassVar, Protocol, TypeVar
+from typing import IO, TYPE_CHECKING, ClassVar, Protocol, TypeVar
 
 from . import REPO, catalogue, localconfig, power, process, runner, usbaccess
 from . import backup as backups
@@ -57,7 +58,6 @@ if TYPE_CHECKING:
     from .process import Timing
 
 S = TypeVar("S", bound=localconfig.Settings)
-T = TypeVar("T")
 
 #: Where the lock lives, and each headset's folder with its state and its tasks' logs.
 OUT = REPO / "out" / "install"
@@ -476,7 +476,7 @@ def workflow_folder(root: Path, codename: str, workflow: str) -> Path:
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 def installed_release(codename: str, root: Path = OUT) -> str:
@@ -719,7 +719,7 @@ def link_ask(problem: str) -> Ask:
     )
 
 
-def replug_until(  # noqa: PLR0913  # the wait, and what the headset is on USB
+def replug_until[T](  # noqa: PLR0913  # the wait, and what the headset is on USB
     ctx: Context,
     what: str,
     seconds: float,
@@ -738,7 +738,7 @@ def replug_until(  # noqa: PLR0913  # the wait, and what the headset is on USB
     while True:
         try:
             return process.until(what, seconds, operation, ctx.clock)
-        except process.Final:  # noqa: PERF203  # a wait loop: until() ends it, or the owner's answer to the ask
+        except process.Final:  # a wait loop: until() ends it, or the owner's answer to the ask
             raise
         except RuntimeError as exc:
             seen = usbaccess.seen(modes) if modes else ""

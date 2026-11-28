@@ -21,11 +21,12 @@ import stat
 import sys
 import zipfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import REPO, web
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 CACHE = REPO / "cache" / "tools"

@@ -46,7 +46,7 @@ def main(argv: list[str]) -> int:
     count = 0
     for name in names.decode().split("\0"):
         path = repo / name
-        # .command: macOS's start script (Install.command)
+        # .command: a macOS shell script a double-click runs
         if not name or not path.is_file() or path.suffix not in ("", ".sh", ".command"):
             continue
         kind = shell(path.read_bytes()[:1000], sourced=path.suffix == ".sh")

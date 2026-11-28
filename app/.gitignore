@@ -4,3 +4,4 @@ src-tauri/target/
 src-tauri/gen/
 src-tauri/engine/
 src-tauri/tauri.version.json
+src-tauri/cli/target/

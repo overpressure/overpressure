@@ -74,7 +74,7 @@ class UserspaceTests(unittest.TestCase):
                 "90-overpressure-base.preset": "enable not-50.service\n",
             }
             for name, text in files.items():
-                (presets / name).write_bytes(text.encode())  # Python 3.9's write_text takes no newline
+                (presets / name).write_bytes(text.encode())  # bytes: LF on every host
             script = 'in_t() { printf "%s\\n" "$@"; }\nlayers=(common sm8250 phoenix)\n' + BUILD[start:end]
             result = subprocess.run(  # noqa: S603  # bash, the script's own words
                 ["bash", "-c", script],  # noqa: S607  # bash from PATH, as the build container has it

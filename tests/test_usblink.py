@@ -33,7 +33,7 @@ class Sysfs:
         if ids:
             usb = self.net.parent / f"usb-{name}"
             usb.mkdir()
-            for file, value in zip(("idVendor", "idProduct", "product"), ids):
+            for file, value in zip(("idVendor", "idProduct", "product"), ids, strict=True):
                 (usb / file).write_text(value + "\n", encoding="utf-8")
             self.usb[name] = usb
 

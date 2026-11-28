@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Unlicense
 """What this host has and lacks for a headset's workflow: python -m overpressure doctor.
 
-Every check names what it is needed for (the window, the builds, working on the headset, ...),
+Every check names what it is needed for (the builds, working on the headset, ...),
 what was found, and how to fix it when it is missing. The checks only look: they run version
 queries, read files and settings, and install, build or register nothing. The generic ones cover
-the host (Python, Tk and CustomTkinter for the window, OpenSSH) and the build container, where
+the host (Python, its pinned packages, OpenSSH) and the build container, where
 every Linux-root step runs (its engine installed and running, its image, the aarch64 handler; the
 image holds every Linux tool of the builds by construction); a headset adds its own through
 Headset.dependencies(), built from the checks here that every Qualcomm Android headset shares (its
@@ -21,12 +21,12 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import REPO, linux, localconfig, usbaccess, usblink, windows_ncm
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from .headset import Headset
     from .localconfig import DeviceSettings
@@ -304,25 +304,12 @@ def usb_check(  # noqa: PLR0913  # the host and the modes; where the rules and t
 
 
 def window_check() -> Check:
-    """Check CustomTkinter, which the window needs beside Tk (the gui extra)."""
-    try:
-        version = importlib.metadata.version("customtkinter")
-    except importlib.metadata.PackageNotFoundError:
-        return Check(
-            "CustomTkinter",
-            "the window",
-            OPTIONAL,
-            "not installed",
-            "the start scripts (Install.cmd, Install.command, install.sh) bring it; in a development environment, "
-            "uv sync --extra gui; the command line works without it",
-        )
-    return Check("CustomTkinter", "the window", OK, version)
+    """Return that no window toolkit is needed: the app draws its own (kept for headset interface 1, unused)."""
+    return Check("CustomTkinter", "nothing: the app draws its own window", OK, "not needed")
 
 
 #: The pinned packages (pyproject.toml) and what works without them.
-PACKAGE_FIX = (
-    "the start scripts (Install.cmd, Install.command, install.sh) bring it; in a development environment, uv sync"
-)
+PACKAGE_FIX = "the app brings it with its Python; in a development checkout, uv sync"
 
 
 def package_checks(host: Host) -> list[Check]:
@@ -365,8 +352,8 @@ def package_checks(host: Host) -> list[Check]:
             OK if trusted else OPTIONAL,
             "HTTPS is verified by this system's own verifier"
             if trusted
-            else "not installed (none for Python 3.9): Python's own verifier, which on Windows trusts only the roots"
-            " already in its certificate store",
+            else "not installed: Python's own verifier, which on Windows trusts only the roots already in its"
+            " certificate store",
             "" if trusted else PACKAGE_FIX,
         )
     )
@@ -381,27 +368,11 @@ def host_checks(host: Host) -> list[Check]:
         Check(
             "Python",
             "everything",
-            OK if version >= (3, 9) else MISSING,
+            OK if version >= (3, 12) else MISSING,
             f"{version.major}.{version.minor}.{version.micro}",
-            "Python 3.9 or newer",
+            "Python 3.12 or newer (the app's own)",
         )
     )
-    try:
-        import tkinter as tk  # noqa: PLC0415  # optional: whether this Python has Tk is the check
-
-        checks.append(Check("Tk", "the window", OK, f"Tk {tk.TkVersion}"))
-    except ImportError:
-        checks.append(
-            Check(
-                "Tk",
-                "the window",
-                OPTIONAL,
-                "this Python has no tkinter",
-                "a Python with Tk (python.org's installers have it; Debian/Ubuntu: apt install "
-                "python3-tk); the command line works without it",
-            )
-        )
-    checks.append(window_check())
     checks.extend(package_checks(host))
     for tool in ("ssh", "ssh-keygen"):
         path = host.which(tool)
@@ -511,7 +482,7 @@ def run(headset: Headset | None = None, host: Host | None = None) -> list[Check]
         for probe in headset.dependencies():
             try:
                 checks.extend(probe(host))
-            except Exception as exc:  # noqa: BLE001, PERF203  # a broken probe must not hide the others
+            except Exception as exc:  # noqa: BLE001  # a broken probe must not hide the others
                 checks.append(Check(getattr(probe, "__name__", "check"), "?", WARNING, f"the check failed: {exc}"))
     return checks
 

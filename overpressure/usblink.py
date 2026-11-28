@@ -16,10 +16,9 @@ import json
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 SYS_NET = Path("/sys/class/net")
 #: Runs a program and returns its exit status and output; tests pass a fake.

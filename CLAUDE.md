@@ -31,7 +31,7 @@ and a headset's CI runs against this repository's `main`.
 ## Backlog
 
 The backlog lives in the GitHub issues of the repository it concerns: a headset's in its own
-repository, the installer's, the window's and the generic tooling's here. Every new bug, gap
+repository, the app's and the generic tooling's here. Every new bug, gap
 (something unverified or unmeasured) or missing feature found during work gets an issue there, in
 the active milestone, when it is found; search the issues first so that nothing is filed twice.
 
@@ -74,9 +74,11 @@ link may not leave its repository, so links between this repository and a headse
 
 ## Layout
 
-- `overpressure/`: the generic host package (Python 3.9+): the command line, the `Headset`
-  interface, the installer's engine, the window, the build container, the shared formats. Its
+- `overpressure/`: the generic host package (Python 3.12+, which the app carries): the command line, the
+  `Headset` interface, the installer's engine and the app's server, the build container, the shared formats. Its
   module map: [docs/tool.md](docs/tool.md#how-it-fits-together).
+- `app/`: the app (Svelte in Tauri) with the bundled engine; its executable is the command line too
+  (`app/src-tauri/src/cli.rs`; on Windows the console twin `app/src-tauri/cli`, on the user's PATH).
 - `devices/<codename>/` (ignored): one headset, downloaded (`python -m overpressure headset add`)
   or a clone of its repository: `headset.json`, `tooling/` (its Python package with `HEADSET`), its
   images' sources and recipes, `scripts/`, `tests/`, `docs/`, `env.example`, `README.md`, `CLAUDE.md`,
@@ -85,25 +87,22 @@ link may not leave its repository, so links between this repository and a headse
   (`check-private.py`, `check-docs.py`, `run-shellcheck.py`, each with `--repo DIR` for a headset's;
   `release.py`; `api-reference.py`, which writes [docs/api.md](docs/api.md) from the code: rerun it when a module of
   the headset interface changes, a test fails until then).
-- `Install.cmd`, `Install.command`, `install.sh`: the start scripts (a pinned uv, a managed Python and
-  CustomTkinter into `cache/`, then the window).
 - Private and generated, ignored: `backup/`, `assets/`, `cache/`, `out/`, `settings.json`, `.env`.
 
 ## Commands
 
 ```sh
-python -m overpressure headset add phoenix --channel beta  # a headset's newest beta into devices/ (stable: never a beta)
-python -m overpressure headset update phoenix     # what its recorded channel offers now, when newer
-python -m unittest                                # every host test (generic and each headset's), seconds
-uv run --extra gui python -m unittest tests.test_headsets tests.test_installer tests.test_advanced
-                                                  # the window's tests with real widgets (skipped without CustomTkinter)
+uv run python -m overpressure headset add phoenix --channel beta  # a headset's newest beta into devices/ (stable: never a beta)
+uv run python -m overpressure headset update phoenix     # what its recorded channel offers now, when newer
+uv run python -m unittest                                # every host test (generic and each headset's), seconds
 make lint                                         # uv run: ruff format --check, ruff check, ty check
 make format                                       # uv run: ruff format, ruff check --fix
-python -m overpressure doctor                     # what this host lacks for the headset, with fixes
-python -m overpressure container pull             # the build image (overpressure/builder), where the builds' Linux side runs
-python -m overpressure gui [--advanced] [--demo]  # the window (demo: nothing runs)
-python -m overpressure [--device CODENAME] steps  # a headset's steps and their command lines
-python -m overpressure container run -- make test # also each headset's shell tests, on any host
+uv run python -m overpressure doctor                     # what this host lacks for the headset, with fixes
+uv run python -m overpressure container pull             # the build image (overpressure/builder), where the builds' Linux side runs
+uv run python -m overpressure [--device CODENAME] steps  # a headset's steps and their command lines
+uv run python -m overpressure container run -- make test # also each headset's shell tests, on any host
+cd app && pnpm dev                                # the app's front end in a browser with the demo engine (pnpm check, pnpm test)
+cd app && pnpm bundle --bundles nsis              # the Windows installer with the bundled engine and the command line's twin
 ```
 
 Commands that touch the headset show the disclaimer and ask y/n first: in unattended runs pass
@@ -136,8 +135,8 @@ CLAUDE.md lists its build and hardware commands.
   `initramfs/` and scripts must stay LF (PKGBUILD checksums depend on it). Each repository's
   `.gitattributes` checks them out with LF; a clone made before its `.gitattributes` existed keeps CRLF
   until its files are checked out again.
-- **Python on PATH** is 3.11 without CustomTkinter; the window and its tests need
-  `uv run --extra gui`. A scratch folder holding a file named like a standard module (`xml.py`)
+- **Python on PATH** is 3.11, below overpressure's 3.12: run everything through `uv run` (its environment
+  has 3.12 or newer). A scratch folder holding a file named like a standard module (`xml.py`)
   shadows it for scripts run from there.
 - **PowerShell.** Run project PowerShell scripts with `pwsh` (7): Windows PowerShell 5.1 aborts
   on native stderr.
@@ -146,7 +145,7 @@ CLAUDE.md lists its build and hardware commands.
 
 - **Match the code around you.** Python: standard library, dataclasses, type hints, short
   docstrings that say why. Beyond the standard library only what `pyproject.toml` pins: `brotli`,
-  `pyusb` with `libusb-package`, `truststore` and CustomTkinter for the window, each imported where it is
+  `pyusb` with `libusb-package` and `truststore`, each imported where it is
   used with a fallback. Every download goes through `overpressure/web.py`. ruff (line length 120, every rule) and `ty check` pass (`make lint`): full
   annotations, imperative docstrings, exception messages through a variable, keyword-only
   booleans; a `# ty: ignore[rule]` or `# noqa: RULE` names its rule and says why. A new

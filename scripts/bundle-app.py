@@ -4,14 +4,16 @@
 
     python scripts/bundle-app.py [--out app/src-tauri/engine]
 
-uv, pinned as the start scripts pin it (its version and each system's SHA-256 in Install.cmd and install.sh),
+uv, pinned here (UV_VERSION, each system's asset and SHA-256; CI's setup-uv runs the same version),
 installs its managed Python 3.12 (a python-build-standalone build, checked against the hashes that uv version
 carries) into OUT/python. uv.lock's packages (no development tools, no extras), exported with their hashes, go
 into that Python with every hash required. The files git tracks that the engine reads at run time
 (overpressure/, devices/__init__.py, pyproject.toml for the version, .env.example, the licences) go to
 OUT/root, compiled to bytecode with the bundled Python, and marked as the app's engine (.bundled), whose data goes to
 the owner's own folder (overpressure.data_root). The Python is relocatable: the app runs it from wherever it is
-installed (app/src-tauri/src/lib.rs). OUT/bundle.json says what went in.
+installed (app/src-tauri/src/lib.rs). On Windows the command line's console twin (app/src-tauri/cli, built with
+cargo) goes to OUT/bin/overpressure.exe, which the installer puts on the user's PATH. OUT/bundle.json says what went
+in.
 """
 
 from __future__ import annotations
@@ -35,42 +37,51 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from overpressure import web  # noqa: E402  # every download goes through it
 
-#: The Python the app carries: the start scripts' (Install.cmd, install.sh: --python 3.12).
+#: The Python the app carries, and overpressure's oldest (pyproject.toml's requires-python).
 PYTHON = "3.12"
+#: The uv that installs it, and each system's release asset with its SHA-256.
+UV_VERSION = "0.13.4"
+UV_ASSETS = {
+    ("win32", "x86_64"): (
+        "uv-x86_64-pc-windows-msvc.zip",
+        "ccec7508a07d9933d7cb1261880633efcf1f30d6e6eddab21823f1dae6f23225",
+    ),
+    ("win32", "aarch64"): (
+        "uv-aarch64-pc-windows-msvc.zip",
+        "c4bc5a9534b2bb6a12fe29ea748445e1a6f9cb7bb275211c4fb74c52ecf317a5",
+    ),
+    ("linux", "x86_64"): (
+        "uv-x86_64-unknown-linux-musl.tar.gz",
+        "28d4385f9f9d1d1c7654d85b3855e0e2615b2f6cc13136a2edff858bbdc16ff1",
+    ),
+    ("linux", "aarch64"): (
+        "uv-aarch64-unknown-linux-musl.tar.gz",
+        "253a17cadcb659ae77a0fe3b9a2f1c14297528d480c421899e61e64d64f24e8f",
+    ),
+    ("darwin", "x86_64"): (
+        "uv-x86_64-apple-darwin.tar.gz",
+        "7be2dcd316122f4b3e5a0a7889f6248266c14425374e105ff7dc9779184603a6",
+    ),
+    ("darwin", "aarch64"): (
+        "uv-aarch64-apple-darwin.tar.gz",
+        "e0b1d4743ce64c55d9f0f4a444afa6b81125680070ee04e853fcd0f6c1ebf8f1",
+    ),
+}
 #: What the engine reads from its root at run time, beside overpressure/ itself.
 ROOT_FILES = ("devices/__init__.py", "pyproject.toml", ".env.example", "LICENSE", "THIRD-PARTY.md")
-#: The standard library's parts the engine never imports: its own tests, the Tk window's toolkit, IDLE.
+#: The standard library's parts the engine never imports: its own tests, Tk, IDLE.
 TRIMMED = ("Lib/test", "Lib/idlelib", "Lib/tkinter", "Lib/turtledemo", "tcl")
 RELEASES = "https://github.com/astral-sh/uv/releases/download"
 
 
 def uv_pin(system: str = sys.platform, machine: str = platform.machine()) -> tuple[str, str, str]:
-    """Return the start scripts' uv for this system: its version, its asset and the asset's SHA-256.
-
-    Read from Install.cmd on Windows, from install.sh elsewhere, so that the app and the start scripts run the
-    same uv (tests/test_workflows.py keeps the two scripts' versions the same).
-    """
+    """Return the pinned uv for this system: its version, its asset and the asset's SHA-256."""
     cpus = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
-    cpu = cpus.get(machine.lower(), "")
-    arm = cpu == "aarch64"
-    if system == "win32" and cpu:
-        text = (ROOT / "Install.cmd").read_text(encoding="utf-8")
-        version = re.search(r'^set "UV_VERSION=([0-9.]+)"', text, re.MULTILINE)
-        prefix = re.escape('if /i "%ARCH%"=="ARM64" set ' if arm else "set ")
-        asset = re.search(rf'^{prefix}"UV_ASSET=([^"]+)"', text, re.MULTILINE)
-        digest = re.search(rf'^{prefix}"UV_SHA256=([0-9a-f]{{64}})"', text, re.MULTILINE)
-        if version and asset and digest:
-            return version.group(1), asset.group(1), digest.group(1)
-    elif cpu:
-        text = (ROOT / "install.sh").read_text(encoding="utf-8")
-        version = re.search(r"^UV_VERSION=([0-9.]+)$", text, re.MULTILINE)
-        kernel = "Darwin" if system == "darwin" else "Linux"
-        cases = re.finditer(r'^\s*([^)\n]+)\)\s*\n\s*asset="([^"]+)"\s*\n\s*sum=([0-9a-f]{64})', text, re.MULTILINE)
-        for case in cases:
-            if version and case.group(1).startswith(f"{kernel}-") and case.group(2).startswith(f"uv-{cpu}-"):
-                return version.group(1), case.group(2) + ".tar.gz", case.group(3)
-    msg = f"the start scripts pin no uv for {system} {machine}"
-    raise SystemExit(msg)
+    found = UV_ASSETS.get((system, cpus.get(machine.lower(), "")))
+    if found is None:
+        msg = f"no uv is pinned for {system} {machine}"
+        raise SystemExit(msg)
+    return UV_VERSION, *found
 
 
 def fetch_uv(cache: Path) -> Path:
@@ -114,6 +125,14 @@ def python_of(folder: Path) -> Path:
     return folder / "python.exe" if sys.platform == "win32" else folder / "bin" / "python3"
 
 
+def twin(folder: Path) -> Path:
+    """Build the command line's console twin (app/src-tauri/cli) into @p folder; return it (Windows only)."""
+    crate = ROOT / "app" / "src-tauri" / "cli"
+    run(["cargo", "build", "--release", "--locked", "--manifest-path", crate / "Cargo.toml"])
+    folder.mkdir(parents=True, exist_ok=True)
+    return Path(shutil.copy2(crate / "target" / "release" / "overpressure.exe", folder / "overpressure.exe"))
+
+
 def bundle(out: Path) -> dict:
     """Build @p out/python and @p out/root anew; return what went in (also @p out/bundle.json)."""
     uv = fetch_uv(ROOT / "cache" / "uv")
@@ -143,6 +162,8 @@ def bundle(out: Path) -> dict:
     # The mark that this root is the app's engine: its data goes to the owner's folder (overpressure.data_root).
     (out / "root" / ".bundled").write_text("overpressure's engine inside the app\n", encoding="utf-8")
     run([python, "-m", "compileall", "-q", out / "root"])
+    if sys.platform == "win32":
+        twin(out / "bin")
     version = run([python, "-c", "import sys; print(sys.version.split()[0])"]).strip()
     packages = run([uv, "pip", "list", "--python", python, "--format", "json"], env=env)
     manifest = {

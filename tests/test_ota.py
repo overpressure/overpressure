@@ -20,7 +20,7 @@ from unittest import mock
 from overpressure import ota
 
 if TYPE_CHECKING:
-    from typing_extensions import Self
+    from typing import Self
 
 B = ota.BLOCK
 
@@ -196,7 +196,7 @@ class RebuildImageTests(unittest.TestCase):
 
     def test_neither_package_nor_command_says_how_to_get_one(self):
         self.write(b"compressed")
-        with self.assertRaisesRegex(SystemExit, "start scripts and uv sync"):
+        with self.assertRaisesRegex(SystemExit, "the app carries it, uv sync installs it"):
             ota.rebuild_image(
                 self.dir,
                 "system",

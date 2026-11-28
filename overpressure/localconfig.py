@@ -30,7 +30,7 @@ import os
 import sys
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, ClassVar, TypeVar
+from typing import TYPE_CHECKING, ClassVar
 
 from . import CODE, REPO, tools
 
@@ -65,8 +65,6 @@ RETIRED = ".env.old"
 SHARED = ("backup", "assets")
 #: A folder in backup/ holding one of these is a backup (finished, or a capture under way), not a headset's folder.
 BACKUP_MARKS = ("manifest.json", "unfinished.json")
-
-S = TypeVar("S", bound="Settings")
 
 
 @dataclass
@@ -312,7 +310,11 @@ def update(values: Mapping[str, str], path: Path | None = None, example: Path | 
 
 
 # The default is the bound of S: sound, but ty does not accept a default for a type[S] parameter.
-def load(cls: type[S] = Settings, path: Path | None = None, environ: Mapping[str, str] | None = None) -> S:  # ty: ignore[invalid-parameter-default]
+def load[S: "Settings"](
+    cls: type[S] = Settings,  # ty: ignore[invalid-parameter-default]
+    path: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> S:
     """Return the settings of class @p cls: the defaults, the records, the owner's, then .env and the environment.
 
     Given a .env @p path, that file and the environment alone. An empty value keeps the setting's default,

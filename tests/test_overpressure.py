@@ -13,13 +13,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING
 from unittest import mock
 
 from overpressure import REPO, disclaimer, fastboot, linux, runner
 from overpressure import __main__ as cli
 from overpressure import headset as headset_module
 from overpressure.headset import Command, Headset, Info, Param, Registry, Step, discover
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: The command line's own words: a step may name them instead of a command of the headset.
 GENERIC = ("devices", "gui", "steps", "run", "ram-boot", "doctor", "tools", "container")

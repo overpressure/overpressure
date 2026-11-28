@@ -7,9 +7,12 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING
 
 from overpressure import disclaimer, power
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def answers(*lines: str) -> Callable[[str], str]:
