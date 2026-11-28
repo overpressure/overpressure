@@ -5,8 +5,8 @@
      first. Then the tools as tiles: the backup, the logs, Advanced mode. The long words live in tooltips. -->
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { pickPath } from "../lib/bridge";
   import type { JobState } from "../lib/job";
+  import { chooseLogsFile } from "../lib/logs";
   import type { Found, HeadsetEntry, Workflow } from "../lib/protocol";
   import { channelName, shortSoc, shortVersion } from "../lib/words";
   import AddDialog from "../components/AddDialog.svelte";
@@ -109,19 +109,10 @@
   }
 
   async function saveLogs(): Promise<void> {
-    const path = await pickPath({
-      save: true,
-      title: "Save the logs",
-      suggested: `overpressure-logs-${headset.codename}.zip`,
-      filters: [{ name: "Zip", extensions: ["zip"] }],
-    });
-    if (!path) return;
-    jobWords = {
-      title: "Saving the logs",
-      text: "The installer's logs and the headset's own go into one file, this computer's identifiers masked.",
-      done: `The logs are in ${path}. Attach that file to your bug report.`,
-    };
-    await startJob("logs", "save_logs", { path });
+    const chosen = await chooseLogsFile(headset.codename);
+    if (!chosen) return;
+    jobWords = chosen.words;
+    await startJob("logs", "save_logs", { path: chosen.path });
   }
 </script>
 
