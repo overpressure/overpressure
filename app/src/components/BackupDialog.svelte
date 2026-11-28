@@ -22,7 +22,6 @@
   let backup = $state<Backup | null>(null);
   let job = $state<JobState | null>(null);
   let doomed = $state<KeptBackup | null>(null);
-  let problem = $state("");
 
   const busy = $derived(app.running || app.jobRunning);
   const kept = $derived(backup?.backups ?? []);
@@ -76,11 +75,10 @@
   }
 
   async function start(kind: JobKind, request: string, fields: Record<string, string>): Promise<void> {
-    problem = "";
     try {
       job = await app.startJob(kind, request, { codename: headset.codename, ...fields });
     } catch (error) {
-      app.say(error instanceof Error ? error.message : String(error));
+      app.fail(error);
     }
   }
 
@@ -93,25 +91,34 @@
     const k = doomed;
     confirm?.close();
     if (!k) return;
-    problem = "";
     try {
       await app.engine.request("backup_delete", { codename: headset.codename, name: k.name });
     } catch (error) {
-      problem = error instanceof Error ? error.message : String(error);
+      app.fail(error, "The backup was not deleted");
     }
     await read();
   }
 
+  /** A backup's export, import or check under way keeps the dialog: no close, Escape does nothing. */
+  const working = $derived(job !== null && job.code === null);
+
   function close(): void {
+    if (working) return;
     dialog?.close();
     onclose();
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="backup-title" {onclose}>
+<dialog
+  bind:this={dialog}
+  aria-labelledby="backup-title"
+  aria-busy={working}
+  oncancel={(e) => working && e.preventDefault()}
+  {onclose}
+>
   <div class="title">
     <h2 id="backup-title">Backups</h2>
-    <button class="iconbtn" aria-label="Close" onclick={close}><Icon name="close" /></button>
+    {#if !working}<button class="iconbtn" aria-label="Close" onclick={close}><Icon name="close" /></button>{/if}
   </div>
   <div class="body">
     {#if backup === null}
@@ -170,7 +177,6 @@
       </ul>
       <p class="help">The way back is the backup a restore writes onto your headset.</p>
     {/if}
-    {#if problem}<p class="problem" role="alert"><Icon name="alert" size={14} /> {problem}</p>{/if}
     {#if job}<JobStatus {job} />{/if}
   </div>
   <div class="foot">
@@ -313,13 +319,6 @@
     font-size: 12px;
   }
 
-  .problem {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--red);
-    font-size: 12px;
-  }
 
   .dbody {
     padding: 0 20px 16px;

@@ -4,6 +4,7 @@
      What overpressure finds out about a headset (its serials, where its backup is) is recorded, not set here.
      Each change is kept at once (settings.json in the data folder). -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import { app } from "../lib/app.svelte";
   import { pickPath } from "../lib/bridge";
@@ -11,15 +12,30 @@
 
   let { settings }: { settings: Settings } = $props();
 
-  let problem = $state("");
-
-  async function change(fields: Parameters<typeof app.setSettings>[0]): Promise<void> {
-    problem = "";
+  async function change(fields: Parameters<typeof app.setSettings>[0], title = "The setting was not kept"): Promise<void> {
     try {
       await app.setSettings(fields);
     } catch (error) {
-      problem = error instanceof Error ? error.message : String(error);
+      app.fail(error, title);
     }
+  }
+
+  let ssid = $state(untrack(() => settings.wifi_ssid));
+  let password = $state("");
+  const wifiChanged = $derived(ssid.trim() !== settings.wifi_ssid || password !== "");
+
+  async function keepWifi(): Promise<void> {
+    const fields: Parameters<typeof app.setSettings>[0] = { wifi_ssid: ssid.trim() };
+    if (password) fields.wifi_password = password;
+    await change(fields, "The Wi-Fi was not kept");
+    password = "";
+    app.say("The Wi-Fi is kept for your headsets.");
+  }
+
+  async function forgetWifi(): Promise<void> {
+    await change({ wifi_ssid: "", wifi_password: "" }, "The Wi-Fi was not forgotten");
+    ssid = "";
+    password = "";
   }
 
   async function chooseKey(): Promise<void> {
@@ -35,7 +51,7 @@
     try {
       await app.engine.request("open_folder");
     } catch (error) {
-      app.say(error instanceof Error ? error.message : String(error));
+      app.fail(error, "The folder did not open");
     }
   }
 
@@ -80,7 +96,7 @@
   </section>
 
   <section class="group" aria-labelledby="headset">
-    <h2 id="headset">Your headset</h2>
+    <h2 id="headset">Your headsets</h2>
     <div class="row column">
       <div class="what">
         <span class="name">Your own SSH key</span>
@@ -99,7 +115,39 @@
           <button class="btn secondary" onclick={chooseKey}>Choose…</button>
         </div>
       </div>
-      {#if problem}<p class="problem" role="alert"><Icon name="alert" size={14} /> {problem}</p>{/if}
+    </div>
+    <div class="row column">
+      <div class="what">
+        <span class="name">Wi-Fi</span>
+        <span class="help"
+          >The network an install sets up on the headset, filled in for you each time. The password is kept for your
+          user on this computer only{settings.wifi_saved ? " (kept now)" : ""}.</span
+        >
+      </div>
+      <form
+        class="wifi"
+        onsubmit={(e) => {
+          e.preventDefault();
+          void keepWifi();
+        }}
+      >
+        <label class="field">Network name <input bind:value={ssid} autocomplete="off" /></label>
+        <label class="field"
+          >Password
+          <input
+            type="password"
+            bind:value={password}
+            autocomplete="new-password"
+            placeholder={settings.wifi_saved ? "Kept: type to replace it" : ""}
+          /></label
+        >
+        <div class="buttons">
+          {#if settings.wifi_ssid || settings.wifi_saved}
+            <button type="button" class="btn ghost" onclick={forgetWifi}>Forget</button>
+          {/if}
+          <button type="submit" class="btn secondary" disabled={!wifiChanged || !ssid.trim()}>Keep</button>
+        </div>
+      </form>
     </div>
   </section>
 
@@ -243,11 +291,32 @@
     gap: 8px;
   }
 
-  .problem {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--red);
+  .wifi {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    align-items: end;
+  }
+
+  .wifi .buttons {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .field {
+    display: grid;
+    gap: 5px;
     font-size: 12px;
+    color: var(--muted);
+  }
+
+  .field input {
+    padding: 7px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--inset);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
   }
 </style>

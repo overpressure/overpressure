@@ -79,11 +79,15 @@
         branch: channel === "branch" ? branch : "",
       });
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      app.fail(error, "The download did not start");
     }
   }
 
+  /** A download under way keeps the dialog: no close, Escape does nothing, Back waits. */
+  const downloading = $derived(job !== null && job.code === null);
+
   function close(): void {
+    if (downloading) return;
     dialog?.close();
     onclose();
   }
@@ -116,10 +120,16 @@
   </label>
 {/snippet}
 
-<dialog bind:this={dialog} aria-labelledby="add-title" onclose={onclose}>
+<dialog
+  bind:this={dialog}
+  aria-labelledby="add-title"
+  aria-busy={downloading}
+  oncancel={(e) => downloading && e.preventDefault()}
+  onclose={onclose}
+>
   <div class="title">
-    <h2 id="add-title">{chosen ? "Choose a version" : "Add a headset"}</h2>
-    <button class="iconbtn" aria-label="Close" onclick={close}><Icon name="close" /></button>
+    <h2 id="add-title">{downloading ? "Downloading…" : chosen ? "Choose a version" : "Add a headset"}</h2>
+    {#if !downloading}<button class="iconbtn" aria-label="Close" onclick={close}><Icon name="close" /></button>{/if}
   </div>
 
   {#if !chosen}
@@ -216,7 +226,9 @@
     </div>
     <div class="foot">
       {#if !codename}
-        <button class="btn ghost" onclick={() => (chosen = undefined)}><Icon name="left" /> Back</button>
+        <button class="btn ghost" disabled={downloading} onclick={() => (chosen = undefined)}
+          ><Icon name="left" /> Back</button
+        >
       {:else}<span></span>{/if}
       <button
         class="btn primary"

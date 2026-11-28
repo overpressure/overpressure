@@ -35,19 +35,42 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
-from . import BUNDLED, CODE, appupdate, backup, carryover, catalogue, disclaimer, doctor, localconfig, progress, version
+from . import (
+    BUNDLED,
+    CODE,
+    appupdate,
+    backup,
+    carryover,
+    catalogue,
+    disclaimer,
+    doctor,
+    keep,
+    localconfig,
+    progress,
+    ssh,
+    version,
+)
 from . import headset as headsets
 from .engines import BackupJob, ChildEngine, DemoBackupJob, DemoEngine
 from .headset import INSTALL, Found, Headset, Registry, discover
 from .steps import DemoProcess, StepProcess, Steps, browse, demo_checks
 
 #: The protocol's major and minor version: a new request or field raises the minor, a change the major.
-PROTOCOL = (0, 11)
+PROTOCOL = (0, 12)
 #: What the app remembers (the version whose disclaimer was seen), beside the window's (out/window.json).
 STATE = "out/app.json"
 APPEARANCES = ("system", "light", "dark")
 #: The owner's settings the app's Settings page shows (localconfig.OWNER_FILE), with their defaults.
-DEFAULTS: dict[str, Any] = {"appearance": "system", "disclaimer_every_start": True, "ssh_public_key": ""}
+DEFAULTS: dict[str, Any] = {
+    "appearance": "system",
+    "disclaimer_every_start": True,
+    "ssh_public_key": "",
+    "wifi_ssid": "",
+}
+#: The Wi-Fi password the owner keeps for later, in the owner's settings file, protected (overpressure/keep.py).
+WIFI_PASSWORD = "wifi_password"  # noqa: S105  # the setting's name, not a password
+#: Where a public key the owner pasted and kept goes (the owner's ssh_public_key then names it).
+PASTED_KEY = Path("out") / "owner-key.pub"
 #: A public key's first word, by its kind (an OpenSSH .pub file).
 KEY_KINDS = ("ssh-", "ecdsa-", "sk-")
 KEY_MOST = 16384  # a public key file is small; a larger one is something else
@@ -415,7 +438,12 @@ class Server:
         kept = data if isinstance(data, dict) else {}
         owner = localconfig.owner_settings(self.root)
         found = {key: owner.get(key, kept.get(key, value)) for key, value in DEFAULTS.items()}
-        return {**found, "disclaimer_seen": str(kept.get("disclaimer_seen", "")), "folder": str(self.root)}
+        return {
+            **found,
+            "wifi_saved": bool(owner.get(WIFI_PASSWORD)),
+            "disclaimer_seen": str(kept.get("disclaimer_seen", "")),
+            "folder": str(self.root),
+        }
 
     def save(self, settings: dict[str, Any]) -> None:
         """Keep the owner's settings in their file, and what the app remembers in its own."""
@@ -465,8 +493,80 @@ class Server:
             if problem:
                 raise RefusedError(problem)
             settings["ssh_public_key"] = key
+        if "ssh_public_key_line" in message:
+            settings["ssh_public_key"] = self.keep_key_line(str(message["ssh_public_key_line"] or ""))
+        if "wifi_ssid" in message:
+            settings["wifi_ssid"] = str(message["wifi_ssid"] or "").strip()
+        if "wifi_password" in message:
+            self.keep_wifi_password(str(message["wifi_password"] or ""))
+            settings["wifi_saved"] = bool(message["wifi_password"])
         self.save(settings)
         return settings
+
+    def keep_key_line(self, line: str) -> str:
+        """Keep a public key the owner pasted in PASTED_KEY; return its path for ssh_public_key ("" for none)."""
+        line = line.strip()
+        if not line:
+            return ""
+        if not ssh.is_public_key(line.encode()) or len(line.split()) < 2:  # noqa: PLR2004  # its kind and the key
+            raise RefusedError(ssh.NO_PUBLIC_KEY)
+        path = self.root / PASTED_KEY
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(line.encode() + b"\n")
+        return str(path)
+
+    def keep_wifi_password(self, password: str) -> None:
+        """Keep the Wi-Fi password protected in the owner's settings file ("" forgets it)."""
+        localconfig.save_owner_settings({WIFI_PASSWORD: keep.seal(password)}, self.root)
+        keep.protect_file(self.root / localconfig.OWNER_FILE)
+
+    def saved(self, setting: str) -> str:
+        """Return what the owner kept for a question's field SETTING: the Wi-Fi, the public key's line; else ""."""
+        owner = localconfig.owner_settings(self.root)
+        if setting == "wifi_password":
+            try:
+                return keep.unseal(str(owner.get(WIFI_PASSWORD) or ""))
+            except ValueError:
+                return ""
+        if setting == "ssh_public_key":
+            path = Path(str(owner.get("ssh_public_key") or ""))
+            with contextlib.suppress(OSError):
+                if path.is_file():
+                    return path.read_text(encoding="utf-8").strip().splitlines()[0]
+            return ""
+        return str(owner.get(setting) or "") if setting in DEFAULTS else ""
+
+    def questions(self, headset: Headset, workflow: str) -> list[dict[str, Any]]:
+        """Return WORKFLOW's questions as the app shows them before the start: each field with what is kept for it.
+
+        A field's value is what the owner kept (the network's name, the key's line); a secret is never sent: its
+        field says it is kept ("saved"), and the start fills it in.
+        """
+        found = []
+        for ask in headset.questions(workflow):
+            event = ask.event()
+            for item in event["fields"]:
+                kept = self.saved(item["setting"]) if item["setting"] else ""
+                item["value"] = "" if item["secret"] else kept
+                item["saved"] = bool(kept) if item["secret"] else False
+            found.append(event)
+        return found
+
+    def early_answers(self, headset: Headset, workflow: str, given: object) -> dict[str, dict]:
+        """Return the owner's answers to WORKFLOW's questions for the engine: a field left as kept (null) filled in."""
+        given = given if isinstance(given, dict) else {}
+        early: dict[str, dict] = {}
+        for ask in headset.questions(workflow):
+            answer = given.get(ask.id)
+            if not isinstance(answer, dict):
+                continue
+            raw = answer.get("values") if isinstance(answer.get("values"), dict) else {}
+            values = {}
+            for item in ask.fields:
+                value = raw.get(item.name)
+                values[item.name] = self.saved(item.setting) if value is None and item.setting else str(value or "")
+            early[ask.id] = {"answer": ask.id, "accepted": answer.get("accepted") is True, "values": values}
+        return early
 
     def _open_folder(self, _message: dict[str, Any]) -> dict[str, Any]:
         """Show the folder overpressure keeps its data in, in the system's file manager (the demo: nothing)."""
@@ -733,7 +833,7 @@ class Server:
             for stage in stages:
                 for task in stage["tasks"]:
                     task["status"] = status.get(task["id"], "pending")
-            return {"stages": stages, "earlier": earlier}
+            return {"stages": stages, "earlier": earlier, "questions": self.questions(headset, workflow)}
 
         return Later(work)
 
@@ -751,13 +851,14 @@ class Server:
         if problem:
             raise RefusedError(problem)
         extra = ["--restart", str(message["restart"])] if message.get("restart") else []
+        early = self.early_answers(headset, workflow, message.get("answers")) if "answers" in message else None
         run = f"run-{next(self.ids)}"
         engine = self.engines(headset.info.codename, headset.info.name, workflow)
         self.run, self.engine = run, engine
 
         def begin() -> None:
             threading.Thread(target=self._pump_run, args=(run, engine), daemon=True).start()
-            engine.start(extra)
+            engine.start(extra, early)
 
         self.after.append(begin)
         return {"run": run}

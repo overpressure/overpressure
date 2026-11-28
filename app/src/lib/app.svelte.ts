@@ -14,6 +14,8 @@ import {
   type Earlier,
   type JobKind,
   type PlanAnswer,
+  type Question,
+  type Answers,
   type RecordedStage,
   type Settings,
 } from "./protocol";
@@ -28,6 +30,8 @@ export interface Ready {
   title: string;
   stages: RecordedStage[];
   earlier: Earlier | null;
+  /** What it asks before it starts, answered on the ready page. */
+  questions: Question[];
 }
 
 /** An earlier overpressure's data to bring over: a folder found (from, question), or the app asking for one (ask). */
@@ -63,11 +67,15 @@ export class AppState {
   /** The last look at each headset on USB, by codename. */
   looks = $state<Record<string, Found>>({});
   problem = $state("");
-  /** A short message at the bottom of the window. */
+  /** A short message at the bottom of the window: a confirmation ("Copied"), never an error. */
   notice = $state("");
+  /** An error or a warning the owner has to see: a dialog with OK (AlertDialog). */
+  alert = $state<{ title: string; text: string } | null>(null);
   /** What the app waits for now, in words (the status bar's spinner); "" for nothing. */
   busy = $state("");
   private early: EngineEvent[] = [];
+  /** The answers each workflow started with, in memory only: Retry and Start again take them again. */
+  private answered: Record<string, Answers> = {};
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   headset = $derived(this.headsets.find((h) => h.codename === this.codename));
@@ -165,8 +173,14 @@ export class AppState {
     await this.setSettings({ appearance });
   }
 
-  /** Change some of the owner's settings; the engine's refusal (a file that is no public key) is thrown. */
-  async setSettings(fields: Partial<Omit<Settings, "folder" | "disclaimer_seen">>): Promise<void> {
+  /** Change some of the owner's settings; the engine's refusal (a file that is no public key) is thrown.
+   *  wifi_password is kept protected ("" forgets it); ssh_public_key_line keeps a pasted key as the owner's. */
+  async setSettings(
+    fields: Partial<Omit<Settings, "folder" | "disclaimer_seen" | "wifi_saved">> & {
+      wifi_password?: string;
+      ssh_public_key_line?: string;
+    },
+  ): Promise<void> {
     this.settings = await this.engine.request<Settings>("set_settings", fields);
   }
 
@@ -174,6 +188,11 @@ export class AppState {
   openSettings(): void {
     if (this.page !== "settings") this.settingsFrom = this.page;
     this.page = "settings";
+  }
+
+  /** Show ERROR (or a text) in a dialog the owner closes with OK. */
+  fail(error: unknown, title = "That did not work"): void {
+    this.alert = { title, text: error instanceof Error ? error.message : String(error) };
   }
 
   say(text: string): void {
@@ -224,33 +243,45 @@ export class AppState {
     const title = chosen?.title ?? workflow;
     this.busy = `Preparing ${title}…`;
     try {
-      const { stages, earlier } = await this.engine.request<PlanAnswer>("plan", {
+      const { stages, earlier, questions } = await this.engine.request<PlanAnswer>("plan", {
         codename: headset.codename,
         workflow,
       });
       const begun = stages.some((s) => s.tasks.some((t) => t.status !== "pending"));
-      if (begun || earlier || chosen?.changes) {
+      if (begun || earlier || chosen?.changes || questions?.length) {
         this.run = null;
-        this.ready = { codename: headset.codename, workflow, title, stages, earlier: earlier ?? null };
+        this.ready = {
+          codename: headset.codename,
+          workflow,
+          title,
+          stages,
+          earlier: earlier ?? null,
+          questions: questions ?? [],
+        };
         this.page = "run";
       } else await this.begin(workflow);
     } catch (error) {
-      this.say(error instanceof Error ? error.message : String(error));
+      this.fail(error);
     } finally {
       this.busy = "";
     }
   }
 
-  /** Start WORKFLOW of the open headset, from RESTART (a stage) when given. */
-  async begin(workflow: string, restart = ""): Promise<void> {
+  /** Start WORKFLOW of the open headset, from RESTART (a stage) when given, with ANSWERS to its questions (the
+   *  ones it started with last, in this app's session, when none are given: Retry, Start again). */
+  async begin(workflow: string, restart = "", answers?: Answers): Promise<void> {
     const headset = this.headset;
     if (!headset) return;
+    const key = `${headset.codename}/${workflow}`;
+    if (answers) this.answered[key] = answers;
+    else answers = this.answered[key];
     this.ready = null;
     try {
       const { run: id } = await this.engine.request<{ run: string }>("start", {
         codename: headset.codename,
         workflow,
         ...(restart ? { restart } : {}),
+        ...(answers ? { answers } : {}),
       });
       const state = initial(id);
       for (const event of this.early.splice(0)) {
@@ -259,8 +290,16 @@ export class AppState {
       this.run = state;
       this.page = "run";
     } catch (error) {
-      this.say(error instanceof Error ? error.message : String(error));
+      this.fail(error);
     }
+  }
+
+  /** Run WORKFLOW again after it failed or stopped: with the answers it started with, else through its ready page,
+   *  where its questions are answered first. */
+  async again(workflow: string): Promise<void> {
+    const headset = this.headset;
+    if (headset && this.answered[`${headset.codename}/${workflow}`]) await this.begin(workflow);
+    else await this.choose(workflow);
   }
 
   /** Leave the run's page for TO (the headset's page by default): a finished run is closed, a running one goes on. */

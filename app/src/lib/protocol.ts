@@ -35,6 +35,9 @@ export interface Settings {
   disclaimer_seen: string;
   /** The owner's own public key (.pub), enrolled on the installed system besides this computer's; "" for none. */
   ssh_public_key: string;
+  /** The Wi-Fi the owner keeps for their headsets: its name, and whether its password is kept (never sent). */
+  wifi_ssid: string;
+  wifi_saved: boolean;
   /** The folder overpressure keeps its data in. */
   folder: string;
 }
@@ -140,7 +143,23 @@ export interface Earlier {
 export interface PlanAnswer {
   stages: RecordedStage[];
   earlier: Earlier | null;
+  /** What the workflow asks before it starts (protocol 0.12). */
+  questions?: Question[];
 }
+
+/** A question answered before a workflow starts: a consent, a form, or something to do first. */
+export interface Question {
+  id: string;
+  kind: "confirm" | "action" | "form";
+  title: string;
+  text: string;
+  fields: AskField[];
+  accept: string;
+  decline: string;
+}
+
+/** The owner's answers to a workflow's questions: a field left null takes what the owner keeps for it. */
+export type Answers = Record<string, { accepted: boolean; values: Record<string, string | null> }>;
 
 export interface FinishedPage {
   title: string;
@@ -207,6 +226,12 @@ export interface AskField {
   label: string;
   secret: boolean;
   optional: boolean;
+  /** The owner's setting that fills it in: wifi_ssid, wifi_password, ssh_public_key; "" for none. */
+  setting?: string;
+  /** What the owner keeps for it (a question before the start): never a secret's value. */
+  value?: string;
+  /** A secret the owner keeps: left empty, the start fills it in. */
+  saved?: boolean;
 }
 
 /** A run's event: install --json's events with the run's id, then exited. */
@@ -216,6 +241,7 @@ export type RunEvent = { run: string } & (
   | { event: "progress"; task: string; fraction: number | null; text: string }
   | { event: "log"; task: string; line: string }
   | { event: "note"; task: string; level: "info" | "warning"; text: string }
+  | { event: "instruct"; id: string; task: string; title?: string; text?: string; done?: boolean }
   | {
       event: "ask";
       id: string;

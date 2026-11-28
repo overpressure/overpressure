@@ -29,9 +29,12 @@ ASK = Ask(
     "form",
     "Wi-Fi",
     "The headset can join your Wi-Fi network as soon as it starts. The network name and password go to "
-    "the headset only; this computer does not keep them. Leave both empty to skip: the headset's settings "
-    "join a network later too.",
-    (Field("ssid", "Network name", optional=True), Field("password", "Password", secret=True, optional=True)),
+    "the headset; this computer keeps them only when you ask it to (Settings, protected for your user). Leave "
+    "both empty to skip: the headset's settings join a network later too.",
+    (
+        Field("ssid", "Network name", optional=True, setting="wifi_ssid"),
+        Field("password", "Password", secret=True, optional=True, setting="wifi_password"),
+    ),
 )
 
 

@@ -683,6 +683,62 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(events[-1]["status"], "done")
         self.assertNotIn(SECRET, out.getvalue())
 
+    def test_answers_given_before_the_start_are_not_asked_again(self):
+        early = {
+            "plug": {"accepted": True, "values": {}},
+            "wifi": {"accepted": True, "values": {"ssid": "home", "password": SECRET}},
+        }
+        out = io.StringIO()
+        read, write = os.pipe()  # the app keeps stdin open while the run goes on
+        os.write(write, (json.dumps({"early": early}) + "\n").encode())
+        with os.fdopen(read, encoding="utf-8") as inp:
+            try:
+                status = Engine(INFO, self.plan(), install.JsonUI(out, inp, early=True), root=self.folder).run()
+            finally:
+                os.close(write)
+        self.assertEqual(status, "done")
+        events = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([e for e in events if e["event"] == "ask"], [])  # every question was answered up front
+        self.assertIn("network home", [e.get("line") for e in events])
+        self.assertNotIn(SECRET, out.getvalue())
+        # A question without an early answer is asked as before.
+        out = io.StringIO()
+        read, write = os.pipe()
+        lines = [json.dumps({"early": {"plug": early["plug"]}}), json.dumps({"answer": "wifi", **early["wifi"]})]
+        os.write(write, ("\n".join(lines) + "\n").encode())
+        with os.fdopen(read, encoding="utf-8") as answers:
+            try:
+                ui = install.JsonUI(out, answers, early=True)
+                self.assertEqual(Engine(INFO, self.plan(), ui, root=self.folder / "again").run(), "done")
+            finally:
+                os.close(write)
+        asked = [json.loads(line)["id"] for line in out.getvalue().splitlines() if '"ask"' in line]
+        self.assertEqual(asked, ["wifi"])
+
+    def test_an_instruction_is_waited_out_without_an_answer(self):
+        clock = FakeClock()
+        seen = {"at": 30.0}
+
+        def reset(ctx: Context) -> None:
+            def there() -> str:
+                if clock.now < seen["at"]:
+                    msg = "not yet"
+                    raise RuntimeError(msg)
+                return "SERIAL"
+
+            ctx.log(ctx.instruct_until(Ask("reset", "action", "Reset it", "Hold the button."), "adb", 60, there))
+
+        ui = Recorder()
+        engine = Engine(
+            INFO, (Stage("s", "S", "", (Task("reset", "Reset", reset),)),), ui, root=self.folder, clock=clock
+        )
+        self.assertEqual(engine.run(), "done")
+        instructs = [e for e in ui.events if e["event"] == "instruct"]
+        self.assertEqual([(e["id"], bool(e.get("done"))) for e in instructs], [("reset", False), ("reset", True)])
+        self.assertEqual(instructs[0]["text"], "Hold the button.")
+        self.assertNotIn("ask", ui.kinds())
+        self.assertIn("SERIAL", [e.get("line") for e in ui.events])
+
     def test_json_mode_stops_when_stdin_closes(self):
         out = io.StringIO()
         self.assertEqual(

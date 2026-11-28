@@ -111,7 +111,7 @@ cannot move now (in use) is found where it is. A development checkout's files st
 | --- | --- | --- |
 | The defaults | the code: fixed places, the fetched tools, pinned hashes | nobody |
 | The records | `out/records.json`, by key (`PICO4_ADB_SERIAL`): the serials, a backup imported elsewhere | the installer (`ctx.set_setting`), a backup's import |
-| The owner's settings | `settings.json`: the appearance, the disclaimer on every start, the owner's own SSH key (any headset's) | the app's *Settings* page |
+| The owner's settings | `settings.json`: the appearance, the disclaimer on every start, the owner's own SSH key (any headset's), the Wi-Fi the installs set up (its name; its password protected: encrypted for this user with Windows' DPAPI, elsewhere the file is its owner's alone, `overpressure/keep.py`) | the app's *Settings* page, and the ready page's *Keep this Wi-Fi* |
 | A developer's overrides | `.env` in a checkout (`KEY=VALUE` lines; `.env.example`), then the environment | the developer, by hand |
 
 Nothing writes a `.env`. A `.env` an earlier overpressure left in a release's or the app's folder is migrated
@@ -273,11 +273,18 @@ settings; the window's title bar names overpressure.
   when its last run ended (failed and why, stopped, cut off, finished), that run's bar and the time left, with
   *Start*, *Continue*, *Retry* after a failure, or *Install again* (every stage) once all are done; below, the
   stages as that run left them, and a stage it reached offers *Run again from here*. What is done is not done
-  again unless its result is gone: each task's done check decides.
+  again unless its result is gone: each task's done check decides. What the workflow asks
+  (`Headset.questions`) is answered there first, under *Before you start*, so the run goes on without the owner:
+  what to do first (plug the headset in, with *Done*), a consent, forms (Wi-Fi and the SSH key, filled in from
+  Settings: a kept password or key is never shown, the start fills it in), and *Keep this Wi-Fi in Settings*.
+  The start button sits under them and waits until each is answered; *Retry* and *Start again* take the same
+  answers again (in the app's memory only).
 - **A run:** one column, read from the top. The status card names what happens now (the running task, its
   progress in words), the stage (*Stage 2 of 4*), a bar split into the stages, the share done, the time left
-  from the plan's estimates and *Stop*. When the engine needs the owner, *Your turn* comes right under it in the
-  page (its first field takes the keyboard) and the card says *Waiting for you*. Below, every stage in order with
+  from the plan's estimates and *Stop*. When the owner has something to do with the headset on the way (plug it in
+  again, PICO OS's setup), *Your turn* comes right under it in the page with what to do and a spinner: nothing
+  to press, the run goes on once the headset shows it is done, and the card says *Waiting for you*. A question
+  that was not answered before the start (a terminal's run) comes there too, its first field taking the keyboard. Below, every stage in order with
   its mark (done, under way, failed or its number) and its time; the stage under way, or the one that failed,
   is open with its tasks: a spinner on the running one, its own bar when its progress is measured, and the
   notes it left; any other stage opens with a click. At the end the status card turns into the result: the
@@ -287,8 +294,17 @@ settings; the window's title bar names overpressure.
 - **Advanced mode:** the steps by group (a drop-down in a narrow window), a step's parameters with *Browse…*, its
   command line with *Copy*, *Run* (a step that writes asks first) or *Stop*, its output; the dependency checks.
 - **Settings** (the gear's menu): the appearance, the disclaimer on every start, the owner's own SSH key
-  (*Choose…*, *Remove*; a file that is no public key is refused) and the data folder (*Open*), each kept at
-  once ([Settings](#settings)).
+  (*Choose…*, *Remove*; a file that is no public key is refused), the Wi-Fi for the headsets (*Keep*, *Forget*;
+  the password is never shown again) and the data folder (*Open*), each kept at once ([Settings](#settings)).
+
+What must not be left half-way runs in a dialog that cannot be closed while it runs (no close button, Escape does
+nothing), with its bar and, at the end, how it ended and *Close*: a headset's update or another version, *Save
+logs*, the backups' export, import and check, *Import backup…* after a failed run, and bringing an earlier
+overpressure's data over. An error or a warning is a dialog closed with *OK*: a workflow that cannot start now,
+something that did not work. A short confirmation (*copied*) shows in the status bar.
+
+On a headset that looks at itself, the look's card says *Connected:* and the headset's name above what runs on it,
+with a dot while it is there and a spinner while it looks again.
 
 Closing the window while a run or a job is under way asks first: *Keep it running*, or *Stop and close*, which ends
 the engine's stdin (a write under way finishes first). A second click on the window's close button closes it
@@ -452,7 +468,8 @@ event. Texts are plain words for the owner; stack traces go to the task's log fi
 | `progress` | `task`, `fraction` (0 to 1, or null when unknown), `text` | while a task runs: `ctx.progress`, or a progress line of its program |
 | `log` | `task`, `line` | a line of a child program, or of the task itself: the details view |
 | `note` | `task`, `level` (`info` or `warning`), `text` | something the owner should know |
-| `ask` | `id`, `kind`, `title`, `text`, `fields` [{`name`, `label`, `secret`, `optional`}], `accept`, `decline` | the engine waits for the answer |
+| `ask` | `id`, `kind`, `title`, `text`, `fields` [{`name`, `label`, `secret`, `optional`, `setting`}], `accept`, `decline` | the engine waits for the answer; not for a question answered before the start (`--early`) |
+| `instruct` | `id`, `task`, `title`, `text`; then the same `id` with `done: true` | the owner does something with the headset (`ctx.instruct_until`: a replug, a reset); the engine goes on by itself once the headset shows it, no answer |
 | `finished` | `status` (`done`, `failed`, `stopped`), `task` (null when done), `error`, `where`; `offer` when the failure offers more than Retry (`import-backup`: the app shows *Import backup…*) | last, once |
 
 **Progress lines.** A program a task runs reports how far it is with lines of its own on stdout
@@ -493,7 +510,7 @@ the state `OVERPRESSURE_DEMO_STATE` names (`maker` by default; `overpressure`, `
 | Request | Fields | Answer |
 | --- | --- | --- |
 | `hello` | | `protocol` (major.minor; an app refuses a newer major), `version`, `platform`, `demo`, `first_setup` (the first setup follows the disclaimer), `disclaimer` {`title`, `text`, `accept`, `due`, `accepted`} |
-| `settings`, `set_settings` | `appearance`: `system`, `light` or `dark`; `disclaimer_every_start`; `ssh_public_key` (a public key file, or empty; anything else is refused) | the settings, kept in `settings.json`, with `disclaimer_seen` (`out/app.json`) and `folder` (the data folder) |
+| `settings`, `set_settings` | `appearance`: `system`, `light` or `dark`; `disclaimer_every_start`; `ssh_public_key` (a public key file, or empty; anything else is refused); `ssh_public_key_line` (a pasted key, kept as `out/owner-key.pub`); `wifi_ssid`; `wifi_password` (kept protected, "" forgets it) | the settings, kept in `settings.json`, with `wifi_saved` (never the password), `disclaimer_seen` (`out/app.json`) and `folder` (the data folder) |
 | `open_folder` | | {}; the data folder in the system's file manager (the demo: nothing) |
 | `accept_disclaimer` | `every_start` | the settings; the disclaimer is accepted for the server and every program it starts. Unticked, it is due again with a new overpressure |
 | `headsets` | | `headsets` [{`codename`, `name`, `soc`, `year`, `repository`, `development` (no release yet), `downloaded`, `checkout`, `channel`, `branch` (a preview's), `pinned`, `refused`, `has_steps`, `assesses` (it looks at itself on USB), `workflows` [{`key`, `title`, `summary`, `erases`, `changes`, `problem` (why it cannot run now, or empty)}]}]: the catalogue's, those in development and those in `devices/` |
@@ -501,8 +518,8 @@ the state `OVERPRESSURE_DEMO_STATE` names (`maker` by default; `overpressure`, `
 | `releases` | `codename` | later: `releases` [{`version`, `prerelease`, `problem`}] (none for a headset in development), `development`, `branches` (its repository's, `main` first; `main` alone offline), `record` (what its download recorded, a preview's `branch` too) |
 | `download` | `codename`, `channel`, `version`, `branch` | `job`: the release, or the branch's newest commit (a preview of it), into `devices/` (`headset add`), then imported anew: the server runs the headset now on disk (a look it gained included); refused for a checkout, a name that is no branch, and for a headset in development but a branch |
 | `updates` | | later: `updates` {codename: newer version} |
-| `plan` | `codename`, `workflow` | later: `stages`, each task with the status an earlier run left, and `earlier`, how and when the last run ended, or null (`install --plan`) |
-| `start` | `codename`, `workflow`, `restart` (a stage) | `run`; refused without the disclaimer, while something runs, or when the workflow cannot run now |
+| `plan` | `codename`, `workflow` | later: `stages`, each task with the status an earlier run left, `earlier`, how and when the last run ended, or null (`install --plan`), and `questions`: what the workflow asks before it starts, each field with what the owner keeps for it (`value`; a secret only `saved`) |
+| `start` | `codename`, `workflow`, `restart` (a stage), `answers` {ASK_ID: {`accepted`, `values`}} (a value null: what the owner keeps for it) | `run`; the answers go to the engine on its stdin (`install --early`); refused without the disclaimer, while something runs, or when the workflow cannot run now |
 | `answer` | `run`, `answer` (the ask's id), `accepted`, `values` | {} |
 | `stop` | `run` | {}; the run stops at once, or after a write under way |
 | `finished_page` | `codename`, `workflow` | `title`, `text`, `actions` [{`label`, `workflow`, `step`}]: the headset's own, those it can offer |
