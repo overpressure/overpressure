@@ -8,7 +8,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Icon from "../components/Icon.svelte";
-  import JobStatus from "../components/JobStatus.svelte";
+  import ProgressDialog from "../components/ProgressDialog.svelte";
   import Spinner from "../components/Spinner.svelte";
   import StageBar from "../components/StageBar.svelte";
   import StageList from "../components/StageList.svelte";
@@ -34,7 +34,9 @@
   const percent = $derived(Math.min(outcome === "done" ? 100 : 99, Math.round(now.fraction * 100)));
   const left = $derived(duration(runLeft(run)));
   const running = $derived(now.task?.status === "running" ? now.task : undefined);
-  const headline = $derived(run.ask ? "Waiting for you" : (running?.title ?? stage?.title ?? "Starting"));
+  const headline = $derived(
+    run.ask || run.instruct ? "Waiting for you" : (running?.title ?? stage?.title ?? "Starting"),
+  );
   const taskIds = $derived(new Set(run.stages.flatMap((s) => s.tasks.map((t) => t.id))));
   /** Notes of no task in the plan: they go under the status card. */
   const loose = $derived(run.notes.filter((n) => !taskIds.has(n.task)).slice(-3));
@@ -44,6 +46,7 @@
   let copied = $state(false);
   let values = $state<Record<string, string>>({});
   let turn = $state<HTMLFormElement>();
+  let instructCard = $state<HTMLElement>();
   let stopDialog = $state<HTMLDialogElement>();
   let log = $state<HTMLPreElement>();
   let page = $state<FinishedPage | null>(null);
@@ -55,6 +58,15 @@
         .request<FinishedPage>("finished_page", { codename: app.codename, workflow: run.workflow })
         .then((found) => (page = found));
     }
+  });
+
+  // Something to do with the headset: its card comes into view.
+  let shownInstruction = "";
+  $effect(() => {
+    const instruction = run.instruct;
+    if (!instruction || instruction.id === shownInstruction) return;
+    shownInstruction = instruction.id;
+    void tick().then(() => instructCard?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   });
 
   // The engine asks: its card comes into view, its first field (or its answer) takes the keyboard.
@@ -87,7 +99,7 @@
     try {
       importJob = await app.startJob("import", "backup_import", { codename: app.codename, path });
     } catch (error) {
-      app.say(error instanceof Error ? error.message : String(error));
+      app.fail(error, "The import did not start");
     }
   }
 
@@ -112,7 +124,7 @@
       copied = true;
       setTimeout(() => (copied = false), 1500);
     } catch {
-      app.say("The log could not be copied.");
+      app.fail("The system did not take the log onto the clipboard.", "The log was not copied");
     }
   }
 </script>
@@ -138,6 +150,8 @@
             <p class="detail">{writing ? "A write under way finishes first." : "It stops at once."}</p>
           {:else if run.ask}
             <p class="detail">{run.ask.title}: see below.</p>
+          {:else if run.instruct}
+            <p class="detail">{run.instruct.title}: see below. The run goes on by itself.</p>
           {:else if running?.progress}
             <p class="detail">{running.progress}</p>
           {/if}
@@ -181,7 +195,15 @@
           {#if run.finished.where}<p>{run.finished.where}</p>{/if}
         </div>
       </div>
-      {#if importJob}<JobStatus job={importJob} />{/if}
+      {#if importJob}
+        <ProgressDialog
+          job={importJob}
+          title="Importing the backup"
+          text="The backup file is checked whole, then put onto this computer."
+          done="The backup is on this computer: Retry goes on with it."
+          onclose={() => (importJob = null)}
+        />
+      {/if}
       <div class="actions">
         <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
         {#if run.finished.offer === "import-backup"}
@@ -189,7 +211,7 @@
             ><Icon name="upload" /> Import backup…</button
           >
         {/if}
-        <button class="btn primary" onclick={() => app.begin(run.workflow)}><Icon name="refresh" /> Retry</button>
+        <button class="btn primary" onclick={() => app.again(run.workflow)}><Icon name="refresh" /> Retry</button>
       </div>
     {:else}
       <div class="result">
@@ -201,7 +223,7 @@
       </div>
       <div class="actions">
         <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
-        <button class="btn primary" onclick={() => app.begin(run.workflow)}>Start again</button>
+        <button class="btn primary" onclick={() => app.again(run.workflow)}>Start again</button>
       </div>
     {/if}
 
@@ -211,6 +233,15 @@
       </p>
     {/each}
   </section>
+
+  {#if run.instruct && !run.ask}
+    <section class="turn instruct" bind:this={instructCard} aria-labelledby="instruct-title" aria-live="polite">
+      <p class="eyebrow"><Icon name="info" size={14} /> Your turn</p>
+      <h3 id="instruct-title">{run.instruct.title}</h3>
+      <p class="ask-text">{run.instruct.text}</p>
+      <p class="watching muted"><Spinner size={13} /> Waiting for the headset: nothing to press, the run goes on by itself.</p>
+    </section>
+  {/if}
 
   {#if run.ask}
     <form
@@ -450,6 +481,13 @@
   .turn h3 {
     font-size: 17px;
     font-weight: 650;
+  }
+
+  .watching {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
   }
 
   .ask-text {

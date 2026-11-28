@@ -28,13 +28,26 @@ export interface RunState {
   stages: StageState[];
   notes: { task: string; level: "info" | "warning"; text: string }[];
   ask: Ask | null;
+  /** Something the owner does with the headset now, whose end the run sees by itself: no answer needed. */
+  instruct: { id: string; title: string; text: string } | null;
   log: string[];
   finished: Finished | null;
   exited: boolean;
 }
 
 export function initial(run: string): RunState {
-  return { run, workflow: "", headset: "", stages: [], notes: [], ask: null, log: [], finished: null, exited: false };
+  return {
+    run,
+    workflow: "",
+    headset: "",
+    stages: [],
+    notes: [],
+    ask: null,
+    instruct: null,
+    log: [],
+    finished: null,
+    exited: false,
+  };
 }
 
 function findTask(state: RunState, id: string): TaskState | undefined {
@@ -91,8 +104,12 @@ export function apply(state: RunState, event: RunEvent): void {
     case "ask":
       state.ask = event;
       break;
+    case "instruct":
+      state.instruct = event.done ? null : { id: event.id, title: event.title ?? "", text: event.text ?? "" };
+      break;
     case "finished":
       state.ask = null;
+      state.instruct = null;
       state.finished = event;
       break;
     case "exited":

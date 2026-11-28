@@ -15,7 +15,7 @@
   import HeadsetArt from "../components/HeadsetArt.svelte";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import Spinner from "../components/Spinner.svelte";
-  import JobStatus from "../components/JobStatus.svelte";
+  import ProgressDialog from "../components/ProgressDialog.svelte";
 
   let { headset }: { headset: HeadsetEntry } = $props();
 
@@ -34,6 +34,8 @@
   let skipped = $state(false);
   let looking = $state(false);
   let job = $state<JobState | null>(null);
+  /** The locked dialog's words for the job under way: its title, what it does, how it ends well. */
+  let jobWords = $state({ title: "", text: "", done: "" });
 
   const busy = $derived(app.running || app.jobRunning);
   const update = $derived(headset.checkout ? "" : app.updates[headset.codename]);
@@ -85,7 +87,7 @@
 
   function press(w: Workflow): void {
     const reason = blocked(w);
-    if (reason) app.say(reason);
+    if (reason) app.fail(reason, `${w.title} cannot start now`);
     else void app.choose(w.key);
   }
 
@@ -93,11 +95,16 @@
     try {
       job = await app.startJob(what, request, { codename: headset.codename, ...fields });
     } catch (error) {
-      app.say(error instanceof Error ? error.message : String(error));
+      app.fail(error);
     }
   }
 
   function updateNow(): void {
+    jobWords = {
+      title: `Updating the ${headset.name}'s support`,
+      text: `overpressure downloads the ${headset.name}'s support ${update} onto this computer. Your headset does not change.`,
+      done: `This computer has the ${headset.name}'s support ${update} now. Your headset follows when you upgrade it.`,
+    };
     void startJob("download", "download", { channel: headset.channel || "stable", version: "", branch: headset.branch });
   }
 
@@ -108,7 +115,13 @@
       suggested: `overpressure-logs-${headset.codename}.zip`,
       filters: [{ name: "Zip", extensions: ["zip"] }],
     });
-    if (path) await startJob("logs", "save_logs", { path });
+    if (!path) return;
+    jobWords = {
+      title: "Saving the logs",
+      text: "The installer's logs and the headset's own go into one file, this computer's identifiers masked.",
+      done: `The logs are in ${path}. Attach that file to your bug report.`,
+    };
+    await startJob("logs", "save_logs", { path });
   }
 </script>
 
@@ -142,7 +155,9 @@
     {/if}
   </div>
 </section>
-{#if job}<div class="job"><JobStatus {job} /></div>{/if}
+{#if job}
+  <ProgressDialog {job} title={jobWords.title} text={jobWords.text} done={jobWords.done} onclose={() => (job = null)} />
+{/if}
 
 {#if waiting}
   <section class="connect" aria-live="polite">
@@ -165,6 +180,10 @@
     <section class="found {kind.tone}">
       <span class="state-icon"><Icon name={kind.icon} /></span>
       <div class="found-text">
+        <span class="connected">
+          {#if looking}<Spinner size={11} />{:else}<span class="live" aria-hidden="true"></span>{/if}
+          Connected: {headset.name}
+        </span>
         <b>{kind.words(found)}</b>
         {#if found.note}<small>{found.note}</small>{/if}
       </div>
@@ -230,7 +249,7 @@
     class:off={busy}
     aria-disabled={busy}
     data-tip="The logs for a bug report in one file, this computer's identifiers masked"
-    onclick={() => (busy ? app.say("Something is running. Let it finish first.") : void saveLogs())}
+    onclick={() => (busy ? app.fail("Something is running. Let it finish first.", "Not now") : void saveLogs())}
   >
     <span class="icon-box"><Icon name="file" size={22} /></span>
     <h3>Save logs</h3>
@@ -300,11 +319,6 @@
 
   .btn.update:hover:not(:disabled) {
     filter: brightness(1.08);
-  }
-
-  .job {
-    max-width: 420px;
-    margin-top: 12px;
   }
 
   .connect {
@@ -403,6 +417,24 @@
   .found-text small {
     font-size: 12px;
     color: var(--muted);
+  }
+
+  .connected {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .live {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--good-text);
   }
 
   .facts-pills {

@@ -86,7 +86,7 @@ PUBLIC_KEY = Ask(
     "id_ed25519.pub (or another .pub file) in your .ssh folder, starting with ssh-ed25519, ssh-rsa or "
     "ecdsa-sha2. The headset takes it besides this computer's own key; it takes no password. Leave it empty "
     "to skip.",
-    (Field("key", "Public key", optional=True),),
+    (Field("key", "Public key", optional=True, setting="ssh_public_key"),),
 )
 NO_PUBLIC_KEY = (
     "That is no public key: paste the one line of a .pub file, starting with ssh-ed25519, ssh-rsa or ecdsa-sha2. "

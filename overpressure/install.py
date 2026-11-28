@@ -19,6 +19,12 @@ line on stdout, answers to its asks one per line on stdin, for the window; witho
 the same as text for a terminal, its asks through input() and getpass(). --plan only shows the
 plan and what is done; --restart STAGE forgets what was done from that stage on.
 
+The owner answers a workflow's questions before it starts (Headset.questions, since interface 1.15): with
+--early the first line on stdin is {"early": {ASK_ID: {"accepted": ..., "values": {...}}}}, and an ask
+with such an answer is not asked again (once: an answer a task refuses is asked anew). A step the owner
+does with the headset mid-run, whose end the headset shows (a reset, a replug), is an instruction the
+engine waits out by itself (Context.instruct_until): no answer is needed.
+
 Secret values (a form's secret fields) never reach a log, the state, the records, a command line, an
 event or stderr: they live in the task's memory only. Stopping (Ctrl-C, or the window closing
 the engine's stdin) ends the run at once wherever it waits: an ask, a wait through ctx.clock (every
@@ -96,6 +102,9 @@ class Field:
     label: str
     secret: bool = False  #: masked when typed, never written anywhere
     optional: bool = False
+    #: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept
+    #: protected) or ssh_public_key (the key's line); empty: none.
+    setting: str = ""
 
 
 @dataclass(frozen=True)
@@ -122,7 +131,8 @@ class Ask:
             "title": self.title,
             "text": self.text,
             "fields": [
-                {"name": f.name, "label": f.label, "secret": f.secret, "optional": f.optional} for f in self.fields
+                {"name": f.name, "label": f.label, "secret": f.secret, "optional": f.optional, "setting": f.setting}
+                for f in self.fields
             ],
             "accept": self.accept or ("Done" if self.kind == "action" else "Continue"),
             "decline": self.decline,
@@ -234,19 +244,33 @@ class JsonUI:
     A closed stdin, a {"stop": true} line or a closed stdout asks the run to stop.
     """
 
-    def __init__(self, out: IO[str], inp: IO[str] | None) -> None:
-        """Write events to @p out, read answers from @p inp."""
+    def __init__(self, out: IO[str], inp: IO[str] | None, *, early: bool = False) -> None:
+        """Write events to @p out, read answers from @p inp; with @p early its first line holds early answers."""
         self.out = out
         self.inp = inp
+        self.expects_early = early
         self.answers: queue.Queue[dict | None] = queue.Queue()
+        self.early_answers: dict[str, dict] = {}
         self.stop: Callable[[], None] = lambda: None
         self.closed = threading.Event()
 
     def start(self, stop: Callable[[], None]) -> None:
-        """Read answers on a thread from now on."""
+        """Take the early answers (--early), then read answers on a thread from now on."""
         self.stop = stop
+        if self.inp is not None and self.expects_early:
+            try:
+                message = json.loads(self.inp.readline() or "{}")
+            except ValueError:
+                message = {}
+            found = message.get("early") if isinstance(message, dict) else None
+            if isinstance(found, dict):
+                self.early_answers = {str(k): v for k, v in found.items() if isinstance(v, dict)}
         if self.inp is not None:
             threading.Thread(target=self._read, daemon=True).start()
+
+    def early(self, ask: Ask) -> dict | None:
+        """Return the answer the owner gave @p ask before the start, once; None when there is none."""
+        return self.early_answers.pop(ask.id, None)
 
     def _read(self) -> None:
         for line in self.inp or ():
@@ -315,10 +339,13 @@ class TextUI:
         self.out.write(text + "\n")
         self.out.flush()
 
-    def emit(self, event: dict) -> None:  # noqa: C901  # one branch per kind of event
+    def emit(self, event: dict) -> None:  # noqa: C901, PLR0912  # one branch per kind of event
         """Write @p event as text."""
         kind = event.get("event")
-        if kind == "plan":
+        if kind == "instruct":
+            if not event.get("done"):
+                self.say(f"\n{event['title']}\n{event['text']}\n(the installer goes on by itself once it sees it)")
+        elif kind == "plan":
             headset = event["headset"]
             self.say(f"overpressure installer: {headset['name']} ({headset['codename']})")
             for number, stage in enumerate(event["stages"], 1):
@@ -577,15 +604,28 @@ class Context:
         self.engine.write_log(self.task, f"note: {text}")
         self.engine.emit({"event": "note", "task": self.task.id, "level": level, "text": text})
 
+    def _early(self, ask: Ask) -> dict | None:
+        """Return the answer the owner gave @p ask before the start (--early), once; None when there is none."""
+        early = getattr(self.engine.ui, "early", None)
+        answer = early(ask) if early is not None else None
+        if answer is not None:
+            self.engine.write_log(self.task, f"ask {ask.id}: answered before the start")
+        return answer
+
     def ask(self, ask: Ask) -> dict[str, str]:
-        """Ask the owner and wait; return a form's values. A declined ask stops the run."""
+        """Ask the owner and wait; return a form's values. A declined ask stops the run.
+
+        An answer given before the start (Headset.questions) is taken without asking, once.
+        """
         while True:
             if self.stopping:
                 raise Stopped
-            event = ask.event()
-            event["title"], event["text"] = self.engine.redact(event["title"]), self.engine.redact(event["text"])
-            self.engine.emit(event)
-            answer = self.engine.ui.answer(ask)
+            answer = self._early(ask)
+            if answer is None:
+                event = ask.event()
+                event["title"], event["text"] = self.engine.redact(event["title"]), self.engine.redact(event["text"])
+                self.engine.emit(event)
+                answer = self.engine.ui.answer(ask)
             if answer is None or answer.get("accepted") is not True:
                 self.engine.write_log(self.task, f"ask {ask.id}: declined")
                 msg = f"{ask.title}: declined"
@@ -608,10 +648,12 @@ class Context:
         """
         if self.stopping:
             raise Stopped
-        event = ask.event()
-        event["title"], event["text"] = self.engine.redact(event["title"]), self.engine.redact(event["text"])
-        self.engine.emit(event)
-        answer = self.engine.ui.answer(ask)
+        answer = self._early(ask)
+        if answer is None:
+            event = ask.event()
+            event["title"], event["text"] = self.engine.redact(event["title"]), self.engine.redact(event["text"])
+            self.engine.emit(event)
+            answer = self.engine.ui.answer(ask)
         if answer is None:
             self.engine.write_log(self.task, f"ask {ask.id}: no answer")
             msg = f"{ask.title}: no answer"
@@ -619,6 +661,21 @@ class Context:
         chosen = answer.get("accepted") is True
         self.engine.write_log(self.task, f"ask {ask.id}: {'accepted' if chosen else 'declined'}")
         return chosen
+
+    def instruct_until[T](self, ask: Ask, what: str, seconds: float, operation: Callable[[], T]) -> T:
+        """Show @p ask's instruction and wait until @p operation returns, as process.until does (since 1.15).
+
+        The owner does something with the headset whose end it shows (a reset, a replug): nothing to answer,
+        the run goes on by itself. A stop ends the wait; @p seconds passing raises as process.until does.
+        """
+        event = {"event": "instruct", "id": ask.id, "task": self.task.id, "title": ask.title, "text": ask.text}
+        event["title"], event["text"] = self.engine.redact(event["title"]), self.engine.redact(event["text"])
+        self.engine.write_log(self.task, f"instruct {ask.id}: {ask.title}")
+        self.engine.emit(event)
+        try:
+            return process.until(what, seconds, operation, self.clock)
+        finally:
+            self.engine.emit({"event": "instruct", "id": ask.id, "task": self.task.id, "done": True})
 
     def run(
         self,
@@ -702,9 +759,9 @@ def replug(what: str, seconds: float) -> Ask:
         "action",
         "Plug the headset in again",
         f"This computer has not seen the headset ({what}) for {seconds:.0f} s. Unplug the USB cable from the "
-        "headset, wait a few seconds and plug it in again (another USB port of this computer may help), then press "
-        "Done: the installer waits for it again. Cancel stops here; starting the installer again goes on from this "
-        "step.",
+        "headset, wait a few seconds and plug it in again (another USB port of this computer may help): the "
+        "installer goes on by itself once it sees the headset. Stop ends here; starting the installer again goes on "
+        "from this step.",
     )
 
 
@@ -714,7 +771,7 @@ def link_ask(problem: str) -> Ask:
         "usb-link",
         "action",
         "Give the headset's USB link its address",
-        f"{problem}\n\nThen press Done: the installer waits for the headset again. Cancel stops here; starting the "
+        f"{problem}\n\nThe installer goes on by itself once it reaches the headset. Stop ends here; starting the "
         "installer again goes on from this step.",
     )
 
@@ -728,17 +785,20 @@ def replug_until[T](  # noqa: PLR0913  # the wait, and what the headset is on US
     modes: Sequence[usbaccess.UsbMode] = (),
     link: Callable[[], str] | None = None,
 ) -> T:
-    """Wait for @p what as process.until() does; when @p seconds run out, ask for a replug, then wait anew.
+    """Wait for @p what as process.until() does; when @p seconds run out, show how to replug, then wait anew.
 
     The log says what the USB bus holds of the headset's @p modes (Linux). A USB link that is up without the
     headset's address (Linux: another NetworkManager profile took it; @p link tells, usblink.problem with the
-    headset's gadget) asks for its fix instead: a replug would not help. A Final error ends the wait at once;
-    declining the ask stops the run.
+    headset's gadget) shows its fix instead: a replug would not help. Each is an instruction the run waits out by
+    itself (since 1.15: before, an ask to answer); a Final error ends the wait at once, a stop ends it too.
     """
+    instruction: Ask | None = None
     while True:
         try:
-            return process.until(what, seconds, operation, ctx.clock)
-        except process.Final:  # a wait loop: until() ends it, or the owner's answer to the ask
+            if instruction is None:
+                return process.until(what, seconds, operation, ctx.clock)
+            return ctx.instruct_until(instruction, what, seconds, operation)
+        except process.Final:  # a wait loop: until() ends it, or the owner's stop
             raise
         except RuntimeError as exc:
             seen = usbaccess.seen(modes) if modes else ""
@@ -746,7 +806,7 @@ def replug_until[T](  # noqa: PLR0913  # the wait, and what the headset is on US
             wrong = link() if link else ""
             if wrong:
                 ctx.log(wrong.splitlines()[0])
-            ctx.ask(link_ask(wrong) if wrong else replug(what, seconds))
+            instruction = link_ask(wrong) if wrong else replug(what, seconds)
 
 
 def _error_line(lines: Sequence[str]) -> str:
@@ -1207,6 +1267,7 @@ def main(
     ap.add_argument("--json", action="store_true", help="events as JSON lines, answers on stdin (the window)")
     ap.add_argument("--plan", action="store_true", help="show the plan and what is done; run nothing")
     ap.add_argument("--restart", metavar="STAGE", help="forget what was done from STAGE on, then run")
+    ap.add_argument("--early", action="store_true", help="with --json: the first line on stdin answers the questions")
     args = ap.parse_args(argv)
     stdout = stdout or sys.stdout
 
@@ -1231,7 +1292,8 @@ def main(
     problem = "" if args.plan else headset.workflow_problem(args.workflow)
     if problem:
         return refuse(problem)
-    ui: UI = JsonUI(stdout, stdin if stdin is not None else sys.stdin) if args.json else TextUI(stdout)
+    inp = stdin if stdin is not None else sys.stdin
+    ui: UI = JsonUI(stdout, inp, early=args.early) if args.json else TextUI(stdout)
     release = catalogue.identity(headset.info.codename)  # progress another release made starts over
     engine = Engine(
         headset.info,

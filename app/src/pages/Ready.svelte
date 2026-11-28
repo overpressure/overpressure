@@ -3,12 +3,15 @@
      workflow does, or how and when its last run ended (failed and why, stopped, cut off, finished), how far that run
      came (the run's bar) and what is left, with one button: Start, Continue, or run it again when every stage is
      done. Below, the stages as that run left them, the next one open; a stage it reached offers "Run again from
-     here". What is done is not done again unless its result is gone: each task's done check decides. -->
+     here". What is done is not done again unless its result is gone: each task's done check decides. What the
+     workflow asks is answered here first (Before you start), so the run goes on without the owner. -->
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import StageBar from "../components/StageBar.svelte";
   import StageList from "../components/StageList.svelte";
+  import Questions from "../components/Questions.svelte";
   import { app, type Ready } from "../lib/app.svelte";
+  import type { Answers } from "../lib/protocol";
   import type { RunState } from "../lib/run";
   import { duration, overall, runLeft, stageFraction, stageStatus, when } from "../lib/run";
 
@@ -22,6 +25,7 @@
     stages: ready.stages.map((s) => ({ ...s, tasks: s.tasks.map((t) => ({ ...t, fraction: null, progress: "" })) })),
     notes: [],
     ask: null,
+    instruct: null,
     log: [],
     finished: null,
     exited: false,
@@ -71,13 +75,52 @@
 
   let button = $state<HTMLButtonElement>();
   $effect(() => {
-    button?.focus({ preventScroll: true });
+    if (!asks) button?.focus({ preventScroll: true });
   });
 
+  let answers = $state<Answers>({});
+  let answered = $state(true);
+  let rememberWifi = $state(false);
+  const asks = $derived(ready.questions.length > 0);
+
+  /** The Wi-Fi as answered: its network's name, and a password typed here (null: the kept one, or none). */
+  function answeredWifi(): { ssid: string; password: string | null } {
+    for (const q of ready.questions) {
+      const name = q.fields.find((f) => f.setting === "wifi_ssid")?.name;
+      const secret = q.fields.find((f) => f.setting === "wifi_password")?.name;
+      const values = answers[q.id]?.values ?? {};
+      if (name) return { ssid: (values[name] ?? "").trim(), password: secret ? (values[secret] ?? null) : null };
+    }
+    return { ssid: "", password: null };
+  }
+
+  /** Start (from RESTART, a stage) with the answers; the Wi-Fi typed here kept first when the owner asked. */
+  async function begin(restart: string): Promise<void> {
+    const wifi = answeredWifi();
+    if (asks && rememberWifi && wifi.ssid) {
+      try {
+        await app.setSettings({ wifi_ssid: wifi.ssid, ...(wifi.password ? { wifi_password: wifi.password } : {}) });
+      } catch (error) {
+        app.fail(error, "The Wi-Fi was not kept");
+        return;
+      }
+    }
+    await app.begin(ready.workflow, restart, asks ? answers : undefined);
+  }
+
   function go(): void {
-    void app.begin(ready.workflow, complete ? (ready.stages[0]?.id ?? "") : "");
+    void begin(complete ? (ready.stages[0]?.id ?? "") : "");
   }
 </script>
+
+{#snippet actions()}
+  <div class="actions">
+    {#if reached}<span class="aside">Open a stage to run it again from there.</span>{/if}
+    {#if asks && !answered}<span class="aside">Answer what it asks above first.</span>{/if}
+    <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
+    <button class="btn primary" bind:this={button} disabled={busy || !answered} onclick={go}>{primary}</button>
+  </div>
+{/snippet}
 
 <div class="ready">
   <section class="status" class:good={said.tone === "good"} class:bad={said.tone === "bad"}>
@@ -123,15 +166,16 @@
       </p>
     {/if}
 
-    <div class="actions">
-      {#if reached}<span class="aside">Open a stage to run it again from there.</span>{/if}
-      <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
-      <button class="btn primary" bind:this={button} disabled={busy} onclick={go}>{primary}</button>
-    </div>
+    {#if !asks}{@render actions()}{/if}
   </section>
 
+  {#if asks}
+    <Questions questions={ready.questions} bind:answers bind:complete={answered} bind:rememberWifi />
+    <div class="after">{@render actions()}</div>
+  {/if}
+
   <section class="list" aria-label="Stages">
-    <StageList run={shown} active={now.stage} again={(stage) => void app.begin(ready.workflow, stage)} />
+    <StageList run={shown} active={now.stage} again={(stage) => answered && void begin(stage)} />
   </section>
 </div>
 
@@ -252,6 +296,10 @@
     color: var(--muted);
     font-size: 12px;
     line-height: 1.5;
+  }
+
+  .after {
+    padding: 0 4px;
   }
 
   .actions {

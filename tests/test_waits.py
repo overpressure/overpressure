@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from overpressure import android, install, power, usbaccess
+from overpressure import android, install, power, process, usbaccess
 
 FASTBOOT = usbaccess.UsbMode("fastboot mode", "18d1", "d00d")
 
@@ -21,10 +21,19 @@ class FakeClock:
         self.now += seconds
 
 
+def waiting_ctx(clock: FakeClock) -> mock.Mock:
+    """Return a task's context whose instructions are waited out on CLOCK, as Context.instruct_until does."""
+    ctx = mock.Mock(clock=clock)
+    ctx.instruct_until.side_effect = lambda _ask, what, seconds, operation: process.until(
+        what, seconds, operation, clock
+    )
+    return ctx
+
+
 class ReplugTests(unittest.TestCase):
-    def test_a_wait_that_runs_out_asks_for_a_replug_and_waits_again(self):
+    def test_a_wait_that_runs_out_shows_how_to_replug_and_waits_again(self):
         clock = FakeClock()
-        ctx = mock.Mock(clock=clock)
+        ctx = waiting_ctx(clock)
 
         def probe() -> str:
             if clock.now < 200.0:  # after the first wait's 180 s
@@ -33,14 +42,17 @@ class ReplugTests(unittest.TestCase):
             return "SERIAL"
 
         self.assertEqual(install.replug_until(ctx, "fastboot mode", 180, probe), "SERIAL")
-        self.assertEqual([c.args[0].id for c in ctx.ask.call_args_list], ["replug"])
-        self.assertIn("fastboot mode", ctx.ask.call_args.args[0].text)
-        # Cancel stops the run (the ask raises Stopped); an error waiting does not cure ends it without an ask.
+        (ask,) = [c.args[0] for c in ctx.instruct_until.call_args_list]
+        self.assertEqual(ask.id, "replug")
+        self.assertIn("fastboot mode", ask.text)
+        self.assertIn("goes on by itself", ask.text)
+        ctx.ask.assert_not_called()  # nothing to answer: the run goes on once the headset is there
+        # A stop ends the wait (the clock raises Stopped); an error waiting does not cure ends it at once.
         clock.now = 0.0
-        ctx.ask.side_effect = install.Stopped("declined")
+        ctx.instruct_until.side_effect = install.Stopped("stopped")
         with self.assertRaises(install.Stopped):
             install.replug_until(ctx, "fastboot mode", 10, probe)
-        ctx.ask.reset_mock()
+        ctx.instruct_until.reset_mock()
 
         def refused() -> str:
             msg = "no access"
@@ -48,15 +60,14 @@ class ReplugTests(unittest.TestCase):
 
         with self.assertRaises(usbaccess.NoAccessError):
             install.replug_until(ctx, "fastboot mode", 10, refused)
-        ctx.ask.assert_not_called()
+        ctx.instruct_until.assert_not_called()
 
-    def test_a_link_without_the_headsets_address_asks_for_its_fix_not_a_replug(self):
+    def test_a_link_without_the_headsets_address_shows_its_fix_not_a_replug(self):
         clock = FakeClock()
-        ctx = mock.Mock(clock=clock)
-        ctx.ask.side_effect = lambda _ask: setattr(clock, "now", 1000.0)
+        ctx = waiting_ctx(clock)
 
         def reach() -> str:
-            if clock.now < 1000.0:  # until the owner fixed the link
+            if clock.now < 150.0:  # until the owner fixed the link
                 msg = "ssh: connect to host 172.16.42.1 port 22: No route to host"
                 raise RuntimeError(msg)
             return "answered"
@@ -65,15 +76,15 @@ class ReplugTests(unittest.TestCase):
         self.assertEqual(
             install.replug_until(ctx, "the maintenance system", 120, reach, link=lambda: problem), "answered"
         )
-        (ask,) = [c.args[0] for c in ctx.ask.call_args_list]
+        (ask,) = [c.args[0] for c in ctx.instruct_until.call_args_list]
         self.assertEqual((ask.id, ask.kind), ("usb-link", "action"))
-        self.assertIn("nmcli connection up x\n\nThen press Done", ask.text)
+        self.assertIn("nmcli connection up x\n\nThe installer goes on by itself", ask.text)
         ctx.log.assert_any_call("The headset's USB link is up on this computer (enp6s0f3u4), ...")
 
     def test_the_log_names_what_the_usb_bus_holds(self):
         clock = FakeClock()
-        ctx = mock.Mock(clock=clock)
-        ctx.ask.side_effect = install.Stopped("declined")
+        ctx = waiting_ctx(clock)
+        ctx.instruct_until.side_effect = install.Stopped("stopped")
         with (
             mock.patch.object(usbaccess, "seen", return_value="devices on USB: fastboot mode 0") as seen,
             self.assertRaises(install.Stopped),

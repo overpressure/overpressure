@@ -11,6 +11,7 @@
   import { overall } from "./lib/run";
   import { runTitle } from "./lib/words";
   import { closeWindow, onCloseRequested } from "./lib/bridge";
+  import AlertDialog from "./components/AlertDialog.svelte";
   import CloseDialog from "./components/CloseDialog.svelte";
   import Icon from "./components/Icon.svelte";
   import Spinner from "./components/Spinner.svelte";
@@ -189,7 +190,7 @@
   </main>
 
   <footer class="status">
-    {#if app.running && app.run?.ask}
+    {#if app.running && (app.run?.ask || app.run?.instruct)}
       <button class="status-run waiting" onclick={() => (app.page = "run")}
         ><Icon name="info" size={13} />{app.run.headset}: waiting for you · Open</button
       >
@@ -211,6 +212,7 @@
 </div>
 
 {#if app.updateOpen && app.appUpdate}<UpdateDialog {...app.appUpdate} />{/if}
+{#if app.alert}<AlertDialog title={app.alert.title} text={app.alert.text} />{/if}
 {#if closing}<CloseDialog onclose={() => (closing = false)} />{/if}
 
 <style>

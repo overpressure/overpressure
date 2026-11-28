@@ -27,6 +27,18 @@ function plan(): RunEvent {
 }
 
 describe("a run's state", () => {
+  it("shows an instruction until the engine says it is done, and never after the end", () => {
+    const state = initial(RUN);
+    apply(state, plan());
+    apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", title: "Plug it in again", text: "Unplug it." });
+    expect(state.instruct).toEqual({ id: "replug", title: "Plug it in again", text: "Unplug it." });
+    apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", done: true });
+    expect(state.instruct).toBeNull();
+    apply(state, { run: RUN, event: "instruct", id: "edl", task: "a1", title: "EDL", text: "Hold both." });
+    apply(state, { run: RUN, event: "finished", status: "stopped", task: "a1" });
+    expect(state.instruct).toBeNull();
+  });
+
   it("takes the plan and starts at nothing done", () => {
     const state = initial(RUN);
     apply(state, plan());

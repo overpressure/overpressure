@@ -51,8 +51,13 @@ class ChildEngine:
         """Return the engine's command line."""
         return [sys.executable, "-m", "overpressure", *self.device, "install", *self.workflow, "--json", *extra]
 
-    def start(self, extra: list[str]) -> None:
-        """Start a run with EXTRA arguments (a mode, a restart)."""
+    def start(self, extra: list[str], early: dict[str, dict] | None = None) -> None:
+        """Start a run with EXTRA arguments (a mode, a restart); EARLY answers its questions (install --early).
+
+        The early answers are the first line on its stdin: a secret among them never is in a command line.
+        """
+        if early is not None:
+            extra = [*extra, "--early"]
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         # Its own hidden console on Windows: no window of its own, and the terminal's Ctrl-C stays out.
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -69,6 +74,8 @@ class ChildEngine:
             env=env,
             creationflags=flags,
         )
+        if early is not None:
+            self.send(json.dumps({"early": early}))
         threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
 
     def _read(self, proc: subprocess.Popen[str]) -> None:
@@ -227,6 +234,7 @@ class DemoEngine:
         self.done: set[str] = {t[0] for s in self.stages[:-1] for t in s[3]} if recorded else set()
         self.writes = {t[0] for s in self.stages for t in s[3] if t[3]}
         self.failed_once = False
+        self.early: dict[str, dict] = {}
         self.stopping = threading.Event()
         # How the last run ended, as the engine records it: the recorded one stopped a day ago.
         self.last: dict[str, Any] | None = None
@@ -235,8 +243,12 @@ class DemoEngine:
             first = self.stages[-1][3][0][0]
             self.last = {"status": STOPPED, "task": first, "error": "", "where": STOPPED_BETWEEN, "at": yesterday}
 
-    def start(self, extra: list[str]) -> None:
-        """Start a run; EXTRA ["--plan"] only shows the plan, ["--restart", STAGE] forgets from STAGE on."""
+    def start(self, extra: list[str], early: dict[str, dict] | None = None) -> None:
+        """Start a run; EXTRA ["--plan"] only shows the plan, ["--restart", STAGE] forgets from STAGE on.
+
+        EARLY answers its asks before they come, as the engine's --early does.
+        """
+        self.early = dict(early or {})
         self.stopping.clear()
         # An answer left from a stop (or an unanswered ask) belongs to the last run, not to this one's asks.
         self.answers = queue.Queue()
@@ -264,10 +276,19 @@ class DemoEngine:
         return not self.stopping.wait(seconds * self.pace)
 
     def _ask(self, ask_id: str, kind: str, **fields: object) -> dict[str, Any] | None:
-        self._emit("ask", id=ask_id, kind=kind, **fields)
-        line = self.answers.get()
-        reply = json.loads(line) if line else None
+        reply = self.early.pop(ask_id, None)
+        if reply is None:
+            self._emit("ask", id=ask_id, kind=kind, **fields)
+            line = self.answers.get()
+            reply = json.loads(line) if line else None
         return reply if reply and reply.get("accepted") else None
+
+    def _instruct(self, ask_id: str, task: str, title: str, text: str, seconds: float) -> bool:
+        """Show an instruction and wait it out, as the engine's instruct_until does; False when stopped."""
+        self._emit("instruct", id=ask_id, task=task, title=title, text=text)
+        waited = self._pause(seconds)
+        self._emit("instruct", id=ask_id, task=task, done=True)
+        return waited
 
     def _run(self, extra: list[str]) -> None:
         plan = [
@@ -328,7 +349,7 @@ class DemoEngine:
         self._emit("task", stage=stage, task=task, status=PENDING)
         return STOPPED, (task, where)
 
-    def _task(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:  # noqa: C901, PLR0911  # the demo's script
+    def _task(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:  # noqa: C901, PLR0911, PLR0912  # the demo's script
         if task in self.done:
             self._emit("task", stage=stage, task=task, status=DONE)
             return None
@@ -373,6 +394,15 @@ class DemoEngine:
             self._emit("log", task=task, line="network: " + (reply["values"].get("ssid") or "(none)"))
         if task == "unlock":
             self._emit("note", task=task, level="warning", text="Keep the cable in until the headset restarts.")
+            if self.failed_once and not self._instruct(
+                "replug",
+                task,
+                "Plug the headset in again",
+                "This computer has not seen the headset for a while. Unplug the USB cable from the headset, wait a "
+                "few seconds and plug it in again: the installer goes on by itself once it sees the headset.",
+                3,
+            ):
+                return self._stopped(stage, task, STOPPED_NOTHING)
         steps = 10
         for n in range(1, steps + 1):
             if not self._pause(0.3 if writes else 0.15, writes=writes):

@@ -16,15 +16,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from overpressure import disclaimer, localconfig, serve
+from overpressure import disclaimer, keep, localconfig, serve, ssh, wifi
 from overpressure import headset as headsets
 from overpressure.headset import Action, AfterInstall, Found, Headset, Info, Param, Registry, Step
-from overpressure.install import Stage, Task
+from overpressure.install import Ask, Stage, Task
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 TIMEOUT = 10.0  # seconds a test waits for an event before it fails
+
+
+#: A Wi-Fi password in the tests: it must never come back out of the server.
+SECRET = "correct horse 42"  # noqa: S105  # a test value, no real password
 
 
 class Planned(Headset):
@@ -37,6 +41,10 @@ class Planned(Headset):
 
     def install_plan(self):
         return (Stage("s", "Stage", "", (Task("t", "Task", lambda _ctx: None),)),)
+
+    def questions(self, workflow: str):
+        plug = Ask("plug-in", "action", "Connect it", "Plug it in.")
+        return (plug, wifi.ASK, ssh.PUBLIC_KEY) if workflow == "install" else ()
 
     def steps(self):
         return (
@@ -206,6 +214,47 @@ class ServeTest(Base):
         with mock.patch.object(localconfig, "ROOT", self.root):
             self.assertEqual(localconfig.load(Example, environ={}).ssh_public_key, str(public))  # every headset's
         self.assertEqual(self.request("set_settings", ssh_public_key="")["result"]["ssh_public_key"], "")
+
+    def test_the_wifi_is_kept_protected_and_never_sent_back(self):
+        found = self.request("set_settings", wifi_ssid=" Home ", wifi_password=SECRET)["result"]
+        self.assertEqual((found["wifi_ssid"], found["wifi_saved"]), ("Home", True))
+        self.assertNotIn(SECRET, json.dumps(found))
+        kept = localconfig.owner_settings(self.root)[serve.WIFI_PASSWORD]
+        self.assertNotIn(SECRET, kept)
+        self.assertEqual(keep.unseal(kept), SECRET)
+        self.assertNotIn(SECRET, (self.root / localconfig.OWNER_FILE).read_text(encoding="utf-8"))
+        forgot = self.request("set_settings", wifi_ssid="", wifi_password="")["result"]
+        self.assertEqual((forgot["wifi_ssid"], forgot["wifi_saved"]), ("", False))
+
+    def test_a_pasted_key_is_kept_as_the_owners_and_anything_else_refused(self):
+        line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhoT4Dqk3p3V5u2t2XnHgx0bQ8E7M0p6o6sQpQf1x8k me@pc"
+        found = self.request("set_settings", ssh_public_key_line=line)["result"]
+        self.assertEqual(Path(found["ssh_public_key"]).read_text(encoding="utf-8").strip(), line)
+        self.assertIn("no public key", self.request("set_settings", ssh_public_key_line="hello there")["error"])
+
+    def test_the_questions_come_with_what_is_kept_and_the_start_fills_in_a_kept_secret(self):
+        line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEhoT4Dqk3p3V5u2t2XnHgx0bQ8E7M0p6o6sQpQf1x8k me@pc"
+        self.request("set_settings", wifi_ssid="Home", wifi_password=SECRET, ssh_public_key_line=line)
+        questions = {q["id"]: q for q in self.request("plan", codename="planned")["result"]["questions"]}
+        self.assertEqual(list(questions), ["plug-in", "wifi", "ssh-key"])
+        ssid, password = questions["wifi"]["fields"]
+        self.assertEqual((ssid["value"], ssid["setting"]), ("Home", "wifi_ssid"))
+        self.assertEqual((password["value"], password["saved"]), ("", True))  # a secret never goes out
+        self.assertEqual(questions["ssh-key"]["fields"][0]["value"], line)
+        self.assertNotIn(SECRET, json.dumps(questions))
+        early = self.server.early_answers(
+            Planned(),
+            "install",
+            {
+                "plug-in": {"accepted": True, "values": {}},
+                "wifi": {"accepted": True, "values": {"ssid": "Home", "password": None}},
+                "ssh-key": {"accepted": True, "values": {"key": None}},
+                "elsewhere": {"accepted": True, "values": {}},
+            },
+        )
+        self.assertEqual(early["wifi"]["values"], {"ssid": "Home", "password": SECRET})
+        self.assertEqual(early["ssh-key"]["values"], {"key": line})
+        self.assertEqual(sorted(early), ["plug-in", "ssh-key", "wifi"])  # only the workflow's own questions
 
     def test_headsets_list_the_catalogue_and_the_registry(self):
         found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}

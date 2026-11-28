@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 1.14, `overpressure.api.v1`: its
+**TL;DR.** Every name a headset may use in headset interface 1.15, `overpressure.api.v1`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).
@@ -456,7 +456,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 `overpressure.api.v1.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {1: 14}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {1: 15}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -538,6 +538,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (overpressure install); empty: it has no installer.
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
   - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
+  - `questions(self, workflow: str) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
   - `workflow_problem(self, workflow: str) -> str`: Return why WORKFLOW cannot run now, in plain words, or "" when it can.
   - `assess(self) -> Found | None`: Look at the headset on USB without changing it (since 1.11): what it runs and what fits that.
   - `after_install(self) -> AfterInstall`: Return what the window's finished page says and offers once its installer has run.
@@ -589,6 +590,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `label: str`
   - `secret: bool = False`: masked when typed, never written anywhere
   - `optional: bool = False`
+  - `setting: str = ""`: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
 - class `Ask` (@dataclass(frozen=True)): A question to the owner: a consent (confirm), something to do (action) or a form.
   - `id: str`
   - `kind: str`: confirm, action or form
@@ -625,7 +627,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `emit(self, event: dict) -> None`: Show one event.
   - `answer(self, ask: Ask) -> dict | None`: Return the answer to @p ask ({"accepted": ..., "values": {...}}), None when the run must stop.
 - class `JsonUI`: The window's side: one JSON object per line on stdout, answers one per line on stdin.
-  - `start(self, stop: Callable[[], None]) -> None`: Read answers on a thread from now on.
+  - `start(self, stop: Callable[[], None]) -> None`: Take the early answers (--early), then read answers on a thread from now on.
+  - `early(self, ask: Ask) -> dict | None`: Return the answer the owner gave @p ask before the start, once; None when there is none.
   - `emit(self, event: dict) -> None`: Write @p event as one line; a closed stdout stops the run.
   - `answer(self, ask: Ask) -> dict | None`: Wait for the answer to @p ask; None once stdin is closed.
 - class `TextUI`: A terminal: stage headings, a line per task status, the child programs' output indented.
@@ -650,6 +653,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `note(self, text: str, level: str = "info") -> None`: Tell the owner something in plain words: info, or a warning.
   - `ask(self, ask: Ask) -> dict[str, str]`: Ask the owner and wait; return a form's values. A declined ask stops the run.
   - `choose(self, ask: Ask) -> bool`: Ask a yes-or-no question whose no goes on (@p ask's decline); return True for its accept.
+  - `instruct_until[T](self, ask: Ask, what: str, seconds: float, operation: Callable[[], T]) -> T`: Show @p ask's instruction and wait until @p operation returns, as process.until does (since 1.15).
   - `run(self, argv: Sequence[str | os.PathLike[str]], *, stdin: bytes | None = None, progress: Callable[[str], tuple[float | None, str] | None] | None = None) -> str`: Run a child program from the repository root, its output streamed to the log; return its output.
   - `output(self, argv: Sequence[str | os.PathLike[str]], timeout: float = 60, *, check: bool = True) -> str`: Run a short program (a poll, a query) without streaming; its output goes to the log file only.
   - `settings(self, cls: type[S]) -> S`: Return the settings of @p cls as they are now (earlier tasks may have recorded some).
@@ -659,7 +663,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `completed(self, task: str) -> bool`: Tell whether the task @p task is done or skipped, in this run or an earlier one.
 - `replug(what: str, seconds: float) -> Ask`: Return the ask after a wait for @p what that ran out after @p seconds: plug the headset in again.
 - `link_ask(problem: str) -> Ask`: Return the ask for a USB link that is up without the headset's address (usblink.problem's @p problem).
-- `replug_until[T](ctx: Context, what: str, seconds: float, operation: Callable[[], T], *, modes: Sequence[usbaccess.UsbMode] = (), link: Callable[[], str] | None = None) -> T`: Wait for @p what as process.until() does; when @p seconds run out, ask for a replug, then wait anew.
+- `replug_until[T](ctx: Context, what: str, seconds: float, operation: Callable[[], T], *, modes: Sequence[usbaccess.UsbMode] = (), link: Callable[[], str] | None = None) -> T`: Wait for @p what as process.until() does; when @p seconds run out, show how to replug, then wait anew.
 - class `Engine`: Runs a plan: events to a UI, the state file, the lock, the tasks' logs.
   - `plan_event(self) -> dict`: Return the plan as its event.
   - property `state_path(self) -> Path`: Return the state file.

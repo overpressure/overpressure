@@ -3,6 +3,7 @@
 // and passes its lines over the dev server's WebSocket, as the Tauri core does in the app. The demo only:
 // nothing in the browser can touch a headset.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
@@ -18,7 +19,9 @@ export function engineBridge(): Plugin {
     configureServer(server) {
       const log = server.config.logger;
       const start = (): ChildProcessWithoutNullStreams => {
-        const python = process.env.OVERPRESSURE_PYTHON ?? "python";
+        // The checkout's own environment (uv sync: Python 3.12 or newer), else the python on PATH.
+        const venv = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
+        const python = process.env.OVERPRESSURE_PYTHON ?? (existsSync(REPO + venv) ? REPO + venv : "python");
         const child = spawn(python, ["-m", "overpressure", "serve", "--json", "--demo"], {
           cwd: REPO,
           env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },

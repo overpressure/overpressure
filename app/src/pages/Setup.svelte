@@ -5,8 +5,7 @@
      chooses the folder, or starts fresh. The headsets come after it. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import Icon from "../components/Icon.svelte";
-  import JobStatus from "../components/JobStatus.svelte";
+  import ProgressDialog from "../components/ProgressDialog.svelte";
   import Spinner from "../components/Spinner.svelte";
   import { app, type CarryOffer } from "../lib/app.svelte";
   import { pickPath } from "../lib/bridge";
@@ -26,7 +25,7 @@
     job?.code === 0 ? job.lines.filter((l) => l.startsWith(BROUGHT)).map((l) => l.slice(BROUGHT.length)) : null,
   );
   const carrying = $derived(job !== null && job.code === null);
-  let failure = $state("");
+  let closedJob = $state(false);
   const paragraphs = $derived((chosen?.question ?? "").split("\n\n").filter(Boolean));
 
   onMount(async () => {
@@ -36,28 +35,28 @@
       else if (!offer.ask) app.finishSetup(); // nothing to ask about
     } catch (error) {
       offer = { from: "", question: "", ask: true };
-      failure = error instanceof Error ? error.message : String(error);
+      app.fail(error);
     }
   });
 
   async function choose(): Promise<void> {
     const folder = await pickPath({ folder: true, title: "Your earlier overpressure's folder" });
     if (!folder) return;
-    failure = "";
+    closedJob = false;
     try {
       chosen = await app.engine.request<{ from: string; question: string }>("carry_check", { from: folder });
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      app.fail(error);
     }
   }
 
   async function carry(): Promise<void> {
     if (!chosen) return;
-    failure = "";
+    closedJob = false;
     try {
       job = await app.startJob("carry", "carry", { from: chosen.from });
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      app.fail(error);
     }
   }
 
@@ -67,7 +66,7 @@
       await app.engine.request("decline_carry_over", { from: chosen?.from ?? "" });
       app.finishSetup();
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      app.fail(error);
     } finally {
       working = false;
     }
@@ -101,8 +100,14 @@
         <p class="muted">None was found in Downloads, on the desktop, in Documents or in your home folder.</p>
       {/if}
     {/if}
-    {#if job && !brought}<JobStatus {job} />{/if}
-    {#if failure}<p class="callout bad"><Icon name="alert" /> {failure}</p>{/if}
+    {#if job && !brought && !closedJob}
+      <ProgressDialog
+        {job}
+        title="Bringing your data over"
+        text="The backup moves here, the rest is copied: nothing this folder has is replaced."
+        onclose={() => (closedJob = true)}
+      />
+    {/if}
   </div>
 
   <div class="foot">

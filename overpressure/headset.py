@@ -38,13 +38,13 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from .fastboot import RamBootTarget
-    from .install import Stage
+    from .install import Ask, Stage
     from .usbaccess import UsbMode
 
 #: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
-SUPPORTED: dict[int, int] = {1: 14}
+SUPPORTED: dict[int, int] = {1: 15}
 #: The newest interface: what a new headset is made for.
 API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"
 #: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
@@ -301,6 +301,16 @@ class Headset(ABC):
     def plan(self, workflow: str) -> Sequence[Stage]:
         """Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW)."""
         return self.install_plan() if workflow == INSTALL else ()
+
+    def questions(self, workflow: str) -> Sequence[Ask]:  # noqa: ARG002  # a headset's own lists them
+        """Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
+
+        The app shows them on the ready page and hands the answers to the engine (install --early): a task's
+        ctx.ask() of one of them takes its answer without asking. A consent, a form (a field's setting fills it in
+        from the owner's settings), or an action to do first (plug the headset in). What the owner does mid-run is
+        no question: Context.instruct_until waits it out.
+        """
+        return ()
 
     def workflow_problem(self, workflow: str) -> str:  # noqa: ARG002  # a headset's own rule may use it
         """Return why WORKFLOW cannot run now, in plain words, or "" when it can."""

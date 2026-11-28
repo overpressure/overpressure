@@ -115,7 +115,7 @@
         values,
       });
     } catch (error) {
-      app.say(error instanceof Error ? error.message : String(error));
+      app.fail(error, "The step did not start");
     }
   }
 
