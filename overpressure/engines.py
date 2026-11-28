@@ -107,10 +107,6 @@ class ChildEngine:
             self.proc.terminate()
 
 
-#: The demo's estimate of a task that does not report its progress: its bar reaches the cap and moves to and fro.
-DEMO_SECONDS = 1.2
-
-
 class DemoEngine:
     """A fake engine for --demo: every stage, a note, each kind of ask, progress, a failure and a retry.
 
@@ -296,9 +292,9 @@ class DemoEngine:
                 "id": s,
                 "title": t,
                 "summary": m,
-                # A writing task reports its progress; another one follows its estimate, a short one here.
+                # The estimates in seconds as the engine sends them: what the ready page adds up.
                 "tasks": [
-                    {"id": i, "title": n, "estimate": e, "writes": w, "seconds": None if w else DEMO_SECONDS}
+                    {"id": i, "title": n, "estimate": e, "writes": w, "seconds": progress.estimate_seconds(e)}
                     for i, n, e, w in tasks
                 ],
             }
