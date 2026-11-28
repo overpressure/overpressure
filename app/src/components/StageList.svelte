@@ -254,7 +254,7 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 9px 12px;
+    padding: 11px 12px 15px; /* room for the bar below the line, as much over it as under it */
   }
 
   .task.running {
@@ -337,7 +337,7 @@
     position: absolute;
     left: 38px;
     right: 12px;
-    bottom: 3px;
+    bottom: 6px;
     height: 3px;
     border-radius: 2px;
     background: var(--track);
