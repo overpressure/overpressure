@@ -263,7 +263,7 @@ settings; the window's title bar names overpressure.
 - **A headset:** a compact hero (its picture, one line of facts, *Update to …* when there is a newer release,
   *Change version*). A headset that looks at itself (`assess`) asks to be plugged in first; the look changes
   nothing, shows what runs on it, and offers the workflows that fit, the recommended one first (*Show every
-  action* skips the look). Each workflow is a plain tile (an icon and a name; what it does in its tooltip, badges
+  action* skips the look, and beside *Actions* adds those that do not fit, marked so). Each workflow is a plain tile (an icon and a name; what it does in its tooltip, badges
   for erasing the headset and for why it cannot run now); the tools are tiles too: *Backups*, *Save logs* and Advanced
   mode. *Backups* lists the headset's backups on this computer, the newest first, each with its date and size,
   the way back (the one a restore writes) and another headset's marked: *Use* checks another of the headset's

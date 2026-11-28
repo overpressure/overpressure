@@ -2,7 +2,7 @@
 <!-- A headset: a compact hero (its picture, its name, one line of facts; an update and Change version on the right),
      then the headset itself. A headset that looks at itself on USB asks to be plugged in first; the look changes
      nothing and finds what runs on it, and the actions offered are those that fit that state, the recommended one
-     first. Then the tools as tiles: the backup, the logs, Advanced mode. The long words live in tooltips. -->
+     first; Show every action beside the heading adds the others, marked as not fitting. Then the tools as tiles: the backup, the logs, Advanced mode. The long words live in tooltips. -->
 <script lang="ts">
   import { app } from "../lib/app.svelte";
   import type { JobState } from "../lib/job";
@@ -33,6 +33,8 @@
   let backingUp = $state(false);
   let skipped = $state(false);
   let looking = $state(false);
+  /** Every action, also those the look says do not fit the headset as it is. */
+  let every = $state(false);
   let job = $state<JobState | null>(null);
   /** The locked dialog's words for the job under way: its title, what it does, how it ends well. */
   let jobWords = $state({ title: "", text: "", done: "" });
@@ -43,10 +45,13 @@
   const present = $derived(Boolean(found && found.state && found.state !== "absent"));
   const waiting = $derived(headset.assesses && !present && !skipped);
   const kind = $derived(found?.state ? STATES[found.state] : undefined);
-  const offered = $derived.by((): Workflow[] => {
+  const fitting = $derived.by((): Workflow[] => {
     if (!headset.assesses || !present || !found) return headset.workflows;
     return found.workflows.flatMap((key) => headset.workflows.filter((w) => w.key === key));
   });
+  /** What the look left out. */
+  const others = $derived(headset.workflows.filter((w) => !fitting.includes(w)));
+  const offered = $derived(every ? [...fitting, ...others] : fitting);
   const recommended = $derived(present && found?.workflows.length ? offered[0]?.key : "");
 
   // Look at the headset while the page is open: every 1.5 s until it is there, then every 5 s (it may be
@@ -191,7 +196,14 @@
     </section>
   {/if}
 
-  <h2 class="heading">Actions</h2>
+  <div class="heading-row">
+    <h2 class="heading">Actions</h2>
+    {#if others.length || every}
+      <button class="btn ghost" aria-pressed={every} onclick={() => (every = !every)}
+        >{every ? "Show what fits" : "Show every action"}</button
+      >
+    {/if}
+  </div>
   <div class="cards">
     {#each offered as w (w.key)}
       {@const reason = blocked(w)}
@@ -200,6 +212,7 @@
           class="tile"
           class:off={Boolean(reason)}
           class:recommended={w.key === recommended}
+          class:other={others.includes(w)}
           aria-disabled={Boolean(reason)}
           aria-describedby="about-{w.key}"
           data-tip={w.summary}
@@ -208,11 +221,13 @@
           <span class="icon-box"><Icon name={ICONS[w.key] ?? "right"} size={22} /></span>
           <h3>{w.title}</h3>
           <span class="sr-only" id="about-{w.key}"
-            >{w.key === recommended ? "Recommended. " : ""}{w.summary} {reason}</span
+            >{w.key === recommended ? "Recommended. " : ""}{others.includes(w) ? "Not for the headset as it is now. " : ""}{w.summary}
+            {reason}</span
           >
         </button>
         <span class="badges">
           {#if w.key === recommended}<Badge icon="star" tone="info" tip="Recommended for the headset as it is now" />{/if}
+          {#if others.includes(w)}<Badge icon="info" tip="Not for the headset as it is now" />{/if}
           {#if w.problem}<Badge icon="lock" tip={w.problem} />{/if}
           {#if w.erases}<Badge icon="alert" tone="warn" tip="Erases the headset: its apps, games and data" />{/if}
         </span>
@@ -439,6 +454,21 @@
   .heading {
     margin: 24px 0 12px;
     font-size: 14px;
+  }
+
+  .heading-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .heading-row .btn {
+    font-size: 12px;
+  }
+
+  .tile.other {
+    opacity: 0.75;
   }
 
   .cards {
