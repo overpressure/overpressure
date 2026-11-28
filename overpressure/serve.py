@@ -422,7 +422,8 @@ class Server:
         path = self.root / STATE
         path.parent.mkdir(parents=True, exist_ok=True)
         state = {"disclaimer_seen": settings["disclaimer_seen"]}
-        path.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8", newline="\n")
+        with path.open("w", encoding="utf-8", newline="\n") as stream:  # 3.9: no write_text(newline=)
+            stream.write(json.dumps(state, indent=1) + "\n")
 
     def disclaimer_due(self) -> bool:
         """Tell whether the app shows the disclaimer on this start: on every start, else once per version."""

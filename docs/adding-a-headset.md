@@ -290,9 +290,12 @@ HEADSET = Example()
   overrides ([tool.md](tool.md#settings)). Give a place or a tool a default, never a setting the owner must
   fill in: the installer records what it finds out. A headset on a stock Android bootloader derives
   from `DeviceSettings`: `adb_serial`, `fastboot_serial`, `edl_serial`, `identity` (default
-  `backup/device.json`), `backup` (`backup/stock`), `loader` (`assets/firehose.elf`), `edl`, `ncm_python`
-  and `ssh_public_key`, with `edl_program()` and `ncm()` resolving the tools. The headset adds only its own
-  fields ([the PICO 4's](https://github.com/overpressure/phoenix/blob/main/tooling/localconfig.py)).
+  `backup/<codename>/device.json`), `backup` (`backup/<codename>/stock`), `loader`
+  (`assets/<codename>/firehose.elf`), `edl`, `ncm_python` and `ssh_public_key`, with `edl_program()` and `ncm()`
+  resolving the tools. Name its `CODENAME` (since 1.14): its defaults under `backup/` and `assets/` are then in
+  its own folders there, so that several headsets share one computer; without it they are the shared
+  `backup/stock`, `backup/device.json` and `assets/firehose.elf`. The headset adds only its own fields ([the
+  PICO 4's](https://github.com/overpressure/phoenix/blob/main/tooling/localconfig.py)).
 - Output goes to the data root's `out/`, downloads to `cache/` (`overpressure.REPO`: a checkout's or a release's own folder, the app's data folder, or `OVERPRESSURE_HOME`); the headset itself lies in its `devices/`. A headset names its own files relative to that root or by its own folder, never by overpressure's.
 
 ## Dependencies
