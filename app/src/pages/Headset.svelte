@@ -219,11 +219,11 @@
 <div class="cards">
   <button
     class="tile"
-    data-tip="The headset's backup on this computer: export it, or import one"
+    data-tip="The headset's backups on this computer: choose your way back, export, import or delete one"
     onclick={() => (backingUp = true)}
   >
     <span class="icon-box"><Icon name="archive" size={22} /></span>
-    <h3>Backup</h3>
+    <h3>Backups</h3>
   </button>
   <button
     class="tile"

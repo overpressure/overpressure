@@ -13,7 +13,7 @@ headset.
 | see what this computer lacks | `python -m overpressure doctor` |
 | open the window | `python -m overpressure gui [--advanced]` |
 | install, upgrade or restore in a terminal | `python -m overpressure install`, `upgrade`, `restore` |
-| export or import the headset's backup | `python -m overpressure backup export\|import FILE` |
+| list, choose, export, import or delete the headset's backups | `python -m overpressure backup list\|use NAME\|export FILE\|import FILE\|delete NAME` |
 | save the logs for a bug report | the window's *Save logs…*, or `python -m overpressure support-bundle FILE` |
 | run a build's Linux side | `python -m overpressure container run -- CMD` |
 | list a headset's steps and commands | `python -m overpressure steps`, `python -m overpressure --help` |
@@ -96,8 +96,15 @@ it uses pyusb and libusb-package.
 
 ## Settings
 
-Little is the owner's to set, and nothing about where things are: the backup is in `backup/stock`, the
-unlock files in `assets/`, the tools are the fetched or shipped ones. A headset's settings
+Little is the owner's to set, and nothing about where things are: each headset keeps its private files in
+its own folders, its backups in `backup/<codename>/` (the PICO 4's way back in `backup/phoenix/stock`) and its
+unlock files in `assets/<codename>/`, so that a PICO 4 and a Quest 2 share one computer; the tools are the
+fetched or shipped ones. A headset declares its folders with `Settings.CODENAME` (since interface 1.14); one
+without keeps the shared `backup/` and `assets/`. A release that kept its files there before moves them into
+its own folders, once, as overpressure starts (`Headset.settle_files`, `localconfig.take_over`): each a rename on
+the same disk, nothing copied, deleted or replaced, the records that name a moved place updated; a file that
+cannot move now (in use) is found where it is. A development checkout's files stay where they are until
+`python -m overpressure settle`, since its tests run the command line there. A headset's settings
 ([overpressure/localconfig.py](../overpressure/localconfig.py)) come in layers, each over the one before:
 
 | Layer | Where | Who writes it |
@@ -459,8 +466,11 @@ settings; the window's title bar names overpressure.
   *Change version*). A headset that looks at itself (`assess`) asks to be plugged in first; the look changes
   nothing, shows what runs on it, and offers the workflows that fit, the recommended one first (*Show every
   action* skips the look). Each workflow is a plain tile (an icon and a name; what it does in its tooltip, badges
-  for erasing the headset and for why it cannot run now); the tools are tiles too: the backup (its export and
-  import), *Save logs* and Advanced mode. A workflow that changes the headset, or one that ran before, opens the
+  for erasing the headset and for why it cannot run now); the tools are tiles too: *Backups*, *Save logs* and Advanced
+  mode. *Backups* lists the headset's backups on this computer, the newest first, each with its date and size,
+  the way back (the one a restore writes) and another headset's marked: *Use* checks another of the headset's
+  backups whole, with a bar, and then makes it the way back; each can be exported; *Delete* asks first and is
+  refused for the way back and for the headset's only backup; *Import…* adds one. A workflow that changes the headset, or one that ran before, opens the
   run page ready to start (one that only looks starts at once): the status card says what it does, or how and
   when its last run ended (failed and why, stopped, cut off, finished), that run's bar and the time left, with
   *Start*, *Continue*, *Retry* after a failure, or *Install again* (every stage) once all are done; below, the
@@ -517,8 +527,11 @@ python -m overpressure install --plan           # the plan and what is done alre
 python -m overpressure install --restart STAGE  # forget what was done from STAGE on, then run
 python -m overpressure upgrade                  # install --workflow upgrade: a new system, the data kept
 python -m overpressure restore                  # install --workflow restore: back to the headset's own system
-python -m overpressure backup export FILE       # the headset's backup as one checked file
+python -m overpressure backup list              # the headset's backups, the way back marked
+python -m overpressure backup use NAME          # another of them checked whole, then the way back
+python -m overpressure backup export FILE       # the way back (--name NAME: another) as one checked file
 python -m overpressure backup import FILE       # such a file onto this computer, checked
+python -m overpressure backup delete NAME       # one deleted for good: never the way back or the only one
 python -m overpressure backup compact           # the backup's zero runs given back to the disk, content unchanged
 ```
 
@@ -571,10 +584,15 @@ the plan). A headset without one has no installer (exit status 2). The engine is
   the file read back after; it appears only when both match, never over an existing file. `backup import
   FILE` refuses another kind of headset, another headset than this computer's identity, a damaged file and
   any file that would replace a different one; a backup already there with the same manifest is kept,
-  another gets a new folder beside it. The imported backup is verified, then `Headset.adopt_backup` records
-  it, its zero runs handed back to the disk as a new backup's are
-  ([overpressure/holes.py](../overpressure/holes.py)). An export holds what reaches the headset's maintenance
-  system: keep it private.
+  another gets a new folder beside it. The imported backup is verified and its zero runs handed back to the
+  disk as a new backup's are ([overpressure/holes.py](../overpressure/holes.py)); `Headset.adopt_backup` records
+  it as the way back when the headset has none yet (`backup.adopts`), else it stays beside it. An export holds
+  what reaches the headset's maintenance system: keep it private.
+- **Several backups.** A headset's backups are the folders beside its way back, each with its manifest (since
+  interface 1.14, `backup.kept`): a new backup or an import goes into a folder of its own there. `backup use
+  NAME` checks one whole and then has `Headset.adopt_backup` record it as the way back; another headset's is
+  refused. `backup delete NAME` asks, then deletes one for good; never the way back, never the headset's only
+  backup. `backup export FILE --name NAME` exports one that is not the way back.
 
 ### Events
 
@@ -642,8 +660,10 @@ the state `OVERPRESSURE_DEMO_STATE` names (`maker` by default; `overpressure`, `
 | `answer` | `run`, `answer` (the ask's id), `accepted`, `values` | {} |
 | `stop` | `run` | {}; the run stops at once, or after a write under way |
 | `finished_page` | `codename`, `workflow` | `title`, `text`, `actions` [{`label`, `workflow`, `step`}]: the headset's own, those it can offer |
-| `backup` | `codename` | `supported`, `present`, `folder` |
-| `backup_export`, `backup_import`, `save_logs` | `codename`, `path` | `job` (`backup export`, `backup import`, `support-bundle`) |
+| `backup` | `codename` | `supported`, `present`, `folder` (the way back's); `backups`: each `name`, `size` (bytes), `made` (seconds), `ours` (of this computer's headset), `active` (the way back), the newest first |
+| `backup_export`, `backup_import`, `save_logs` | `codename`, `path`; an export's `name` (another backup than the way back) | `job` (`backup export`, `backup import`, `support-bundle`) |
+| `backup_use` | `codename`, `name` | `job` (`backup use`: checked whole, then the way back) |
+| `backup_delete` | `codename`, `name` | {}; deleted for good (the app asks first); the way back and the only backup are refused |
 | `steps` | `codename` | `groups` [{`group`, `steps` [{`key`, `title`, `checks` (the dependency checks), `help`, `writes`, `linux_root`, `params` [{`name`, `label`, `kind`, `choices`, `help`, `value`, `browse`}]}]}] |
 | `command` | `codename`, `step`, `values` | `command` (as typed in a terminal), `problem`; the values stay for the step |
 | `run_step` | `codename`, `step`, `values` | `job`, whose first line is the command |
@@ -680,8 +700,11 @@ python -m overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS..
   install [--workflow KEY] [--json] [--plan] [--restart STAGE]
                        the installer: the headset's stages in order, resumable
   upgrade | restore    the installer's other workflows, where the headset has them
-  backup export FILE | backup import FILE | backup compact
-                       the headset's backup as one checked file, and back
+  backup list | use NAME | export FILE [--name NAME] | import FILE | delete NAME [--yes] | compact
+                       the headset's backups: listed, one made the way back after it is checked,
+                       one as a checked file and back, one deleted for good (never the way back)
+  settle               each headset's files from the shared backup/ and assets/ into its own folders
+                       (as overpressure starts; in a development checkout only so)
   support-bundle FILE  the logs for a bug report in one zip: the installer's records of the headset
                        and its own files (Headset.support_files), the serial settings, what the headset
                        names (Headset.support_masks) and the home folder masked
@@ -738,7 +761,7 @@ an administrator.
 | --- | --- |
 | [overpressure/catalogue.py](../overpressure/catalogue.py) | the headsets there are and their repositories; their releases on GitHub, a channel's or a version's, downloaded into `devices/<codename>/` against the checksum and `headset.json` (`headset list\|releases\|add`) |
 | [overpressure/api/](../overpressure/api/__init__.py) | The headset interface by major version (`v1`): the only way a headset imports overpressure; a later major keeps the old one's modules as adapters |
-| [overpressure/headset.py](../overpressure/headset.py) | `SUPPORTED`, `API` and `RETIRED`, the headset interface's versions; `headset.json` read and checked; `Headset` (`Info`, `commands()`, `steps()`, `dependencies()`, `usb_modes()`, `ram_boot()`, `install_plan()`, `workflows()`, `plan()`, `workflow_problem()`, `after_install()`, `finished_page()`, `backup_set()`, `adopt_backup()`, `touches()`), `Command`, `Step`, `Param`, `Workflow`, `BackupSet`, `AfterInstall`, `Action`, the registry |
+| [overpressure/headset.py](../overpressure/headset.py) | `SUPPORTED`, `API` and `RETIRED`, the headset interface's versions; `headset.json` read and checked; `Headset` (`Info`, `commands()`, `steps()`, `dependencies()`, `usb_modes()`, `ram_boot()`, `install_plan()`, `workflows()`, `plan()`, `workflow_problem()`, `after_install()`, `finished_page()`, `backup_set()`, `adopt_backup()`, `settle_files()`, `touches()`), `Command`, `Step`, `Param`, `Workflow`, `BackupSet`, `AfterInstall`, `Action`, the registry |
 | [overpressure/install.py](../overpressure/install.py) | the install engine: `Stage`, `Task`, `Ask`, the `Context` a task gets, the state, the lock, the events, `install`, `upgrade` and `restore` |
 | [overpressure/disclaimer.py](../overpressure/disclaimer.py), [power.py](../overpressure/power.py) | the disclaimer and the gate before a command that touches the headset (`--accept-disclaimer`, `OVERPRESSURE_ACCEPT_DISCLAIMER`); this computer's power: a battery below 30 % refuses those commands (Windows, Linux and macOS readers) |
 | [overpressure/elevated.py](../overpressure/elevated.py) | administrator rights (an elevated token, root outside a container; not on GitHub Actions) refuse every command and the window |
@@ -762,7 +785,7 @@ an administrator.
 | [overpressure/runtime/](../overpressure/runtime/), [contract.py](../overpressure/contract.py) | the headset runtime ([runtime.md](runtime.md)): the maintenance system's init, PID 1, services, USB gadget, storage policy, recovery deadline and library, under a headset's stage-1 overlay; the paths, files and words the PC reads and writes on the headset |
 | [overpressure/ota.py](../overpressure/ota.py) | stock boot images and partitions from a vendor OTA (block OTAs and `payload.bin`), a member's parts over eight connections at once and resumed after an interruption, checked against the zip, brotli by the package or the command; a pinned file out of a remote zip, checked by its hash |
 | [overpressure/android.py](../overpressure/android.py), [qualcomm.py](../overpressure/qualcomm.py) | adb and fastboot, fail-closed, the wait for Android's boot, a partition's size from `getvar all`; the SoC ID, EDL devices counted through pyusb (PowerShell, ioreg or sysfs without it), EDL (edl-ng, bkerler/edl), partition maps, a full backup (an unfinished one of the same headset goes on from where it stopped, since interface 1.5), a write verified by readback, and a whole backup written back LUN by LUN, each write read back (since 1.10) |
-| [overpressure/backup.py](../overpressure/backup.py) | verified backups and a partition's image in them; the backup archive (`backup export`, `import` and `compact`) |
+| [overpressure/backup.py](../overpressure/backup.py) | verified backups and a partition's image in them; a headset's several backups (`kept`, `use`, `delete`); the backup archive (`backup export`, `import` and `compact`) |
 | [overpressure/support.py](../overpressure/support.py) | the logs for a bug report (`support-bundle`): the installer's records and the headset's own files in one zip, this computer's identifiers masked |
 | [overpressure/holes.py](../overpressure/holes.py) | a file's zero runs handed back to the file system (sparse files on NTFS, ext4, APFS), its content unchanged |
 | [overpressure/process.py](../overpressure/process.py), [ssh.py](../overpressure/ssh.py) | programs and bounded waits; SSH with the project's key, the keys an image enrolls |

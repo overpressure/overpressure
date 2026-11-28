@@ -4,9 +4,17 @@
 A backup folder holds manifest.json ({"schema": 1, "files": {NAME: {"size", "sha256"}}}); every
 write to a device is checked against it first, so a changed or truncated backup stops it.
 
-    python -m overpressure backup export FILE     the headset's backup as one file, checked
+    python -m overpressure backup list            the headset's backups on this computer, the way back marked
+    python -m overpressure backup export FILE     the way back (--name: another backup) as one file, checked
     python -m overpressure backup import FILE     such a file onto this computer, checked
-    python -m overpressure backup compact         the backup's zero runs given back to the disk
+    python -m overpressure backup use NAME        the backup NAME checked, then made the way back
+    python -m overpressure backup delete NAME     the backup NAME deleted for good (never the way back)
+    python -m overpressure backup compact         the way back's zero runs given back to the disk
+
+A headset keeps several backups (since 1.14): each a verified folder beside the one its settings name, which
+is the way back, the backup a restore writes. A new backup, or an imported one, goes into a folder of its own
+there; another becomes the way back only when chosen (backup use), after it is checked whole. The way back,
+and the only backup of the headset, are never deleted.
 
 An export is one uncompressed tar: ARCHIVE_META first (the headset, the backup folder's name, the
 headset's identity, the other files and the .env settings the way back needs, Headset.backup_set),
@@ -15,7 +23,8 @@ then the backup under backup/ and the other files under files/. A partition imag
 back whole. On this computer the backup's zero runs take no space either (overpressure/holes.py). The
 backup is verified before it is written, and the finished file is read back against its manifest. An import
 refuses another headset's backup, a file that is not one, and any file that would replace a different one
-here; the imported backup is verified before the headset's settings name it (Headset.adopt_backup).
+here; the imported backup is verified before the headset's settings name it (Headset.adopt_backup), which they
+do when the headset has no way back yet.
 """
 
 from __future__ import annotations
@@ -26,8 +35,10 @@ import datetime as dt
 import hashlib
 import io
 import json
+import shutil
 import sys
 import tarfile
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import IO, TYPE_CHECKING, Callable
 
@@ -258,6 +269,104 @@ def _extract(tar: tarfile.TarFile, name: str) -> IO[bytes] | None:
         return None
 
 
+# -- several backups: the list, the way back chosen, one deleted --------------------------------
+@dataclass(frozen=True)
+class Kept:
+    """A backup on this computer, as the list shows it (since 1.14)."""
+
+    name: str  #: its folder's name
+    folder: Path
+    size: int  #: the bytes of its files, as its manifest lists them
+    made: float  #: when it was finished here (its manifest's time, a POSIX timestamp): taken, or imported
+    ours: bool  #: of the headset the identity here names; another headset's is never the way back
+    active: bool  #: the way back: the one the headset's settings name (Headset.backup_set)
+
+
+def _manifest(folder: Path) -> dict | None:
+    """Return the manifest of the backup in FOLDER, unchecked; None for a folder that is no finished backup."""
+    try:
+        found = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) and isinstance(found.get("files"), dict) else None
+
+
+def kept(here: BackupSet) -> list[Kept]:
+    """Return the backups beside the way back HERE names (in its folder's parent), the newest first."""
+    found = []
+    root = here.folder.parent
+    for folder in sorted(root.iterdir()) if root.is_dir() else ():
+        manifest = _manifest(folder) if folder.is_dir() else None
+        if manifest is None:
+            continue
+        sizes = [int(e.get("size", 0)) for e in manifest["files"].values() if isinstance(e, dict)]
+        identity = manifest.get("identity")
+        found.append(
+            Kept(
+                folder.name,
+                folder,
+                sum(sizes),
+                (folder / "manifest.json").stat().st_mtime,
+                not isinstance(identity, dict) or _same_identity(here.identity, identity) is not False,
+                _same_folder(folder, here.folder),
+            )
+        )
+    return sorted(found, key=lambda k: k.made, reverse=True)
+
+
+def _same_folder(one: Path, other: Path) -> bool:
+    """Tell whether ONE and OTHER are the same folder."""
+    try:
+        return one.resolve() == other.resolve()
+    except OSError:
+        return False
+
+
+def _named(here: BackupSet, name: str) -> Kept:
+    """Return the backup NAME beside the way back HERE names; another name raises."""
+    found = next((k for k in kept(here) if k.name == name), None)
+    if found is None:
+        msg = f"there is no backup {name!r} on this computer"
+        raise ValueError(msg)
+    return found
+
+
+def use(here: BackupSet, name: str, say: Callable[[str], None] = print) -> BackupSet:
+    """Check the backup NAME whole and return it as the way back, for Headset.adopt_backup to name.
+
+    Another headset's backup, and a damaged one, are refused.
+    """
+    chosen = _named(here, name)
+    if not chosen.ours:
+        msg = f"{name} is a backup of another headset than the one this computer knows"
+        raise ValueError(msg)
+    say(f"Checking the backup in {chosen.folder}")
+    verified_backup_shown(chosen.folder, say)
+    say(f"{name} is your way back now.")
+    return replace(here, folder=chosen.folder, settings={})
+
+
+def delete(here: BackupSet, name: str) -> Path:
+    """Delete the backup NAME for good; return its folder.
+
+    Refused: the way back (choose another first), and the headset's only backup.
+    """
+    chosen = _named(here, name)
+    if chosen.active:
+        msg = f"{name} is your way back: choose another backup for it first"
+        raise ValueError(msg)
+    if chosen.ours and not any(k.ours and k.name != name for k in kept(here)):
+        msg = f"{name} is your headset's only backup: it stays"
+        raise ValueError(msg)
+    shutil.rmtree(chosen.folder)
+    return chosen.folder
+
+
+def adopts(here: BackupSet, imported: BackupSet) -> bool:
+    """Tell whether an import becomes the way back: when the headset has none yet, or it is that one."""
+    return _manifest(here.folder) is None or _same_folder(imported.folder, here.folder)
+
+
 def export_archive(bundle: BackupSet, codename: str, target: Path, say: Callable[[str], None] = print) -> dict:
     """Write BUNDLE as one archive at TARGET (never over a file there); return its description.
 
@@ -486,27 +595,60 @@ def compact(folder: Path, say: Callable[[str], None] | None = None) -> tuple[int
     return before, sum(holes.on_disk(folder / n) for n in names)
 
 
-def main(headset: Headset, argv: list[str]) -> int:
-    """Run python -m overpressure backup export|import FILE, or backup compact."""
+def _listing(here: BackupSet) -> str:
+    """Return the backups as lines for the command line: the way back marked, another headset's said."""
+    lines = []
+    for k in kept(here):
+        made = dt.datetime.fromtimestamp(k.made).astimezone().strftime("%Y-%m-%d %H:%M")
+        mark = "  the way back" if k.active else ("  another headset's" if not k.ours else "")
+        lines.append(f"{k.name}  {made}  {k.size / 2**30:.1f} GiB{mark}")
+    return "\n".join(lines) or f"No backup in {here.folder.parent} yet."
+
+
+ACTIONS = {"list": "", "export": "FILE", "import": "FILE", "use": "NAME", "delete": "NAME", "compact": ""}
+
+
+def main(headset: Headset, argv: list[str]) -> int:  # noqa: C901  # one branch per action
+    """Run python -m overpressure backup list|export|import|use|delete|compact."""
     ap = argparse.ArgumentParser(prog="python -m overpressure backup", description=(__doc__ or "").split("\n\n")[1])
-    ap.add_argument("action", choices=("export", "import", "compact"))
-    ap.add_argument("file", type=Path, nargs="?")
+    ap.add_argument("action", choices=tuple(ACTIONS))
+    ap.add_argument("target", nargs="?", help="an export's or import's FILE, the NAME of the backup to use or delete")
+    ap.add_argument("--name", default="", help="export or compact this backup instead of the way back")
+    ap.add_argument("--yes", action="store_true", help="delete without asking")
     args = ap.parse_args(argv)
-    if (args.file is None) != (args.action == "compact"):
-        ap.error("export and import take a FILE, compact none")
+    if (args.target is None) != (not ACTIONS[args.action]):
+        ap.error(f"{args.action} takes {ACTIONS[args.action] or 'nothing more'}")
     here = headset.backup_set()
     if here is None:
         print(f"error: the {headset.info.name} keeps no backup in overpressure", file=sys.stderr)
         return 2
+    say = lambda line: print(line, flush=True)  # noqa: E731  # a short name for the lines below
     try:
-        if args.action == "compact":
-            before, after = compact(here.folder, lambda line: print(line, flush=True))
-            print(f"{here.folder}: {before / 2**30:.1f} GiB on disk before, {after / 2**30:.1f} GiB now")
+        chosen = replace(here, folder=_named(here, args.name).folder) if args.name else here
+        if args.action == "list":
+            print(_listing(here))
+        elif args.action == "compact":
+            before, after = compact(chosen.folder, say)
+            print(f"{chosen.folder}: {before / 2**30:.1f} GiB on disk before, {after / 2**30:.1f} GiB now")
         elif args.action == "export":
-            export_archive(here, headset.info.codename, args.file, lambda line: print(line, flush=True))
+            export_archive(chosen, headset.info.codename, Path(args.target), say)
+        elif args.action == "import":
+            imported = import_archive(Path(args.target), headset.info.codename, here, say)
+            if adopts(here, imported):
+                headset.adopt_backup(imported)
+            else:
+                print(
+                    f"It is kept beside your way back ({here.folder.name}): "
+                    f"backup use {imported.folder.name} makes it your way back."
+                )
+        elif args.action == "use":
+            headset.adopt_backup(use(here, args.target, say))
         else:
-            imported = import_archive(args.file, headset.info.codename, here, lambda line: print(line, flush=True))
-            headset.adopt_backup(imported)
+            folder = _named(here, args.target).folder
+            if not args.yes and input(f"Delete {folder} for good? It cannot be undone. [y/N] ").strip().lower() != "y":
+                print("Nothing was deleted.")
+                return 1
+            print(f"Deleted {delete(here, args.target)}")
     except (OSError, ValueError, tarfile.TarError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

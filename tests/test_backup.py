@@ -56,8 +56,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class ArchiveTests(unittest.TestCase):
-    """A backup as one file: exported checked, imported checked, never over another headset's."""
+class Computers(unittest.TestCase):
+    """A computer with a headset's backup (the way back), its identity and a file the way back needs."""
 
     IDENTITY: ClassVar[dict[str, Any]] = {"serial": "SERIAL1", "chip_id": "0x1"}
 
@@ -92,6 +92,10 @@ class ArchiveTests(unittest.TestCase):
             {"id_ed25519": base / "out" / "id_ed25519"},
             {"PICO4_ADB_SERIAL": "SERIAL1"},
         )
+
+
+class ArchiveTests(Computers):
+    """A backup as one file: exported checked, imported checked, never over another headset's."""
 
     def shown(self) -> list[tuple[float | None, str]]:
         """Return the last progress line of each pass: (its fraction, its words), rounded."""
@@ -186,3 +190,66 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lun0/boot.bin"):
             self.export()
         self.assertFalse(self.archive.exists())
+
+
+class KeptTests(Computers):
+    """Several backups of one headset: the list, the way back chosen, one deleted."""
+
+    def another(self, name: str, identity: dict | None = None) -> Path:
+        """Copy the way back into the backup NAME beside it, of IDENTITY's headset (the same one by default)."""
+        folder = self.here.folder.with_name(name)
+        for path in self.here.folder.rglob("*"):
+            if path.is_file():
+                (folder / path.relative_to(self.here.folder)).parent.mkdir(parents=True, exist_ok=True)
+                (folder / path.relative_to(self.here.folder)).write_bytes(path.read_bytes())
+        if identity is not None:
+            manifest = json.loads((folder / "manifest.json").read_text())
+            (folder / "manifest.json").write_text(json.dumps({**manifest, "identity": identity}))
+        return folder
+
+    def test_the_list_marks_the_way_back_and_another_headsets(self):
+        self.another("stock-2")
+        self.another("stock-3", {"serial": "SOMEONE"})
+        (self.here.folder.with_name("half")).mkdir()  # no manifest: no backup yet
+        kept = {k.name: k for k in backup.kept(self.here)}
+        self.assertEqual(sorted(kept), ["stock-1", "stock-2", "stock-3"])
+        self.assertEqual([n for n, k in kept.items() if k.active], ["stock-1"])
+        self.assertEqual([n for n, k in kept.items() if not k.ours], ["stock-3"])
+        self.assertEqual(kept["stock-2"].size, kept["stock-1"].size)
+        self.assertGreater(kept["stock-1"].size, 0)
+
+    def test_another_backup_is_checked_before_it_is_the_way_back(self):
+        self.another("stock-2")
+        chosen = backup.use(self.here, "stock-2", self.lines.append)
+        self.assertEqual(
+            (chosen.folder.name, chosen.identity, chosen.files), ("stock-2", self.here.identity, self.here.files)
+        )
+        self.assertTrue(any(progress.parse(line) for line in self.lines))  # a bar while it is checked
+        (self.here.folder.with_name("stock-2") / "lun4/abl.bin").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "lun4/abl.bin"):
+            backup.use(self.here, "stock-2", self.lines.append)
+        self.another("stock-3", {"serial": "SOMEONE"})
+        with self.assertRaisesRegex(ValueError, "another headset"):
+            backup.use(self.here, "stock-3", self.lines.append)
+        with self.assertRaisesRegex(ValueError, "no backup"):
+            backup.use(self.here, "../stock-1", self.lines.append)
+
+    def test_neither_the_way_back_nor_the_only_backup_is_deleted(self):
+        with self.assertRaisesRegex(ValueError, "your way back"):
+            backup.delete(self.here, "stock-1")
+        other = self.another("stock-3", {"serial": "SOMEONE"})
+        self.assertEqual(backup.delete(self.here, "stock-3"), other)  # another headset's, even beside ours
+        self.assertFalse(other.exists())
+        self.another("stock-2")
+        backup.delete(self.here, "stock-2")
+        self.assertEqual([k.name for k in backup.kept(self.here)], ["stock-1"])
+        # Without a way back the headset's last backup stays too.
+        lost = BackupSet(self.here.folder.with_name("gone"), self.here.identity)
+        with self.assertRaisesRegex(ValueError, "only backup"):
+            backup.delete(lost, "stock-1")
+
+    def test_an_import_is_the_way_back_only_when_there_is_none(self):
+        beside = BackupSet(self.here.folder.with_name("stock-2"), self.here.identity)
+        self.assertFalse(backup.adopts(self.here, beside))
+        self.assertTrue(backup.adopts(self.here, self.here))
+        self.assertTrue(backup.adopts(BackupSet(self.here.folder.with_name("gone"), self.here.identity), beside))

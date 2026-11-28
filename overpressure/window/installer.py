@@ -799,10 +799,13 @@ class BackupJob:
     engine, the command line does the same (python -m overpressure backup, support-bundle).
     """
 
-    def __init__(self, codename: str, action: str, path: str) -> None:
-        """Export CODENAME's backup to PATH, import PATH, or save its logs to PATH (ACTION export, import, logs)."""
+    def __init__(self, codename: str, action: str, path: str, *, name: str = "") -> None:
+        """Export CODENAME's backup to PATH, import PATH, check and use the backup PATH, or save its logs to PATH.
+
+        ACTION is export, import, use or logs; NAME exports that backup instead of the way back.
+        """
         self.action = action
-        command = ["support-bundle"] if action == "logs" else ["backup", action]
+        command = ["support-bundle"] if action == "logs" else ["backup", action, *(["--name", name] if name else [])]
         self.argv = [sys.executable, "-m", "overpressure", "--device", codename, *command, path]
         self.items: queue.Queue[Item] = queue.Queue()
         self.lines: list[str] = []
@@ -878,9 +881,9 @@ class BackupJob:
 class DemoBackupJob(BackupJob):
     """--demo's backup job: a few lines over a few seconds, nothing read or written."""
 
-    def __init__(self, codename: str, action: str, path: str, *, pace: float = 1.0) -> None:
-        """Pretend to export or import PATH; PACE scales its pauses (0 in tests)."""
-        super().__init__(codename, action, path)
+    def __init__(self, codename: str, action: str, path: str, *, name: str = "", pace: float = 1.0) -> None:
+        """Pretend to export, import or use PATH; PACE scales its pauses (0 in tests)."""
+        super().__init__(codename, action, path, name=name)
         self.pace = pace
 
     def start(self) -> None:
@@ -889,6 +892,9 @@ class DemoBackupJob(BackupJob):
         if self.action == "logs":
             lines = ["Collecting the installer's logs and the headset's own", "  about.txt", "  installer/install.log"]
             last = f"Saved to {self.argv[-1]}"
+        elif self.action == "use":
+            lines = [f"Checking the backup in {self.argv[-1]}", *(f"checked lun{n}/demo.bin" for n in (1, 2, 3))]
+            last = f"{self.argv[-1]} is your way back now."
         else:
             verb = "Exporting" if self.action == "export" else "Importing"
             lines = [f"Checking the backup ({self.argv[-1]})"]

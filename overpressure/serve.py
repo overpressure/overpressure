@@ -34,14 +34,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any, Callable, ClassVar, Union
 
-from . import BUNDLED, CODE, appupdate, carryover, catalogue, disclaimer, doctor, localconfig, progress, version
+from . import BUNDLED, CODE, appupdate, backup, carryover, catalogue, disclaimer, doctor, localconfig, progress, version
 from . import headset as headsets
 from .headset import INSTALL, Found, Headset, Registry, discover
 from .window.advanced import DemoProcess, StepProcess, Steps, browse, demo_checks
 from .window.installer import BackupJob, ChildEngine, DemoBackupJob, DemoEngine
 
 #: The protocol's major and minor version: a new request or field raises the minor, a change the major.
-PROTOCOL = (0, 10)
+PROTOCOL = (0, 11)
 #: What the app remembers (the version whose disclaimer was seen), beside the window's (out/window.json).
 STATE = "out/app.json"
 APPEARANCES = ("system", "light", "dark")
@@ -97,6 +97,7 @@ JOB_WORDS = {
     "download": "A download",
     "export": "The backup's export",
     "import": "The backup's import",
+    "use": "The check of the backup",
     "logs": "Saving the logs",
     "carry": "Bringing the earlier overpressure's data over",
     "step": "A step of Advanced mode",
@@ -312,6 +313,11 @@ class Server:
         self.values: dict[tuple[str, str], dict[str, str]] = {}  # (codename, step) -> its parameters' values
         self.demo_downloaded: dict[str, dict[str, Any]] = {}  # the demo's downloads: codename -> its record
         self.demo_plugged: dict[str, float] = {}  # the demo's looks: codename -> when its headset shows up
+        now = round(time.time())
+        self.demo_backups: list[dict[str, Any]] = [  # the demo's backups, the way back first
+            {"name": "stock-demo", "size": 9 * 2**30, "made": now - 86400 * 12, "ours": True, "active": True},
+            {"name": "stock-20261016", "size": 12 * 2**30, "made": now - 86400 * 43, "ours": True, "active": False},
+        ]
 
     # -- the wire ---------------------------------------------------------------------------
     def write(self, message: dict[str, Any]) -> None:
@@ -662,6 +668,7 @@ class Server:
 
             def done(_code: int) -> None:
                 self.registry = self.rediscover()
+                headsets.settle(self.registry)  # a newer release's files from the earlier layout
 
         self.after.append(source.start)
         return self.start_job("download", codename, source, done)
@@ -853,23 +860,59 @@ class Server:
     def _backup(self, message: dict[str, Any]) -> dict[str, Any]:
         headset = self.headset(message)
         if self.demo:
-            return {"supported": True, "present": True, "folder": "stock-demo"}
+            return {"supported": True, "present": True, "folder": "stock-demo", "backups": self.demo_backups}
         here = headset.backup_set()
         if here is None:
-            return {"supported": False, "present": False, "folder": ""}
-        return {"supported": True, "present": (here.folder / "manifest.json").is_file(), "folder": here.folder.name}
+            return {"supported": False, "present": False, "folder": "", "backups": []}
+        listed = [
+            {"name": k.name, "size": k.size, "made": round(k.made), "ours": k.ours, "active": k.active}
+            for k in backup.kept(here)
+        ]
+        present = (here.folder / "manifest.json").is_file()
+        return {"supported": True, "present": present, "folder": here.folder.name, "backups": listed}
 
     def _backup_job(self, message: dict[str, Any], action: str) -> dict[str, Any]:
         headset = self.headset(message)
-        path = str(message.get("path") or "").strip()
+        path = str(message.get("path") or message.get("name") or "").strip()
         if not path:
-            msg = "no file chosen"
+            msg = "no backup chosen" if action == "use" else "no file chosen"
             raise RefusedError(msg)
+        name = str(message.get("name") or "").strip() if action == "export" else ""
         self.refuse_if_busy()
         codename = headset.info.codename
-        job = DemoBackupJob(codename, action, path, pace=self.pace) if self.demo else BackupJob(codename, action, path)
+        job = (
+            DemoBackupJob(codename, action, path, name=name, pace=self.pace)
+            if self.demo
+            else BackupJob(codename, action, path, name=name)
+        )
+        if self.demo and action == "use":
+            self.demo_backups = [{**b, "active": b["name"] == path} for b in self.demo_backups]
         self.after.append(job.start)
         return self.start_job(action, codename, job)
+
+    def _backup_use(self, message: dict[str, Any]) -> dict[str, Any]:
+        return self._backup_job(message, "use")
+
+    def _backup_delete(self, message: dict[str, Any]) -> dict[str, Any]:
+        headset = self.headset(message)
+        name = str(message.get("name") or "").strip()
+        self.refuse_if_busy()
+        if self.demo:
+            chosen = next((b for b in self.demo_backups if b["name"] == name), None)
+            if chosen is None or chosen["active"]:
+                msg = "the demo keeps its way back"
+                raise RefusedError(msg)
+            self.demo_backups = [b for b in self.demo_backups if b["name"] != name]
+            return {}
+        here = headset.backup_set()
+        if here is None:
+            msg = f"the {headset.info.name} keeps no backup in overpressure"
+            raise RefusedError(msg)
+        try:
+            backup.delete(here, name)
+        except (OSError, ValueError) as exc:
+            raise RefusedError(str(exc)) from exc
+        return {}
 
     def _backup_export(self, message: dict[str, Any]) -> dict[str, Any]:
         return self._backup_job(message, "export")
@@ -1033,6 +1076,7 @@ class Server:
         def done(code: int) -> None:
             if code == 0 and not self.demo:
                 self.registry = self.rediscover()  # the headsets that came with it
+                headsets.settle(self.registry)
 
         self.after.append(source.start)
         return self.start_job("carry", "", source, done)
@@ -1063,6 +1107,8 @@ class Server:
         "backup": _backup,
         "backup_export": _backup_export,
         "backup_import": _backup_import,
+        "backup_use": _backup_use,
+        "backup_delete": _backup_delete,
         "save_logs": _save_logs,
         "steps": _steps,
         "command": _command,

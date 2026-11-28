@@ -21,6 +21,7 @@ steps that string them together. docs/adding-a-headset.md walks through it.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import re
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
 #: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
-SUPPORTED: dict[int, int] = {1: 13}
+SUPPORTED: dict[int, int] = {1: 14}
 #: The newest interface: what a new headset is made for.
 API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"
 #: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
@@ -334,6 +335,14 @@ class Headset(ABC):
         msg = f"the {self.info.name} keeps no backup in overpressure"
         raise ValueError(msg)
 
+    def settle_files(self) -> None:  # noqa: B027  # optional: only a headset that moved its files has any
+        """Move its files from where an earlier release kept them, once (since 1.14); nothing by default.
+
+        overpressure calls it as it starts and after a download, before anything reads them: the PICO 4's backup
+        moves from the shared backup/ into its own folder there (localconfig.take_over). It must be quick, and a
+        file it cannot move now must stay findable where it is.
+        """
+
     def support_files(self, folder: Path) -> None:  # noqa: B027  # optional: a headset's own adds its files there
         """Add the headset's own files for a bug report into FOLDER (since 1.2): its logs, its device's bundle.
 
@@ -488,6 +497,20 @@ def import_fresh(name: str, files: Iterable[Path]) -> ModuleType:
         importlib.invalidate_caches()
     _STAMPS[name] = stamp
     return importlib.import_module(name)
+
+
+def settle(registry: Registry, *, checkout: bool = False) -> None:
+    """Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files, since 1.14).
+
+    A headset that cannot move them now keeps them where they are, and its next start tries again. A
+    development checkout's files stay as they are (its tests run the command line there) unless CHECKOUT says
+    so: python -m overpressure settle.
+    """
+    if (REPO / ".git").exists() and not checkout:
+        return
+    for headset in registry.headsets.values():
+        with contextlib.suppress(OSError, ValueError):
+            headset.settle_files()
 
 
 def discover() -> Registry:

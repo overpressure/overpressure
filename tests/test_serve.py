@@ -114,10 +114,10 @@ class Base(unittest.TestCase):
         )
         self.ids = 0
 
-    def request(self, name: str, **fields: object) -> dict:
+    def request(self, request: str, /, **fields: object) -> dict:
         """Send one request and return its answer."""
         self.ids += 1
-        self.server.respond(json.dumps({"id": self.ids, "request": name, **fields}))
+        self.server.respond(json.dumps({"id": self.ids, "request": request, **fields}))
         return self.out.next(lambda m: m.get("id") == self.ids)
 
     def job(self, answer: dict) -> tuple[list[dict], dict]:
@@ -332,6 +332,21 @@ class JobsTest(Base):
         self.assertEqual(end["code"], 0)
         _events, end = self.job(self.request("save_logs", codename="planned", path="logs.zip"))
         self.assertEqual(end["kind"], "logs")
+
+    def test_several_backups_the_way_back_chosen_and_one_deleted(self):
+        listed = self.request("backup", codename="planned")["result"]["backups"]
+        self.assertEqual([(b["name"], b["active"]) for b in listed], [("stock-demo", True), ("stock-20261016", False)])
+        self.assertIn("error", self.request("backup_use", codename="planned"))
+        _events, end = self.job(self.request("backup_use", codename="planned", name="stock-20261016"))
+        self.assertEqual((end["kind"], end["code"]), ("use", 0))
+        listed = self.request("backup", codename="planned")["result"]["backups"]
+        self.assertEqual([b["name"] for b in listed if b["active"]], ["stock-20261016"])
+        self.assertIn("error", self.request("backup_delete", codename="planned", name="stock-20261016"))
+        self.assertEqual(self.request("backup_delete", codename="planned", name="stock-demo")["result"], {})
+        listed = self.request("backup", codename="planned")["result"]["backups"]
+        self.assertEqual([b["name"] for b in listed], ["stock-20261016"])
+        _events, end = self.job(self.request("backup_export", codename="planned", path="b.tar", name="stock-20261016"))
+        self.assertEqual(end["code"], 0)
 
     def test_steps_their_command_and_a_run(self):
         groups = self.request("steps", codename="planned")["result"]["groups"]

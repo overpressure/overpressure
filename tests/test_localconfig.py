@@ -165,3 +165,102 @@ class StoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@dataclass
+class Own(localconfig.DeviceSettings):
+    PREFIX = "OWN_"
+    CODENAME = "own"
+
+    engineering_abl: str = "assets/engineering-abl.elf"
+
+
+class OwnFolderTests(unittest.TestCase):
+    """A headset's own folders under backup/ and assets/ (CODENAME), and the move into them from the shared ones."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        patcher = mock.patch.object(localconfig, "ROOT", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def put(self, *names: str) -> None:
+        for name in names:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(name, encoding="utf-8")
+
+    def test_the_defaults_are_in_its_own_folders(self):
+        s = Own()
+        self.assertEqual(
+            (s.backup, s.identity, s.loader, s.engineering_abl),
+            ("backup/own/stock", "backup/own/device.json", "assets/own/firehose.elf", "assets/own/engineering-abl.elf"),
+        )
+        self.assertEqual(Example().backup, "backup/stock")  # a headset without a codename: the shared places
+        self.assertEqual(localconfig.own_place("backup/own/stock", "own"), "backup/own/stock")
+        self.assertEqual(localconfig.own_place("out/dev", "own"), "out/dev")
+        self.assertEqual(localconfig.own_place("C:/data/backup", "own"), "C:/data/backup")
+
+    def test_the_move_and_the_records_that_name_a_moved_place(self):
+        self.put(
+            "backup/stock/manifest.json",
+            "backup/stock-2/unfinished.json",
+            "backup/device.json",
+            "backup/device-2.json",
+            "backup/other/device.json",  # another headset's own folder
+            "backup/MOVED.txt",
+            "assets/firehose.elf",
+            "assets/engineering-abl.elf",
+            "assets/stock-slam-1/x",
+        )
+        localconfig.record(
+            {"OWN_BACKUP": "backup/stock-2", "OWN_IDENTITY": "backup/device-2.json", "X_BACKUP": "backup/x"}
+        )
+        moved = localconfig.take_over(Own)
+        self.assertEqual(
+            sorted(moved),
+            [
+                "assets/engineering-abl.elf",
+                "assets/firehose.elf",
+                "backup/device-2.json",
+                "backup/device.json",
+                "backup/stock",
+                "backup/stock-2",
+            ],
+        )
+        for name in ("backup/other/device.json", "backup/MOVED.txt", "assets/stock-slam-1/x"):
+            self.assertTrue((self.root / name).is_file(), name)
+        self.assertEqual(
+            localconfig.records(),
+            {"OWN_BACKUP": "backup/own/stock-2", "OWN_IDENTITY": "backup/own/device-2.json", "X_BACKUP": "backup/x"},
+        )
+        s = localconfig.load(Own, environ={})
+        self.assertEqual((s.backup, s.identity), ("backup/own/stock-2", "backup/own/device-2.json"))
+        self.assertEqual(localconfig.take_over(Own), [])  # once
+        self.assertEqual(localconfig.take_over(Example), [])  # a headset without a codename moves nothing
+
+    def test_nothing_there_is_replaced_and_a_file_not_moved_is_found_where_it_is(self):
+        self.put("backup/stock/manifest.json", "backup/own/stock/manifest.json", "assets/firehose.elf")
+        with mock.patch.object(Path, "rename", side_effect=PermissionError("in use")):
+            self.assertEqual(localconfig.take_over(Own), [])
+        self.assertTrue((self.root / "backup/stock/manifest.json").is_file())
+        s = localconfig.load(Own, environ={})
+        self.assertEqual((s.backup, s.loader), ("backup/own/stock", "assets/firehose.elf"))  # each where it is
+        # A developer's .env naming the shared place finds the file once it moved.
+        (self.root / ".env").write_text("OWN_LOADER=assets/firehose.elf\n", encoding="utf-8")
+        localconfig.take_over(Own)
+        self.assertEqual(localconfig.load(Own, environ={}).loader, "assets/own/firehose.elf")
+
+    def test_a_development_checkout_moves_only_when_asked(self):
+        from overpressure import headset  # noqa: PLC0415  # only here
+
+        calls = []
+        fake = mock.Mock(settle_files=lambda: calls.append("moved"))
+        registry = headset.Registry({"own": fake})
+        with mock.patch.object(headset, "REPO", self.root):
+            headset.settle(registry)
+            (self.root / ".git").mkdir()
+            headset.settle(registry)  # a checkout's tests run the command line: its files stay
+            headset.settle(registry, checkout=True)  # python -m overpressure settle
+        self.assertEqual(calls, ["moved", "moved"])

@@ -6,7 +6,9 @@ the PICO 4). A headset on a stock Android bootloader derives from DeviceSettings
 Qualcomm Android headset's workflow names (serials, EDL backup, loader, tools). load() builds them in layers,
 each over the one before:
 
-- the defaults: fixed places (backup/stock, assets/...) and the tools overpressure fetches or ships;
+- the defaults: fixed places (backup/stock, assets/...) and the tools overpressure fetches or ships. A headset
+  that names its CODENAME (since 1.14) keeps its own there: backup/<codename>/, assets/<codename>/, so that
+  several headsets share one computer; take_over moves what an earlier release kept in the shared places;
 - the records (out/records.json): what the installer finds out, such as the serials, by key. update() and
   the installer's set_setting write them; nothing else does;
 - the owner's settings (settings.json): what the app's Settings page sets, the same for every headset
@@ -27,7 +29,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass, fields
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, ClassVar, TypeVar
 
 from . import CODE, REPO, tools
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
 ROOT = REPO
 EXE = ".exe" if sys.platform == "win32" else ""
 QUOTE_PAIR = 2  # a quoted value is at least its two quotes
+PLACE_PARTS = 2  # a place under backup/ or assets/: the folder and at least a name
 
 #: What overpressure found out (the serials, where the backup is), by key, in the root.
 RECORDS = Path("out") / "records.json"
@@ -58,6 +61,10 @@ DEVELOPER = (
 )
 #: What a migrated .env is kept as.
 RETIRED = ".env.old"
+#: The folders of private files in which each headset has a folder of its own (CODENAME, since 1.14).
+SHARED = ("backup", "assets")
+#: A folder in backup/ holding one of these is a backup (finished, or a capture under way), not a headset's folder.
+BACKUP_MARKS = ("manifest.json", "unfinished.json")
 
 S = TypeVar("S", bound="Settings")
 
@@ -67,10 +74,20 @@ class Settings:
     """The settings every headset shares; a headset adds its own fields and PREFIX."""
 
     PREFIX: ClassVar[str] = "OVERPRESSURE_"
+    #: Its codename (since 1.14): each default under backup/ or assets/ is in its own folder there. Empty: the
+    #: places every headset shared before, which one headset alone can use.
+    CODENAME: ClassVar[str] = ""
 
     platform_tools: str = ""
     ssh: str = "ssh"
     ssh_keygen: str = "ssh-keygen"
+
+    def __post_init__(self) -> None:
+        """Put each default under backup/ or assets/ into this headset's own folder there."""
+        for item in fields(self):
+            value = getattr(self, item.name)
+            if isinstance(value, str) and value == item.default:
+                setattr(self, item.name, own_place(value, self.CODENAME))
 
     @classmethod
     def key(cls, name: str) -> str:
@@ -139,6 +156,32 @@ class DeviceSettings(Settings):
         if sys.platform != "win32" or not all(importlib.util.find_spec(m) for m in ("usb", "libusb_package")):
             return None
         return Path(sys.executable)
+
+
+def own_place(value: str, codename: str) -> str:
+    """Return the place VALUE under backup/ or assets/ in CODENAME's own folder there; any other as it is."""
+    parts = PurePosixPath(value).parts
+    if not codename or len(parts) < PLACE_PARTS or parts[0] not in SHARED or parts[1] == codename:
+        return value
+    return PurePosixPath(parts[0], codename, *parts[1:]).as_posix()
+
+
+def _shared_place(value: str, codename: str) -> str:
+    """Return where the place VALUE in CODENAME's own folder was before it had one: own_place reversed."""
+    parts = PurePosixPath(value).parts
+    if not codename or len(parts) <= PLACE_PARTS or parts[0] not in SHARED or parts[1] != codename:
+        return value
+    return PurePosixPath(parts[0], *parts[2:]).as_posix()
+
+
+def _found(value: str, codename: str) -> str:
+    """Return VALUE, or where its file is while its move into or out of the headset's own folder is not done."""
+    if not codename or not value or (ROOT / value).exists():
+        return value
+    for other in (own_place(value, codename), _shared_place(value, codename)):
+        if other != value and (ROOT / other).exists():
+            return other
+    return value
 
 
 def parse(text: str) -> dict:
@@ -290,6 +333,9 @@ def load(cls: type[S] = Settings, path: Path | None = None, environ: Mapping[str
         for layer in layers:
             if layer.get(key):
                 setattr(settings, item.name, layer[key])
+        value = getattr(settings, item.name)
+        if isinstance(value, str):
+            setattr(settings, item.name, _found(value, cls.CODENAME))
     return settings
 
 
@@ -337,3 +383,53 @@ def retire(root: Path | None = None) -> Path | None:
         kept = root / f"{RETIRED}.{number}"
     env.replace(kept)
     return kept
+
+
+def take_over(cls: type[Settings], root: Path | None = None) -> list[str]:
+    """Move what an earlier release of the headset CLS kept in the shared backup/ and assets/ into its own folders.
+
+    For the headset whose files were there before it named its CODENAME (since 1.14): its backups (an unfinished
+    one too) and identity records in backup/ go into backup/<codename>/, the files its settings name by default
+    in assets/ into assets/<codename>/; another headset's own folder stays. Each is a rename on the same disk:
+    nothing is copied or deleted, nothing there is replaced, and what cannot move now (a file in use) stays
+    and is found where it is (load). A record that names a moved place then names its new one. Return the
+    places moved, relative to ROOT.
+    """
+    codename = cls.CODENAME
+    if not codename:
+        return []
+    root = ROOT if root is None else root
+    moved = []
+    for old, new in _moves(cls, root):
+        source, target = root / old, root / new
+        if not source.exists() or target.exists():
+            continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(target)
+        except OSError:
+            continue  # in use: it stays, and load finds it there
+        moved.append(old)
+    names = {cls.key(item.name) for item in fields(cls)}
+    renamed = {}
+    for key, value in records(root).items():
+        new = own_place(value, codename)
+        if key in names and new != value and (root / new).exists() and not (root / value).exists():
+            renamed[key] = new
+    if renamed:
+        record(renamed, root)
+    return moved
+
+
+def _moves(cls: type[Settings], root: Path) -> list[tuple[str, str]]:
+    """Return what take_over moves for CLS, each place and where it goes, relative to ROOT."""
+    codename = cls.CODENAME
+    shared = root / "backup"
+    moves = []
+    for entry in sorted(shared.iterdir()) if shared.is_dir() else ():
+        backup = entry.is_dir() and any((entry / mark).is_file() for mark in BACKUP_MARKS)
+        if backup or (entry.is_file() and entry.suffix == ".json"):
+            moves.append((f"backup/{entry.name}", f"backup/{codename}/{entry.name}"))
+    defaults = [item.default for item in fields(cls) if isinstance(item.default, str)]
+    moves += [(d, own_place(d, codename)) for d in defaults if d.startswith("assets/")]
+    return moves

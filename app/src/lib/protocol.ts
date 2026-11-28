@@ -148,10 +148,23 @@ export interface FinishedPage {
   actions: { label: string; workflow: string; step: string }[];
 }
 
+/** One backup on this computer: its folder's name, its size, when it was finished here (seconds). */
+export interface KeptBackup {
+  name: string;
+  size: number;
+  made: number;
+  /** Of the headset this computer knows; another headset's is never the way back. */
+  ours: boolean;
+  /** The way back: the backup a restore writes. */
+  active: boolean;
+}
+
 export interface Backup {
   supported: boolean;
   present: boolean;
   folder: string;
+  /** Every backup beside the way back, the newest first (protocol 0.11). */
+  backups: KeptBackup[];
 }
 
 export interface Param {
@@ -225,7 +238,7 @@ export type RunEvent = { run: string } & (
   | { event: "exited"; code: number }
 );
 
-export type JobKind = "download" | "export" | "import" | "logs" | "step" | "carry";
+export type JobKind = "download" | "export" | "import" | "use" | "logs" | "step" | "carry";
 
 /** A carry job's line naming what came over. */
 export const BROUGHT = "brought: ";
