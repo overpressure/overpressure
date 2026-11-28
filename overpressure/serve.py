@@ -69,6 +69,8 @@ DEFAULTS: dict[str, Any] = {
 }
 #: The Wi-Fi password the owner keeps for later, in the owner's settings file, protected (overpressure/keep.py).
 WIFI_PASSWORD = "wifi_password"  # noqa: S105  # the setting's name, not a password
+#: How long a look at the headset counts for its questions (seconds): the app looks every few seconds.
+LOOK_FRESH = 60
 #: Where a public key the owner pasted and kept goes (the owner's ssh_public_key then names it).
 PASTED_KEY = Path("out") / "owner-key.pub"
 #: A public key's first word, by its kind (an OpenSSH .pub file).
@@ -337,6 +339,7 @@ class Server:
         self.values: dict[tuple[str, str], dict[str, str]] = {}  # (codename, step) -> its parameters' values
         self.demo_downloaded: dict[str, dict[str, Any]] = {}  # the demo's downloads: codename -> its record
         self.demo_plugged: dict[str, float] = {}  # the demo's looks: codename -> when its headset shows up
+        self.looks: dict[str, tuple[float, Found]] = {}  # codename -> the latest look and when (Headset.questions)
         now = round(time.time())
         self.demo_backups: list[dict[str, Any]] = [  # the demo's backups, the way back first
             {"name": "stock-demo", "size": 9 * 2**30, "made": now - 86400 * 12, "ours": True, "active": True},
@@ -536,14 +539,22 @@ class Server:
             return ""
         return str(owner.get(setting) or "") if setting in DEFAULTS else ""
 
+    def looked(self, headset: Headset) -> Found | None:
+        """Return the latest look at HEADSET while it is recent (LOOK_FRESH), else None: nothing is known."""
+        latest = self.looks.get(headset.info.codename)
+        if latest is None or time.monotonic() - latest[0] > LOOK_FRESH:
+            return None
+        return latest[1]
+
     def questions(self, headset: Headset, workflow: str) -> list[dict[str, Any]]:
         """Return WORKFLOW's questions as the app shows them before the start: each field with what is kept for it.
 
-        A field's value is what the owner kept (the network's name, the key's line); a secret is never sent: its
-        field says it is kept ("saved"), and the start fills it in.
+        What the latest look shows done already is left out (Headset.questions with it). A field's value is what
+        the owner kept (the network's name, the key's line); a secret is never sent: its field says it is kept
+        ("saved"), and the start fills it in.
         """
         found = []
-        for ask in headset.questions(workflow):
+        for ask in headset.questions(workflow, self.looked(headset)):
             event = ask.event()
             for item in event["fields"]:
                 kept = self.saved(item["setting"]) if item["setting"] else ""
@@ -553,12 +564,19 @@ class Server:
         return found
 
     def early_answers(self, headset: Headset, workflow: str, given: object) -> dict[str, dict]:
-        """Return the owner's answers to WORKFLOW's questions for the engine: a field left as kept (null) filled in."""
+        """Return the owner's answers to WORKFLOW's questions for the engine: a field left as kept (null) filled in.
+
+        An action the latest look shows done (the headset plugged in) was not asked: it is answered here, so the
+        engine does not ask it either. A consent or a form never is.
+        """
         given = given if isinstance(given, dict) else {}
+        shown = {ask.id for ask in headset.questions(workflow, self.looked(headset))}
         early: dict[str, dict] = {}
         for ask in headset.questions(workflow):
             answer = given.get(ask.id)
             if not isinstance(answer, dict):
+                if ask.kind == "action" and ask.id not in shown:
+                    early[ask.id] = {"answer": ask.id, "accepted": True, "values": {}}
                 continue
             raw = answer.get("values") if isinstance(answer.get("values"), dict) else {}
             values = {}
@@ -676,6 +694,7 @@ class Server:
                 if looked is None:
                     return {"state": "", "assesses": False}
                 found = looked
+            self.looks[codename] = (time.monotonic(), found)
             keys = {w.key for w in headset.workflows()}
             return {
                 "state": found.state,

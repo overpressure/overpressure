@@ -280,7 +280,8 @@ settings; the window's title bar names overpressure.
   in red, *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from Settings: a kept password or key is
   never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi). The last question's button starts the
   run; the stages are folded away meanwhile, and a stage chosen there runs again from it once they are
-  answered. *Retry* and *Start again* take the same answers again (in the app's memory only).
+  answered. What the look shows already is not asked: a headset connected and answering skips *Connect your
+  headset*. *Retry* and *Start again* take the same answers again (in the app's memory only).
 - **A run:** one column, read from the top. The status card names what happens now (the running task, its
   progress in words), the stage (*Stage 2 of 4*), a bar split into the stages, the share done, the time left
   from the plan's estimates and *Stop*. When the owner has something to do with the headset on the way (plug it in
@@ -520,7 +521,7 @@ the state `OVERPRESSURE_DEMO_STATE` names (`maker` by default; `overpressure`, `
 | `releases` | `codename` | later: `releases` [{`version`, `prerelease`, `problem`}] (none for a headset in development), `development`, `branches` (its repository's, `main` first; `main` alone offline), `record` (what its download recorded, a preview's `branch` too) |
 | `download` | `codename`, `channel`, `version`, `branch` | `job`: the release, or the branch's newest commit (a preview of it), into `devices/` (`headset add`), then imported anew: the server runs the headset now on disk (a look it gained included); refused for a checkout, a name that is no branch, and for a headset in development but a branch |
 | `updates` | | later: `updates` {codename: newer version} |
-| `plan` | `codename`, `workflow` | later: `stages`, each task with the status an earlier run left, `earlier`, how and when the last run ended, or null (`install --plan`), and `questions`: what the workflow asks before it starts, each field with what the owner keeps for it (`value`; a secret only `saved`) |
+| `plan` | `codename`, `workflow` | later: `stages`, each task with the status an earlier run left, `earlier`, how and when the last run ended, or null (`install --plan`), and `questions`: what the workflow asks before it starts, each field with what the owner keeps for it (`value`; a secret only `saved`); an action the latest look (`assess`, a minute at most) shows done is left out (`Headset.questions` with the look), and the start answers it for the engine |
 | `start` | `codename`, `workflow`, `restart` (a stage), `answers` {ASK_ID: {`accepted`, `values`}} (a value null: what the owner keeps for it) | `run`; the answers go to the engine on its stdin (`install --early`); refused without the disclaimer, while something runs, or when the workflow cannot run now |
 | `answer` | `run`, `answer` (the ask's id), `accepted`, `values` | {} |
 | `stop` | `run` | {}; the run stops at once, or after a write under way |

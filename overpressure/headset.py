@@ -302,13 +302,15 @@ class Headset(ABC):
         """Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW)."""
         return self.install_plan() if workflow == INSTALL else ()
 
-    def questions(self, workflow: str) -> Sequence[Ask]:  # noqa: ARG002  # a headset's own lists them
+    def questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]:  # noqa: ARG002  # a headset's own lists them
         """Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
 
         The app shows them on the ready page and hands the answers to the engine (install --early): a task's
         ctx.ask() of one of them takes its answer without asking. A consent, a form (a field's setting fills it in
         from the owner's settings), or an action to do first (plug the headset in). What the owner does mid-run is
-        no question: Context.instruct_until waits it out.
+        no question: Context.instruct_until waits it out. @p found is the latest look at the headset (assess), None
+        when there is none: an action it shows done already (the headset plugged in, answering) is left out, and
+        the app's server answers it for the engine. Without @p found, every question: what the engine may ask.
         """
         return ()
 
