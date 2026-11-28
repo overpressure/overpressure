@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A run's stages as a list down the page, in order, each with its mark (done, under way, failed, or its number)
      and how long it takes. The stage under way, or the one that failed, is open: its tasks, each with what it does
-     now, its own bar when how far it is is known, and the notes it left. Any other stage opens with a click. -->
+     now, its own bar (to and fro while how far is unknown, so that the row keeps its height), and the notes it
+     left. Any other stage opens with a click. -->
 <script lang="ts">
   import Badge from "./Badge.svelte";
   import Icon from "./Icon.svelte";
@@ -93,8 +94,10 @@
                     {#if task.writes}<Badge icon="alert" tone="warn" tip="Writes to the headset" />{/if}
                     <span class="tstate">{taskState(task)}</span>
                   </div>
-                  {#if task.status === "running" && task.fraction !== null}
-                    <div class="tbar"><span style:width="{task.fraction * 100}%"></span></div>
+                  {#if task.status === "running"}
+                    <div class="tbar" class:unknown={task.fraction === null}>
+                      <span style:width="{(task.fraction ?? 0.3) * 100}%"></span>
+                    </div>
                   {/if}
                   {#each notesOf(task) as note, n (n)}
                     <p class="note" class:warning={note.level === "warning"}>
@@ -292,7 +295,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 20px;
+    min-height: 24px; /* a writing task's badge: every row as high */
   }
 
   .tname {
@@ -341,6 +344,19 @@
     transition: width 0.3s ease;
   }
 
+  .tbar.unknown span {
+    animation: fro 1.4s ease-in-out infinite alternate;
+  }
+
+  @keyframes fro {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(233%);
+    }
+  }
+
   .note {
     display: flex;
     gap: 6px;
@@ -363,6 +379,10 @@
     .chevron,
     .tbar span {
       transition: none;
+    }
+
+    .tbar.unknown span {
+      animation: none;
     }
   }
 </style>
