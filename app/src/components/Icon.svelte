@@ -20,6 +20,7 @@
     search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM16 16l4 4",
     copy: "M9 9h10v11H9zM5 15V4h10",
     archive: "M3 5h18v4H3zM5 9v10h14V9M10 13h4",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
     file: "M14 3H6v18h12V7l-4-4ZM14 3v4h4M9 13h6M9 17h6",
     sliders: "M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4",
     refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",

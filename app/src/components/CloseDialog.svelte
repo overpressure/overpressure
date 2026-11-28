@@ -15,6 +15,7 @@
     carry: "Bringing your earlier data over",
     download: "A download",
     export: "The backup's export",
+    use: "The check of the backup",
     import: "The backup's import",
     logs: "Saving the logs",
     step: "A step",

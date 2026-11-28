@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 1.13, `overpressure.api.v1`: its
+**TL;DR.** Every name a headset may use in headset interface 1.14, `overpressure.api.v1`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).
@@ -131,12 +131,24 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `partition_names(manifest: dict, name: str) -> list[str]`: Return the files in a backup manifest that are images of partition @p name (exact, no slot).
 - `partition_image(backup: Path, name: str) -> tuple[Path, dict]`: Return the one image of partition @p name in a backup and its manifest entry.
 - `verified_partition(backup: Path, name: str) -> tuple[Path, bytes]`: Return the path and bytes of partition @p name's image in a backup, checked against its manifest.
+- class `Kept` (@dataclass(frozen=True)): A backup on this computer, as the list shows it (since 1.14).
+  - `name: str`: its folder's name
+  - `folder: Path`
+  - `size: int`: the bytes of its files, as its manifest lists them
+  - `made: float`: when it was finished here (its manifest's time, a POSIX timestamp): taken, or imported
+  - `ours: bool`: of the headset the identity here names; another headset's is never the way back
+  - `active: bool`: the way back: the one the headset's settings name (Headset.backup_set)
+- `kept(here: BackupSet) -> list[Kept]`: Return the backups beside the way back HERE names (in its folder's parent), the newest first.
+- `use(here: BackupSet, name: str, say: Callable[[str], None] = print) -> BackupSet`: Check the backup NAME whole and return it as the way back, for Headset.adopt_backup to name.
+- `delete(here: BackupSet, name: str) -> Path`: Delete the backup NAME for good; return its folder.
+- `adopts(here: BackupSet, imported: BackupSet) -> bool`: Tell whether an import becomes the way back: when the headset has none yet, or it is that one.
 - `export_archive(bundle: BackupSet, codename: str, target: Path, say: Callable[[str], None] = print) -> dict`: Write BUNDLE as one archive at TARGET (never over a file there); return its description.
 - `read_meta(tar: tarfile.TarFile) -> dict`: Return an archive's description; a file that is no backup archive raises.
 - `check_archive(path: Path, manifest: dict | None = None, count: Callable[[int], None] | None = None) -> dict`: Return the manifest an archive holds once every backup file in it matches it; a mismatch raises.
 - `import_archive(source: Path, codename: str, here: BackupSet, say: Callable[[str], None] = print) -> BackupSet`: Put the backup archive SOURCE onto this computer where HERE (the headset's settings now) says; return it.
 - `compact(folder: Path, say: Callable[[str], None] | None = None) -> tuple[int, int]`: Give the backup's zero runs back to the file system; return its bytes on disk before and after.
-- `main(headset: Headset, argv: list[str]) -> int`: Run python -m overpressure backup export|import FILE, or backup compact.
+- `ACTIONS`
+- `main(headset: Headset, argv: list[str]) -> int`: Run python -m overpressure backup list|export|import|use|delete|compact.
 
 ## bootimg
 
@@ -444,7 +456,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 `overpressure.api.v1.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {1: 13}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {1: 14}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -532,6 +544,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `finished_page(self, workflow: str) -> AfterInstall`: Return what the window's finished page says and offers once WORKFLOW has run (the install: after_install).
   - `backup_set(self) -> BackupSet | None`: Return its backup on this computer as .env names it (python -m overpressure backup), or None.
   - `adopt_backup(self, imported: BackupSet) -> None`: Make an imported backup this computer's: the .env settings that name it and its serials.
+  - `settle_files(self) -> None`: Move its files from where an earlier release kept them, once (since 1.14); nothing by default.
   - `support_files(self, folder: Path) -> None`: Add the headset's own files for a bug report into FOLDER (since 1.2): its logs, its device's bundle.
   - `support_masks(self) -> dict[str, str]`: Return what else a bug report must not show, each value with what it becomes (since 1.4).
   - `touches(self, argv: list[str]) -> bool`: Tell whether the command line ARGV (argv[0] its command word) touches the headset; help never does.
@@ -547,6 +560,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `api_problem(value: object) -> str`: Return why this overpressure cannot run a headset made for interface VALUE, "" when it can.
 - `refusal(codename: str, data: dict) -> str`: Return why a headset folder with headset.json DATA cannot run here, or "" when it can.
 - `import_fresh(name: str, files: Iterable[Path]) -> ModuleType`: Import module NAME, anew when FILES changed since this process imported it.
+- `settle(registry: Registry, *, checkout: bool = False) -> None`: Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files, since 1.14).
 - `discover() -> Registry`: Every devices/<codename>/tooling package that exports HEADSET, whose headset.json this interface runs.
 
 ## install
@@ -747,13 +761,17 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `ROOT = REPO`
 - `EXE = ".exe" if sys.platform == "win32" else ""`
 - `QUOTE_PAIR = 2`
+- `PLACE_PARTS = 2`
 - `RECORDS = Path("out") / "records.json"`: What overpressure found out (the serials, where the backup is), by key, in the root.
 - `OWNER_FILE = Path("settings.json")`: The owner's settings (the app's Settings page), in the root.
 - `OWNER = ("ssh_public_key",)`: The settings the owner sets, by name: the same for every headset (their keys any headset's).
 - `DEVELOPER`: Where a program or a private file comes from: a developer's override only, never recorded.
 - `RETIRED = ".env.old"`: What a migrated .env is kept as.
+- `SHARED = ("backup", "assets")`: The folders of private files in which each headset has a folder of its own (CODENAME, since 1.14).
+- `BACKUP_MARKS = ("manifest.json", "unfinished.json")`: A folder in backup/ holding one of these is a backup (finished, or a capture under way), not a headset's folder.
 - class `Settings` (@dataclass): The settings every headset shares; a headset adds its own fields and PREFIX.
   - `PREFIX: ClassVar[str] = "OVERPRESSURE_"`
+  - `CODENAME: ClassVar[str] = ""`: Its codename (since 1.14): each default under backup/ or assets/ is in its own folder there. Empty: the places every headset shared before, which one headset alone can use.
   - `platform_tools: str = ""`
   - `ssh: str = "ssh"`
   - `ssh_keygen: str = "ssh-keygen"`
@@ -773,6 +791,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `ssh_public_key: str = ""`: the owner's own public key file, enrolled besides this PC's key
   - `edl_program(self) -> Path`: Return the edl setting when set, else the fetched edl-ng, else edl-ng on PATH.
   - `ncm(self) -> Path | None`: Return the Python for the Windows NCM initialization.
+- `own_place(value: str, codename: str) -> str`: Return the place VALUE under backup/ or assets/ in CODENAME's own folder there; any other as it is.
 - `parse(text: str) -> dict`: Return the KEY=VALUE lines; blank lines and # comments are skipped, quotes around a value removed.
 - `records(root: Path | None = None) -> dict[str, str]`: Return what overpressure recorded, by key.
 - `owner_settings(root: Path | None = None) -> dict`: Return the owner's settings file as it is (the app keeps its own settings there too).
@@ -782,6 +801,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `load(cls: type[S] = Settings, path: Path | None = None, environ: Mapping[str, str] | None = None) -> S`: Return the settings of class @p cls: the defaults, the records, the owner's, then .env and the environment.
 - `migrate(env: Path, root: Path | None = None) -> list[str]`: Move what an earlier overpressure kept in the .env ENV into ROOT's records and owner's settings.
 - `retire(root: Path | None = None) -> Path | None`: Migrate the .env an earlier overpressure wrote in ROOT, once, and keep it as .env.old; return that.
+- `take_over(cls: type[Settings], root: Path | None = None) -> list[str]`: Move what an earlier release of the headset CLS kept in the shared backup/ and assets/ into its own folders.
 
 ## lp
 

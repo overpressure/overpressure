@@ -21,6 +21,9 @@
                        run a step as the window does, with parameters
   doctor               what this host has and lacks for the headset's workflow, with fixes
   tools [NAME...]      fetch the pinned host tools: platform-tools, edl-ng
+  settle               move each headset's backups and private files from the shared backup/ and
+                       assets/ into its own folder there (done as overpressure starts, but not in
+                       a development checkout)
   container pull|run -- CMD|shell|binfmt
                        the build container, where every Linux-root step (the builds) runs
   ram-boot [IMAGE]     boot an image from RAM with fastboot boot (writes nothing), where the
@@ -74,7 +77,7 @@ from . import (
     tools,
     version,
 )
-from .headset import Headset, Registry, discover
+from .headset import Headset, Registry, discover, settle
 
 
 def select(registry: Registry, codename: str | None) -> Headset | None:
@@ -249,6 +252,12 @@ def _tools(_registry: Registry, _headset: Headset | None, args: list[str]) -> in
     return tools.main(args)
 
 
+def _settle(registry: Registry, _headset: Headset | None, _args: list[str]) -> int:
+    settle(registry, checkout=True)
+    print("Each headset's files are in its own folders.")
+    return 0
+
+
 def _doctor(_registry: Registry, headset: Headset | None, _args: list[str]) -> int:
     checks = doctor.run(headset)
     print(doctor.report(checks))
@@ -284,6 +293,7 @@ GENERIC: dict[str, Callable[[Registry, Headset | None, list[str]], int]] = {
     "container": _container,
     "tools": _tools,
     "doctor": _doctor,
+    "settle": _settle,
 }
 #: overpressure's commands that work on the chosen headset.
 ON_HEADSET: dict[str, Callable[[Headset, list[str]], int]] = {
@@ -357,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     elif argv and argv[0].startswith("--device="):
         codename, argv = argv[0].split("=", 1)[1], argv[1:]
     registry = discover()
+    settle(registry)  # a headset's files from an earlier layout move, once, before anything reads them
     if argv[:1] == ["gui"] and "--demo-headsets" in argv:
         registry = demo_headsets(registry)  # before the choice, so the window can ask
     try:
