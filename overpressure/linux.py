@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Unlicense
 """Where a step that needs Linux as root runs: overpressure's build container, on every host.
 
-    python -m overpressure container pull        the pinned build image (IMAGE)
-    python -m overpressure container run -- CMD   CMD in the container, from the repository root
-    python -m overpressure container shell        an interactive shell there
-    python -m overpressure container binfmt       the aarch64 handler, registered when the engine has none
+    overpressure container pull        the pinned build image (IMAGE)
+    overpressure container run -- CMD   CMD in the container, from the repository root
+    overpressure container shell        an interactive shell there
+    overpressure container binfmt       the aarch64 handler, registered when the engine has none
 
 The container is overpressure/builder's image (IMAGE, pinned by digest), which holds every tool of
 the builds (the userspace, the system image, Valve's kernel, packages), so a host needs only Docker,
@@ -448,7 +448,7 @@ def main(argv: list[str]) -> int:
         return 0 if word in ("-h", "--help") else 2
     command = argv[2:] if argv[1:2] == ["--"] else argv[1:]
     if word == "run" and not command:
-        print("usage: python -m overpressure container run -- COMMAND...", file=sys.stderr)
+        print("usage: overpressure container run -- COMMAND...", file=sys.stderr)
         return 2
     code = 0 if image_present() else pull()
     if code:

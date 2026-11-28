@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Unlicense
 """The app's child processes: the install engine, a backup's export, import or check, the logs, and the demo's fakes.
 
-The app's server (serve.py) runs ``python -m overpressure install --json`` as a child (ChildEngine), reads its
+The app's server (serve.py) runs ``overpressure install --json`` as a child (ChildEngine), reads its
 events (docs/tool.md, "The installer") line by line on a thread and answers its asks on the child's stdin, so
 whatever the app does a terminal does too, and the engine alone decides when it is safe to stop. A backup job
-runs ``python -m overpressure backup`` or ``support-bundle`` the same way. --demo's fakes (DemoEngine,
+runs ``overpressure backup`` or ``support-bundle`` the same way. --demo's fakes (DemoEngine,
 DemoBackupJob) send the same lines without touching anything.
 """
 
@@ -398,7 +398,7 @@ class BackupJob:
     """A backup's export or import, or the logs for a bug report, as a child process: its lines, then its end.
 
     The window shows its last line while it runs and its result when it has ended; like the
-    engine, the command line does the same (python -m overpressure backup, support-bundle).
+    engine, the command line does the same (overpressure backup, support-bundle).
     """
 
     def __init__(self, codename: str, action: str, path: str, *, name: str = "") -> None:

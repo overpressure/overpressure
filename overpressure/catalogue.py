@@ -394,8 +394,8 @@ def add(  # noqa: PLR0913  # what to download, from where, into where
     return release
 
 
-USAGE = """usage: python -m overpressure headset list | releases CODENAME | update CODENAME
-       python -m overpressure headset add CODENAME [--channel stable|beta|preview | --version V | --branch NAME]
+USAGE = """usage: overpressure headset list | releases CODENAME | update CODENAME
+       overpressure headset add CODENAME [--channel stable|beta|preview | --version V | --branch NAME]
 
   list                 every headset overpressure knows, what devices/ holds of it, and its update
   releases CODENAME    its published releases, newest first, and whether this overpressure runs each
@@ -445,7 +445,7 @@ def main(argv: list[str], root: Path = REPO, get: Callable[[str], bytes] = fetch
     """Run the headset command."""
     if argv[:1] == ["list"]:
         return _list(root, get)
-    parser = argparse.ArgumentParser(prog="python -m overpressure headset", usage=USAGE)
+    parser = argparse.ArgumentParser(prog="overpressure headset", usage=USAGE)
     parser.add_argument("action", choices=("releases", "add", "update"))
     parser.add_argument("codename", choices=sorted(CATALOGUE | IN_DEVELOPMENT))
     parser.add_argument("--channel", choices=CHANNELS, default=STABLE)

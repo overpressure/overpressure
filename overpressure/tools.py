@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Unlicense
 """Host tools overpressure fetches itself: pinned versions, checked by SHA-256, kept in cache/tools.
 
-    python -m overpressure tools [NAME...]     fetch what is missing (all of this host's by default)
+    overpressure tools [NAME...]     fetch what is missing (all of this host's by default)
 
 - platform-tools: Google's adb and fastboot (the versioned archives of dl.google.com).
 - edl-ng: the EDL client (github.com/strongtz/edl-ng, MIT), its release for this host.

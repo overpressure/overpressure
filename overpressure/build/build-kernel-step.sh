@@ -10,7 +10,7 @@
 # overpressure --device CODENAME kernel check --built) and only then puts them, with build.json, in out/kernel. A
 # file that differs fails the step: the build image or the tree is not the release's. Image.gz differs from the
 # release's by its module-signing key, which Valve's configuration generates in each build.
-# Runs in the build container (python -m overpressure container run).
+# Runs in the build container (overpressure container run).
 set -euo pipefail
 [ $# -ge 1 ] && [ $# -le 2 ] || { sed -n '3,12p' "$0" >&2; exit 2; }
 headset=$(cd "$1" && pwd)

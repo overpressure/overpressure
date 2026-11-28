@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Unlicense
 """Logs for a bug report, in one zip: the installer's records and the headset's own, this computer's identifiers masked.
 
-    python -m overpressure support-bundle FILE
+    overpressure support-bundle FILE
 
 The zip holds about.txt (this overpressure, the headset's release, this computer's system), the installer's
 records of the headset under installer/ (out/install/<codename>/: each step's log and every workflow's state)
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 #: The window's button, and how a headset's texts point at it (the window's words stay here, as backup's do).
 SAVE_LABEL = "Save logs\N{HORIZONTAL ELLIPSIS}"
-HOW_TO_SAVE = f"{SAVE_LABEL} in the window writes them into one file (python -m overpressure support-bundle FILE)"
+HOW_TO_SAVE = f"{SAVE_LABEL} in the window writes them into one file (overpressure support-bundle FILE)"
 SUFFIX = ".zip"
 #: What a masked value becomes.
 SERIAL, HOME = "<serial>", "~"
@@ -141,7 +141,7 @@ def bundle(  # noqa: PLR0913  # the headset and the file; where things are keywo
 
 def main(headset: Headset, argv: list[str]) -> int:
     """Write the support bundle to FILE and list what it holds."""
-    parser = argparse.ArgumentParser(prog="python -m overpressure support-bundle", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="overpressure support-bundle", description=__doc__.splitlines()[0])
     parser.add_argument("file", type=Path, help="the zip to write")
     args = parser.parse_args(argv)
     target = args.file if args.file.suffix else args.file.with_suffix(SUFFIX)

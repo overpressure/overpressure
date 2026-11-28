@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""The engine as a server for the app: python -m overpressure serve --json [--demo | --demo-fresh].
+"""The engine as a server for the app: overpressure serve --json [--demo | --demo-fresh].
 
 One long-lived process, JSON lines both ways. The app sends requests, ``{"id": N, "request": NAME, ...}``;
 each gets one answer, ``{"id": N, "result": {...}}`` or ``{"id": N, "error": TEXT}``. An answer that takes
@@ -1123,7 +1123,7 @@ class Server:
     }
 
 
-USAGE = """usage: python -m overpressure serve --json [--demo | --demo-fresh]
+USAGE = """usage: overpressure serve --json [--demo | --demo-fresh]
 
   --json         JSON lines both ways (the only mode): the app's requests on stdin, answers and events on stdout
   --demo         nothing runs: fake engines, steps, checks, downloads and backups; the install starts as if an

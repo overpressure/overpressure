@@ -262,5 +262,5 @@ class OwnFolderTests(unittest.TestCase):
             headset.settle(registry)
             (self.root / ".git").mkdir()
             headset.settle(registry)  # a checkout's tests run the command line: its files stay
-            headset.settle(registry, checkout=True)  # python -m overpressure settle
+            headset.settle(registry, checkout=True)  # overpressure settle
         self.assertEqual(calls, ["moved", "moved"])

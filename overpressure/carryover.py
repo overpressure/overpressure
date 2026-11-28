@@ -8,7 +8,7 @@ the way back to its own system), the installer's records (out/install/, which sa
 the headsets downloaded into devices/. A fresh folder finds the earlier one beside it and brings that over:
 the backup moves (a rename on the same disk; it is too large to keep twice), the rest is copied, and nothing
 that is here already is replaced. A headset names the other files its way back needs (Headset.backup_set): those
-are copied too. The window asks on its first start in a fresh folder; `python -m overpressure carry-over
+are copied too. The window asks on its first start in a fresh folder; `overpressure carry-over
 [FOLDER]` does it from a terminal.
 """
 
