@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A workflow's preparation, one step at a time in one card, so that the run then goes on without the owner:
-     first what it asks (what to do first, a consent, Wi-Fi, the SSH key; the first sentence shown, the rest under
-     More, the button the answer), then where it starts when an earlier run got somewhere (go on, start over, or a
-     stage chosen in a list), last a summary with Change beside each answer, Cancel and Start. Back sits beside the
+     first what it asks (what to do first, Wi-Fi, the SSH key; the first sentence shown, the rest under More, the
+     button the answer), then where it starts when an earlier run got somewhere (go on, start over, or a stage
+     chosen in a list), last a summary with Change beside each answer, Cancel and Start. A consent is no step: it
+     stands under the summary, "By clicking Start below, I agree that …", and Start gives it. Back sits beside the
      main button. A field the owner keeps a value for in Settings starts filled in; a kept password or key is never
      shown or sent from here: the start fills it in. -->
 <script lang="ts" module>
@@ -62,14 +63,19 @@
   const ICONS: Record<Question["kind"], IconName> = { action: "plug", confirm: "alert", form: "settings" };
 
   type Step = { kind: "question"; q: Question } | { kind: "start" } | { kind: "ready" };
+  /** The consents: agreed to by Start, under the summary. */
+  const consents = $derived(questions.filter((q) => q.kind === "confirm"));
+  const asked = $derived(questions.filter((q) => q.kind !== "confirm"));
   const steps = $derived<Step[]>([
-    ...questions.map((q): Step => ({ kind: "question", q })),
+    ...asked.map((q): Step => ({ kind: "question", q })),
     ...(progress.begun ? [{ kind: "start" } as Step] : []),
     { kind: "ready" },
   ]);
 
   let index = $state(0);
   let more = $state(false);
+  /** The consents whose whole text is open, by id. */
+  let explained = $state<Record<string, boolean>>({});
   let rememberWifi = $state(false);
   /** Where it starts: on (where it stopped), over (every stage), or a stage. */
   let from = $state<"on" | "over" | "stage">(untrack(() => (progress.complete ? "over" : "on")));
@@ -121,6 +127,9 @@
     if (q?.kind === "confirm") return q.accept;
     return q && empty(q) ? "Skip" : "Next";
   });
+
+  /** The sentence Start agrees to: the headset's own, else one made of the question. */
+  const agreement = (c: Question): string => c.consent || `I agree: ${c.title.replace(/[?.]$/, "")}.`;
 
   const stageTitle = (id: string): string => progress.stages.find((s) => s.id === id)?.title ?? id;
   const restart = $derived(from === "over" ? (progress.stages[0]?.id ?? "") : from === "stage" ? stage : "");
@@ -276,7 +285,7 @@
       </div>
       <p class="lead">It runs by itself from here: keep the headset connected until it says so.</p>
       <dl class="summary">
-        {#each questions as each, i (each.id)}
+        {#each asked as each, i (each.id)}
           <div>
             <dt>{each.title}</dt>
             <dd>{summary(each)}</dd>
@@ -287,12 +296,23 @@
           <dt>Starts</dt>
           <dd>{startsWords}</dd>
           {#if progress.begun}
-            <button type="button" class="link" onclick={() => change(questions.length)}>Change</button>
+            <button type="button" class="link" onclick={() => change(asked.length)}>Change</button>
           {/if}
         </div>
         {#if takes(restart)}<div><dt>Takes</dt><dd>{takes(restart)}</dd></div>{/if}
       </dl>
-      {#if erases}<p class="erases"><Icon name="alert" size={13} /> This erases the headset.</p>{/if}
+      {#each consents as c (c.id)}
+        <div class="consent" role="note">
+          <Icon name="alert" size={16} />
+          <p>By clicking {action} below, {agreement(c)}</p>
+          {#if explained[c.id]}<p class="why">{c.text}</p>{/if}
+          <button type="button" class="link" onclick={() => (explained[c.id] = !explained[c.id])}
+            >{explained[c.id] ? "Less" : "What this means"}</button
+          >
+        </div>
+      {:else}
+        {#if erases}<p class="erases"><Icon name="alert" size={13} /> This erases the headset.</p>{/if}
+      {/each}
     {/if}
 
     <div class="actions">
@@ -304,7 +324,7 @@
       <button
         type="submit"
         class="btn primary"
-        class:danger={q?.kind === "confirm"}
+        class:danger={step.kind === "ready" && consents.length > 0}
         disabled={Boolean(wrong) || (step.kind === "ready" && busy)}>{action}</button
       >
     </div>
@@ -543,6 +563,34 @@
   .summary dd {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .consent {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 12px 16px;
+    border: 1px solid var(--warn-line);
+    border-radius: 10px;
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .consent p {
+    color: var(--text);
+  }
+
+  .consent .why {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: pre-line;
+  }
+
+  .consent .link {
+    justify-self: center;
   }
 
   .erases {

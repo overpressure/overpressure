@@ -118,6 +118,9 @@ class Ask:
     fields: tuple[Field, ...] = ()
     accept: str = ""  #: the accepting button; empty: "Done" for an action, "Continue" otherwise
     decline: str = "Cancel"
+    #: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first
+    #: person ("I agree that my headset and everything on it is erased."). Empty: the app words it (since 1.15).
+    consent: str = ""
 
     def event(self) -> dict:
         """Return the ask as its event."""
@@ -136,6 +139,7 @@ class Ask:
             ],
             "accept": self.accept or ("Done" if self.kind == "action" else "Continue"),
             "decline": self.decline,
+            "consent": self.consent,
         }
 
 

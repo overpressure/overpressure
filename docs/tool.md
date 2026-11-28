@@ -274,12 +274,14 @@ settings; the window's title bar names overpressure.
   (failed and why, stopped, cut off, finished) or on what the workflow does. First what the workflow asks
   (`Headset.questions`), so the run goes on without the owner: one question per step, its first sentence shown
   and the rest under *More*, and the button is the answer: *It's done* for what to do first (plug the headset
-  in), the consent's own words in red, *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from
-  Settings: a kept password or key is never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi).
+  in), *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from Settings: a kept password or key is
+  never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi). A consent is no step: it stands
+  centred under the last step's summary, "By clicking Start below, I agree that …" (the ask's `consent`), with
+  *What this means* for its whole text, and the red start button gives it.
   What the look shows already is not asked: a headset connected and answering skips *Connect your headset*.
   Then, when an earlier run got somewhere, *Where should it start?*: *Go on where it stopped* (from the stage it
   reached), *Start over* or *From a stage* (a list of the stages). Last *Ready to start*: each answer with
-  *Change*, where it starts, how long it takes and whether it erases the headset, with *Cancel* and *Start*
+  *Change*, where it starts, how long it takes and the consent, with *Cancel* and *Start*
   (*Continue* or *Retry* when it goes on). *Back* sits beside the main button on every step between. What is
   done is not done again unless its result is gone: each task's done check decides. *Retry* and *Start again*
   on the run page take the same answers again (in the app's memory only).
@@ -472,7 +474,7 @@ event. Texts are plain words for the owner; stack traces go to the task's log fi
 | `progress` | `task`, `fraction` (0 to 1, or null when unknown), `text` | while a task runs: `ctx.progress`, or a progress line of its program |
 | `log` | `task`, `line` | a line of a child program, or of the task itself: the details view |
 | `note` | `task`, `level` (`info` or `warning`), `text` | something the owner should know |
-| `ask` | `id`, `kind`, `title`, `text`, `fields` [{`name`, `label`, `secret`, `optional`, `setting`}], `accept`, `decline` | the engine waits for the answer; not for a question answered before the start (`--early`) |
+| `ask` | `id`, `kind`, `title`, `text`, `fields` [{`name`, `label`, `secret`, `optional`, `setting`}], `accept`, `decline`, `consent` | the engine waits for the answer; not for a question answered before the start (`--early`) |
 | `instruct` | `id`, `task`, `title`, `text`; then the same `id` with `done: true` | the owner does something with the headset (`ctx.instruct_until`: a replug, a reset); the engine goes on by itself once the headset shows it, no answer |
 | `finished` | `status` (`done`, `failed`, `stopped`), `task` (null when done), `error`, `where`; `offer` when the failure offers more than Retry (`import-backup`: the app shows *Import backup…*) | last, once |
 

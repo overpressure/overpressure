@@ -156,6 +156,8 @@ export interface Question {
   fields: AskField[];
   accept: string;
   decline: string;
+  /** A consent's sentence the start button agrees to ("I agree that …"); "" for the app's own words. */
+  consent?: string;
 }
 
 /** The owner's answers to a workflow's questions: a field left null takes what the owner keeps for it. */
