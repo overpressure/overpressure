@@ -278,6 +278,8 @@ settings; the window's title bar names overpressure.
   centred under the last step's summary, "By clicking Start below, I agree …" (the ask's `consent`) and its
   text, and the red start button gives it.
   What the look shows already is not asked: a headset connected and answering skips *Connect your headset*.
+  A restore with more than one of the headset's backups asks *Which backup?* (the way back chosen first, each with
+  its date and size); another one is checked whole and made the way back, as *Use* does, before the restore starts.
   Then, when an earlier run got somewhere, *Where should it start?*, under one sentence on how the last run
   ended (failed and why, stopped, cut off, finished; in which stage): *Go on where it stopped* (from the stage it
   reached), *Start over* or *From a stage* (a list of the stages). Last *Ready to start*: each answer with

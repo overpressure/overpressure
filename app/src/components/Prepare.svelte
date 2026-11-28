@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A workflow's preparation, one step at a time in one card, so that the run then goes on without the owner:
      first what it asks (what to do first, Wi-Fi, the SSH key; its short text under the title, the button the
-     answer), then where it starts when an earlier run got somewhere (how it ended, then go on, start over, or a
-     stage chosen in a list), last a summary with Change beside each answer, Cancel and Start. A consent is no
+     answer), then which backup a restore writes when the headset has more than one (the way back first), then
+     where it starts when an earlier run got somewhere (how it ended, then go on, start over, or a stage chosen in
+     a list), last a summary with Change beside each answer, Cancel and Start. A consent is no
      step: it stands under the summary, "By clicking Start below, I agree …" and why, and Start gives it. Back
      sits beside the main button. A field the owner keeps a value for in Settings starts filled in; a kept password or key is never
      shown or sent from here: the start fills it in. -->
@@ -21,7 +22,7 @@
 
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Answers, AskField, Question } from "../lib/protocol";
+  import type { Answers, AskField, KeptBackup, Question } from "../lib/protocol";
   import Icon, { type IconName } from "./Icon.svelte";
 
 
@@ -34,14 +35,17 @@
     /** The context says something failed. */
     bad?: boolean;
     progress: Progress;
+    /** The headset's own backups a restore can write, the newest first: two or more ask which one. */
+    backups?: KeptBackup[];
     /** How long it takes from RESTART ("" goes on where it stopped), in words; "" when unknown. */
     takes?: (restart: string) => string;
     erases?: boolean;
     /** The start button's words when it goes on where it stopped: Start, Continue, Retry, … */
     start: string;
     busy?: boolean;
-    /** Start with the answers, from RESTART ("" goes on where it stopped); the typed Wi-Fi kept when REMEMBER. */
-    onstart: (answers: Answers, restart: string, remember: boolean) => void;
+    /** Start with the answers, from RESTART ("" goes on where it stopped); the typed Wi-Fi kept when REMEMBER;
+     *  BACKUP is the backup chosen when it is not the way back ("" otherwise). */
+    onstart: (answers: Answers, restart: string, remember: boolean, backup: string) => void;
     oncancel: () => void;
   }
 
@@ -51,6 +55,7 @@
     context = "",
     bad = false,
     progress,
+    backups = [],
     takes = () => "",
     erases = false,
     start,
@@ -62,12 +67,14 @@
   const PSK = { least: 8, most: 63 };
   const ICONS: Record<Question["kind"], IconName> = { action: "plug", confirm: "alert", form: "settings" };
 
-  type Step = { kind: "question"; q: Question } | { kind: "start" } | { kind: "ready" };
+  type Step = { kind: "question"; q: Question } | { kind: "backup" } | { kind: "start" } | { kind: "ready" };
+  const choosing = $derived(backups.length > 1);
   /** The consents: agreed to by Start, under the summary. */
   const consents = $derived(questions.filter((q) => q.kind === "confirm"));
   const asked = $derived(questions.filter((q) => q.kind !== "confirm"));
   const steps = $derived<Step[]>([
     ...asked.map((q): Step => ({ kind: "question", q })),
+    ...(choosing ? [{ kind: "backup" } as Step] : []),
     ...(progress.begun ? [{ kind: "start" } as Step] : []),
     { kind: "ready" },
   ]);
@@ -77,6 +84,10 @@
   /** Where it starts: on (where it stopped), over (every stage), or a stage. */
   let from = $state<"on" | "over" | "stage">(untrack(() => (progress.complete ? "over" : "on")));
   let stage = $state(untrack(() => progress.stages[0]?.id ?? ""));
+  /** The backup chosen; null: the way back. */
+  let picked = $state<string | null>(null);
+  const wayBack = $derived(backups.find((b) => b.active)?.name ?? backups[0]?.name ?? "");
+  const backupName = $derived(picked ?? wayBack);
   // What the fields start with: what the owner keeps (the page is made anew for each workflow).
   let values = $state<Record<string, Record<string, string>>>(
     untrack(() =>
@@ -116,7 +127,7 @@
   /** The main button's words: the answer it gives. */
   const action = $derived.by((): string => {
     if (step.kind === "ready") return from === "on" || !progress.begun ? start : "Start";
-    if (step.kind === "start") return "Next";
+    if (step.kind === "start" || step.kind === "backup") return "Next";
     if (q?.kind === "action") return "It's done";
     if (q?.kind === "confirm") return q.accept;
     return q && empty(q) ? "Skip" : "Next";
@@ -124,6 +135,12 @@
 
   /** The sentence Start agrees to: the headset's own, else one made of the question. */
   const agreement = (c: Question): string => c.consent || `I agree: ${c.title.replace(/[?.]$/, "")}.`;
+
+  /** A backup in a few words: when it was made, and its size. */
+  const backupWords = (b: KeptBackup | undefined): string =>
+    b
+      ? `${new Date(b.made * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} · ${(b.size / 2 ** 30).toFixed(1)} GiB`
+      : "";
 
   const stageTitle = (id: string): string => progress.stages.find((s) => s.id === id)?.title ?? id;
   const restart = $derived(from === "over" ? (progress.stages[0]?.id ?? "") : from === "stage" ? stage : "");
@@ -169,7 +186,7 @@
 
   function next(): void {
     if (wrong) return;
-    if (step.kind === "ready") onstart(answers(), restart, rememberWifi);
+    if (step.kind === "ready") onstart(answers(), restart, rememberWifi, backupName === wayBack ? "" : backupName);
     else index += 1;
   }
 
@@ -233,6 +250,26 @@
         {/if}
         {#if wrong}<p class="wrong"><Icon name="alert" size={13} /> {wrong}</p>{/if}
       {/if}
+    {:else if step.kind === "backup"}
+      <div class="head">
+        <span class="mark"><Icon name="archive" /></span>
+        <div>
+          <h4>Which backup?</h4>
+          <p>The restore writes it to the headset, and it becomes your way back.</p>
+        </div>
+      </div>
+      <div class="choices" role="radiogroup" aria-label="Backup">
+        {#each backups as b (b.name)}
+          <label class="choice" class:on={backupName === b.name}>
+            <input type="radio" name="backup" checked={backupName === b.name} onchange={() => (picked = b.name)} />
+            <span
+              ><b>{backupWords(b)}</b><small
+                >{b.active ? "Your way back now" : "Checked whole before the restore starts"}</small
+              ></span
+            >
+          </label>
+        {/each}
+      </div>
     {:else if step.kind === "start"}
       <div class="head">
         <span class="mark"><Icon name="restore" /></span>
@@ -276,11 +313,18 @@
             <button type="button" class="link" onclick={() => change(i)}>Change</button>
           </div>
         {/each}
+        {#if choosing}
+          <div>
+            <dt>Backup</dt>
+            <dd>{backupWords(backups.find((b) => b.name === backupName))}</dd>
+            <button type="button" class="link" onclick={() => change(asked.length)}>Change</button>
+          </div>
+        {/if}
         <div>
           <dt>Starts</dt>
           <dd>{startsWords}</dd>
           {#if progress.begun}
-            <button type="button" class="link" onclick={() => change(asked.length)}>Change</button>
+            <button type="button" class="link" onclick={() => change(asked.length + (choosing ? 1 : 0))}>Change</button>
           {/if}
         </div>
         {#if takes(restart)}<div><dt>Takes</dt><dd>{takes(restart)}</dd></div>{/if}

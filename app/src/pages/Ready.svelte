@@ -1,16 +1,45 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A workflow chosen, before it runs: its preparation in one card (Prepare): what it asks, where it starts when an
      earlier run got somewhere (under how the last run ended: failed and why, stopped, cut off, finished, in which
-     stage), then a summary with Cancel and Start. What is done is not done again unless its result is gone: each
+     stage), then a summary with Cancel and Start. A restore with more than one of the headset's backups asks which
+     one; another than the way back is checked whole and made the way back (Use) before the restore starts. What is done is not done again unless its result is gone: each
      task's done check decides. -->
 <script lang="ts">
   import Prepare from "../components/Prepare.svelte";
+  import ProgressDialog from "../components/ProgressDialog.svelte";
   import { app, type Ready } from "../lib/app.svelte";
-  import type { Answers } from "../lib/protocol";
+  import type { JobState } from "../lib/job";
+  import type { Answers, Backup, KeptBackup } from "../lib/protocol";
   import type { RunState } from "../lib/run";
   import { duration, overall, runLeft, stageStatus, when } from "../lib/run";
 
   let { ready }: { ready: Ready } = $props();
+
+  /** The workflow that writes the way back: its backup can be chosen. */
+  const RESTORE = "restore";
+  /** The headset's own backups, for a restore. */
+  let backups = $state<KeptBackup[]>([]);
+  /** The chosen backup's check (Use), under way before the restore starts. */
+  let useJob = $state<JobState | null>(null);
+  /** What starts once that check has passed. */
+  let after: (() => Promise<void>) | null = null;
+
+  $effect(() => {
+    if (ready.workflow !== RESTORE || !app.codename) return;
+    void app.engine
+      .request<Backup>("backup", { codename: app.codename })
+      .then((found) => (backups = found.backups.filter((b) => b.ours)))
+      .catch(() => (backups = []));
+  });
+
+  // The check passed: the restore starts with what the owner chose. A failed one stays in its dialog.
+  $effect(() => {
+    if (useJob?.code !== 0 || !after) return;
+    const go = after;
+    after = null;
+    useJob = null;
+    void go();
+  });
 
   const workflow = $derived(app.headset?.workflows.find((w) => w.key === ready.workflow));
   const shown = $derived<RunState>({
@@ -75,8 +104,19 @@
     return { ssid: "", password: null };
   }
 
-  /** Start from RESTART with ANSWERS; the Wi-Fi typed there kept first when the owner asked (REMEMBER). */
-  async function begin(answers: Answers, restart: string, remember: boolean): Promise<void> {
+  /** Start from RESTART with ANSWERS; the Wi-Fi typed there kept first when the owner asked (REMEMBER); BACKUP,
+   *  another than the way back, checked whole and made the way back first. */
+  async function begin(answers: Answers, restart: string, remember: boolean, backup: string): Promise<void> {
+    if (backup) {
+      after = () => begin(answers, restart, remember, "");
+      try {
+        useJob = await app.startJob("use", "backup_use", { codename: app.codename, name: backup });
+      } catch (error) {
+        after = null;
+        app.fail(error, "The backup was not checked");
+      }
+      return;
+    }
     const wifi = answeredWifi(answers);
     if (remember && wifi.ssid) {
       try {
@@ -102,13 +142,26 @@
       next: next?.title ?? "",
       stages: ready.stages.map((s) => ({ id: s.id, title: s.title })),
     }}
+    {backups}
     {takes}
     erases={workflow?.erases ?? false}
     start={primary}
     {busy}
-    onstart={(answers, restart, remember) => void begin(answers, restart, remember)}
+    onstart={(answers, restart, remember, backup) => void begin(answers, restart, remember, backup)}
     oncancel={() => app.leaveRun()}
   />
+  {#if useJob}
+    <ProgressDialog
+      job={useJob}
+      title="Checking the backup"
+      text="Every file of the chosen backup is checked; then it is your way back and the restore starts."
+      done="The backup is your way back now."
+      onclose={() => {
+        useJob = null;
+        after = null;
+      }}
+    />
+  {/if}
 </div>
 
 <style>
