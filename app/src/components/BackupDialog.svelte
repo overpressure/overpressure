@@ -294,11 +294,6 @@
     font-size: 12px;
   }
 
-  .btn.danger {
-    background: var(--red);
-    color: #fff;
-  }
-
   small {
     font-size: 12px;
     color: var(--muted);

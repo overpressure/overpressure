@@ -78,13 +78,15 @@
     if (!asks) button?.focus({ preventScroll: true });
   });
 
-  let answers = $state<Answers>({});
-  let answered = $state(true);
-  let rememberWifi = $state(false);
   const asks = $derived(ready.questions.length > 0);
+  /** A stage to run again from, chosen in the list while the questions are still open; "" for none. */
+  let from = $state("");
+  const fromTitle = $derived(ready.stages.find((s) => s.id === from)?.title ?? "");
+  /** Where the run starts: a stage chosen, the first one when every stage is done, else where it left off. */
+  const restart = $derived(from || (complete ? (ready.stages[0]?.id ?? "") : ""));
 
-  /** The Wi-Fi as answered: its network's name, and a password typed here (null: the kept one, or none). */
-  function answeredWifi(): { ssid: string; password: string | null } {
+  /** The Wi-Fi in ANSWERS: its network's name, and a password typed here (null: the kept one, or none). */
+  function answeredWifi(answers: Answers): { ssid: string; password: string | null } {
     for (const q of ready.questions) {
       const name = q.fields.find((f) => f.setting === "wifi_ssid")?.name;
       const secret = q.fields.find((f) => f.setting === "wifi_password")?.name;
@@ -94,10 +96,10 @@
     return { ssid: "", password: null };
   }
 
-  /** Start (from RESTART, a stage) with the answers; the Wi-Fi typed here kept first when the owner asked. */
-  async function begin(restart: string): Promise<void> {
-    const wifi = answeredWifi();
-    if (asks && rememberWifi && wifi.ssid) {
+  /** Start with ANSWERS to the questions; the Wi-Fi typed there kept first when the owner asked (REMEMBER). */
+  async function begin(answers?: Answers, remember = false): Promise<void> {
+    const wifi = answers ? answeredWifi(answers) : { ssid: "", password: null };
+    if (remember && wifi.ssid) {
       try {
         await app.setSettings({ wifi_ssid: wifi.ssid, ...(wifi.password ? { wifi_password: wifi.password } : {}) });
       } catch (error) {
@@ -105,22 +107,20 @@
         return;
       }
     }
-    await app.begin(ready.workflow, restart, asks ? answers : undefined);
+    await app.begin(ready.workflow, restart, answers);
   }
 
   function go(): void {
-    void begin(complete ? (ready.stages[0]?.id ?? "") : "");
+    void begin();
+  }
+
+  /** Run again from STAGE: at once without questions, else once they are answered. */
+  function again(stage: string): void {
+    if (asks) from = stage;
+    else void app.begin(ready.workflow, stage);
   }
 </script>
 
-{#snippet actions()}
-  <div class="actions">
-    {#if reached}<span class="aside">Open a stage to run it again from there.</span>{/if}
-    {#if asks && !answered}<span class="aside">Answer what it asks above first.</span>{/if}
-    <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
-    <button class="btn primary" bind:this={button} disabled={busy || !answered} onclick={go}>{primary}</button>
-  </div>
-{/snippet}
 
 <div class="ready">
   <section class="status" class:good={said.tone === "good"} class:bad={said.tone === "bad"}>
@@ -166,17 +166,37 @@
       </p>
     {/if}
 
-    {#if !asks}{@render actions()}{/if}
+    {#if fromTitle}
+      <p class="hint">
+        It runs again from “{fromTitle}”. <button class="link" onclick={() => (from = "")}>Undo</button>
+      </p>
+    {/if}
+
+    <div class="actions">
+      {#if reached && !asks}<span class="aside">Open a stage to run it again from there.</span>{/if}
+      <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
+      {#if !asks}
+        <button class="btn primary" bind:this={button} disabled={busy} onclick={go}>{primary}</button>
+      {/if}
+    </div>
   </section>
 
   {#if asks}
-    <Questions questions={ready.questions} bind:answers bind:complete={answered} bind:rememberWifi />
-    <div class="after">{@render actions()}</div>
+    <Questions
+      questions={ready.questions}
+      start={fromTitle ? "Run it again" : primary}
+      {busy}
+      onstart={(answers, remember) => void begin(answers, remember)}
+    />
+    <details class="stages">
+      <summary>The stages ({shown.stages.length})</summary>
+      <StageList run={shown} active={now.stage} {again} />
+    </details>
+  {:else}
+    <section class="list" aria-label="Stages">
+      <StageList run={shown} active={now.stage} {again} />
+    </section>
   {/if}
-
-  <section class="list" aria-label="Stages">
-    <StageList run={shown} active={now.stage} again={(stage) => answered && void begin(stage)} />
-  </section>
 </div>
 
 <style>
@@ -298,8 +318,20 @@
     line-height: 1.5;
   }
 
-  .after {
-    padding: 0 4px;
+  .stages summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 13px;
+    padding: 4px;
+  }
+
+  .stages[open] summary {
+    margin-bottom: 8px;
+  }
+
+  .link {
+    color: var(--blue-text);
+    font-weight: 600;
   }
 
   .actions {

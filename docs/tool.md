@@ -275,10 +275,12 @@ settings; the window's title bar names overpressure.
   stages as that run left them, and a stage it reached offers *Run again from here*. What is done is not done
   again unless its result is gone: each task's done check decides. What the workflow asks
   (`Headset.questions`) is answered there first, under *Before you start*, so the run goes on without the owner:
-  what to do first (plug the headset in, with *Done*), a consent, forms (Wi-Fi and the SSH key, filled in from
-  Settings: a kept password or key is never shown, the start fills it in), and *Keep this Wi-Fi in Settings*.
-  The start button sits under them and waits until each is answered; *Retry* and *Start again* take the same
-  answers again (in the app's memory only).
+  one question at a time with a count and a bar of steps, its first sentence shown and the rest under *More*,
+  and the button is the answer: *It's done* for what to do first (plug the headset in), the consent's own words
+  in red, *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from Settings: a kept password or key is
+  never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi). The last question's button starts the
+  run; the stages are folded away meanwhile, and a stage chosen there runs again from it once they are
+  answered. *Retry* and *Start again* take the same answers again (in the app's memory only).
 - **A run:** one column, read from the top. The status card names what happens now (the running task, its
   progress in words), the stage (*Stage 2 of 4*), a bar split into the stages, the share done, the time left
   from the plan's estimates and *Stop*. When the owner has something to do with the headset on the way (plug it in
