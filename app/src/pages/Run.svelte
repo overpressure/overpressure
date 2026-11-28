@@ -3,8 +3,9 @@
      into its stages) and how long it still takes, with Stop (at once, or after a write under way: never cuts one
      off). When the engine needs the owner, "Your turn" comes right under it, in the page, so the run stays in
      view. Below, every stage in order: the one under way open with its tasks and notes. At the end the status
-     card turns into the result: the headset's own words and next steps, or why it failed and what to do (Retry,
-     Import backup), or that it stopped. The log is folded away at the bottom. -->
+     card turns into the result: the headset's own words with Done and what it offers next (Check the headset),
+     or why it failed and what to do (Retry, Import backup), or that it stopped; Save logs on each. The log is
+     folded away at the bottom. -->
 <script lang="ts">
   import { tick } from "svelte";
   import Icon from "../components/Icon.svelte";
@@ -15,6 +16,7 @@
   import { app } from "../lib/app.svelte";
   import { pickPath } from "../lib/bridge";
   import type { JobState } from "../lib/job";
+  import { chooseLogsFile, type JobWords } from "../lib/logs";
   import type { FinishedPage } from "../lib/protocol";
   import type { RunState } from "../lib/run";
   import { duration, overall, runLeft, stageFraction, stageStatus } from "../lib/run";
@@ -61,6 +63,8 @@
   let log = $state<HTMLPreElement>();
   let page = $state<FinishedPage | null>(null);
   let importJob = $state<JobState | null>(null);
+  let logsJob = $state<JobState | null>(null);
+  let logsWords = $state<JobWords>({ title: "", text: "", done: "" });
 
   $effect(() => {
     if (outcome === "done" && page === null) {
@@ -113,6 +117,18 @@
     }
   }
 
+  /** The logs into a file the owner chooses, from where the run ended. */
+  async function saveLogs(): Promise<void> {
+    const chosen = await chooseLogsFile(app.codename);
+    if (!chosen) return;
+    logsWords = chosen.words;
+    try {
+      logsJob = await app.startJob("logs", "save_logs", { codename: app.codename, path: chosen.path });
+    } catch (error) {
+      app.fail(error, "The logs were not saved");
+    }
+  }
+
   async function answer(accepted: boolean): Promise<void> {
     const ask = run.ask;
     if (!ask) return;
@@ -138,6 +154,10 @@
     }
   }
 </script>
+
+{#snippet logsButton()}
+  <button class="btn secondary" disabled={app.jobRunning} onclick={saveLogs}><Icon name="download" /> Save logs</button>
+{/snippet}
 
 <div class="run">
   <section
@@ -180,13 +200,10 @@
         </div>
       </div>
       <div class="actions">
-        {#if page?.actions.length}
-          <div class="next" role="group" aria-label="Next steps">
-            {#each page.actions as action (action.label)}
-              <button class="btn secondary" onclick={() => act(action)}>{action.label}</button>
-            {/each}
-          </div>
-        {/if}
+        {@render logsButton()}
+        {#each page?.actions ?? [] as action (action.label)}
+          <button class="btn secondary" onclick={() => act(action)}>{action.label}</button>
+        {/each}
         <button class="btn primary" onclick={() => app.leaveRun()}>Done</button>
       </div>
     {:else if outcome === "failed"}
@@ -208,6 +225,7 @@
       {/if}
       <div class="actions">
         <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
+        {@render logsButton()}
         {#if run.finished.offer === "import-backup"}
           <button class="btn secondary" disabled={app.jobRunning} onclick={importBackup}
             ><Icon name="upload" /> Import backup…</button
@@ -225,8 +243,19 @@
       </div>
       <div class="actions">
         <button class="btn ghost" onclick={() => app.leaveRun()}>Back</button>
+        {@render logsButton()}
         <button class="btn primary" onclick={() => app.again(run.workflow)}>Start again</button>
       </div>
+    {/if}
+
+    {#if logsJob}
+      <ProgressDialog
+        job={logsJob}
+        title={logsWords.title}
+        text={logsWords.text}
+        done={logsWords.done}
+        onclose={() => (logsJob = null)}
+      />
     {/if}
 
     {#each loose as note, i (i)}
@@ -447,13 +476,6 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-  }
-
-  .next {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-right: auto;
   }
 
   .loose {

@@ -355,7 +355,8 @@ offer it on `"api": "1.2"`).
 - The finished page: `Headset.after_install()` returns an `AfterInstall` (title, text, `Action`s), and
   `Headset.finished_page(workflow)` another workflow's. An `Action` is a label and either a workflow
   (`workflow=`, opened at its start page) or the key of a step, opened in Advanced mode. By default the
-  page says *Installed*, "Your headset is ready.", and offers nothing. The PICO 4's:
+  page says *Installed*, "Your headset is ready.", and offers nothing; the app adds *Save logs* and *Done*. Offer
+  only what makes sense right after it. The PICO 4's:
 
 ```python
 from overpressure.api.v1.headset import Action, AfterInstall
@@ -365,11 +366,7 @@ def after_install(self):
     return AfterInstall(
         "Unplug it and put it on",
         "Your headset is ready. Unplug the cable, put the headset on and sign in to Steam.",
-        (
-            Action("Upgrade later", workflow="upgrade"),
-            Action("Restore to stock", workflow="restore"),
-            Action("Get help", "support-bundle"),
-        ),
+        (Action("Check the headset", workflow="check"),),
     )
 ```
 

@@ -294,8 +294,9 @@ settings; the window's title bar names overpressure.
   its mark (done, under way, failed or its number) and its time; the stage under way, or the one that failed,
   is open with its tasks: a spinner on the running one, its own bar when its progress is measured, and the
   notes it left; any other stage opens with a click. At the end the status card turns into the result: the
-  headset's own words and next steps with *Done*, or why it failed with *Retry* and, where offered, *Import
-  backup…*, or *Stopped* with *Start again*. The log is folded away at the bottom, with *Copy*. Leaving the
+  headset's own words with *Done* and what it offers next (the PICO 4: *Check the headset*), or why it failed
+  with *Retry* and, where offered, *Import backup…*, or *Stopped* with *Start again*; each with *Save logs*, the
+  same file as the headset page's. The log is folded away at the bottom, with *Copy*. Leaving the
   page leaves the run going; the status bar leads back to it and says when the run waits for the owner.
 - **Advanced mode:** the steps by group (a drop-down in a narrow window), a step's parameters with *Browse…*, its
   command line with *Copy*, *Run* (a step that writes asks first) or *Stop*, its output; the dependency checks.
