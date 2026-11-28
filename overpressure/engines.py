@@ -204,7 +204,38 @@ class DemoEngine:
                 (("restore-abl", "Stock bootloader", "about 10 min", True),),
             ),
         ),
+        "check": (
+            (
+                "checks",
+                "Check the headset",
+                "The installed system's checks, one by one; nothing on the headset changes.",
+                (
+                    ("boot", "It starts", "a few seconds", False),
+                    ("session", "The VR session", "about 1 min", False),
+                    ("controllers", "Controllers", "about 1 min", False),
+                    ("tracking", "Tracking", "about 2 min", False),
+                ),
+            ),
+        ),
+        "rescue": (
+            (
+                "backup",
+                "Check the backup",
+                "Every file of the backup, checked.",
+                (("verify-backup", "Check the backup", "about 5 min", False),),
+            ),
+            (
+                "rescue",
+                "Write its own system back",
+                "The headset's own system goes back over whatever is on it.",
+                (("system", "Its own system", "about 20 min", True),),
+            ),
+        ),
     }
+    #: A workflow the demo has no stages for: one short stage.
+    OTHER: ClassVar[tuple] = (
+        ("run", "Run", "What the workflow does, in the demo.", (("work", "Work", "a few seconds", False),)),
+    )
 
     def __init__(
         self,
@@ -222,7 +253,7 @@ class DemoEngine:
         """
         self.headset = {"codename": codename, "name": name}
         self.workflow = workflow
-        self.stages = self.STAGES if workflow == INSTALL else self.WORKFLOWS[workflow]
+        self.stages = self.STAGES if workflow == INSTALL else self.WORKFLOWS.get(workflow, self.OTHER)
         self.pace = pace
         self.items: queue.Queue[Item] = queue.Queue()
         self.answers: queue.Queue[str | None] = queue.Queue()

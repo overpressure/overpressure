@@ -118,9 +118,12 @@ class DemoTests(unittest.TestCase):
         self.assertIn("wifi", driver.asks)
 
     def test_another_workflows_plan(self):
-        demo = engines.DemoEngine(pace=0, workflow="restore")
-        demo.start(["--plan"])
-        self.assertEqual(json.loads(str(demo.items.get(timeout=10)[1]))["workflow"], "restore")
+        for workflow in ("restore", "check", "rescue", "one it does not know"):
+            demo = engines.DemoEngine(pace=0, workflow=workflow)
+            demo.start(["--plan"])
+            plan = json.loads(str(demo.items.get(timeout=10)[1]))
+            self.assertEqual(plan["workflow"], workflow)
+            self.assertTrue(plan["stages"])
 
 
 class ChildEngineTests(unittest.TestCase):

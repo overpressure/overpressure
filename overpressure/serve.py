@@ -116,6 +116,8 @@ DEMO_FOUND = {
         headsets.UNKNOWN, note="Put the headset on and accept the USB debugging prompt, then look again."
     ),
 }
+#: The workflow the demo's backups stand for: a restore (the demo answers it from them, not from this computer).
+DEMO_RESTORE = "restore"
 #: The demo's earlier overpressure folder, offered with OVERPRESSURE_DEMO_CARRY_OVER=1.
 DEMO_EARLIER = "overpressure-2026.11.0b0"
 #: What a job is, in the words of the refusal while it runs.
@@ -386,11 +388,20 @@ class Server:
         handler = self.REQUESTS.get(str(message.get("request")))
         if handler is None:
             return {"id": ident, "error": f"unknown request: {message.get('request')}"}
+        return self._run_handler(ident, handler, message)
+
+    def _run_handler(
+        self, ident: object, handler: Callable[[Server, dict[str, Any]], Any], message: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Return HANDLER's answer to MESSAGE, its refusal or its fault; None when it comes later, from a thread."""
         try:
             result = handler(self, message)
         except RefusedError as exc:
             self.after.clear()  # a refused request starts nothing
             return {"id": ident, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001  # one request's fault is its answer: the server goes on
+            self.after.clear()
+            return {"id": ident, "error": f"{type(exc).__name__}: {exc}"}
         if isinstance(result, Later):
             threading.Thread(target=self._later, args=(ident, result), daemon=True).start()
             return None
@@ -656,8 +667,7 @@ class Server:
             )
         return {"headsets": found}
 
-    @staticmethod
-    def workflows(headset: Headset) -> list[dict[str, Any]]:
+    def workflows(self, headset: Headset) -> list[dict[str, Any]]:
         """Return HEADSET's workflows for the app, each with why it cannot run now ("" when it can)."""
         return [
             {
@@ -666,10 +676,19 @@ class Server:
                 "summary": w.summary,
                 "erases": w.erases,
                 "changes": w.changes,
-                "problem": headset.workflow_problem(w.key),
+                "problem": self.workflow_problem(headset, w.key),
             }
             for w in headset.workflows()
         ]
+
+    def workflow_problem(self, headset: Headset, workflow: str) -> str:
+        """Return why HEADSET's WORKFLOW cannot run now ("" when it can).
+
+        The demo's restore asks its own backups, not this computer's: what it offers and its Backups list agree.
+        """
+        if self.demo and workflow == DEMO_RESTORE:
+            return "" if self.demo_backups else f"This computer has no backup of your headset: {backup.HOW_TO_IMPORT}."
+        return headset.workflow_problem(workflow)
 
     def assesses(self, headset: Headset) -> bool:
         """Tell whether HEADSET looks at itself on USB (Headset.assess); the demo's every headset with workflows."""
@@ -866,7 +885,7 @@ class Server:
         if workflow not in {w.key for w in headset.workflows()}:
             msg = f"the {headset.info.name} has no workflow {workflow!r}"
             raise RefusedError(msg)
-        problem = headset.workflow_problem(workflow)
+        problem = self.workflow_problem(headset, workflow)
         if problem:
             raise RefusedError(problem)
         extra = ["--restart", str(message["restart"])] if message.get("restart") else []

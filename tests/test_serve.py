@@ -18,7 +18,7 @@ from unittest import mock
 
 from overpressure import disclaimer, keep, localconfig, serve, ssh, wifi
 from overpressure import headset as headsets
-from overpressure.headset import Action, AfterInstall, Found, Headset, Info, Param, Registry, Step
+from overpressure.headset import Action, AfterInstall, Found, Headset, Info, Param, Registry, Step, Workflow
 from overpressure.install import Ask, Stage, Task
 
 if TYPE_CHECKING:
@@ -67,6 +67,19 @@ class Blocked(Planned):
 
     def workflow_problem(self, workflow: str) -> str:
         return f"{workflow} cannot run now"
+
+
+class Restoring(Blocked):
+    """A headset with a restore and a check, neither of which can run on this computer."""
+
+    info = Info("restoring", "Restoring headset")
+
+    def workflows(self):
+        return (
+            Workflow("install", "Install", "Installs."),
+            Workflow("restore", "Restore", "Restores."),
+            Workflow("check", "Check", "Checks."),
+        )
 
 
 class Looks(Planned):
@@ -382,6 +395,35 @@ class JobsTest(Base):
         self.assertEqual(earlier["status"], "stopped")  # and that run stopped, with when
         self.assertIn("at", earlier)
         self.assertIsNone(self.request("plan", codename="planned", workflow="upgrade")["result"]["earlier"])
+
+    def test_a_request_that_fails_is_answered_and_the_server_goes_on(self):
+        with mock.patch.object(Planned, "finished_page", side_effect=RuntimeError("broken")):
+            answer = self.request("finished_page", codename="planned", workflow="install")
+        self.assertEqual(answer["error"], "RuntimeError: broken")
+        self.assertTrue(self.request("hello")["result"]["demo"])
+
+    def test_the_demos_restore_asks_its_own_backups_and_every_workflow_plans(self):
+        self.server.registry = Registry({"restoring": Restoring()})
+        self.request("accept_disclaimer", every_start=True)
+
+        def problems() -> dict[str, str]:
+            found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
+            return {w["key"]: w["problem"] for w in found["restoring"]["workflows"]}
+
+        self.assertEqual(
+            problems(), {"install": "install cannot run now", "restore": "", "check": "check cannot run now"}
+        )
+        self.server.demo_backups = []
+        self.assertIn("no backup", problems()["restore"])
+        self.server.demo = False
+        self.assertEqual(problems()["restore"], "restore cannot run now")
+        self.server.demo = True
+        self.server.demo_backups = [{"name": "b", "size": 1, "made": 0, "ours": True, "active": True}]
+        for workflow in ("restore", "check"):
+            self.server.registry = Registry({"restoring": Restoring()})
+            plan = self.request("plan", codename="restoring", workflow=workflow)
+            self.assertIn("result", plan, plan)
+            self.assertTrue(plan["result"]["stages"], workflow)
 
     def test_the_finished_page_keeps_the_actions_it_can_offer(self):
         page = self.request("finished_page", codename="planned", workflow="install")["result"]
