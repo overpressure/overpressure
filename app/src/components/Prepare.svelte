@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A workflow's preparation, one step at a time in one card, so that the run then goes on without the owner:
-     first what it asks (what to do first, Wi-Fi, the SSH key; the first sentence shown, the rest under More, the
-     button the answer), then where it starts when an earlier run got somewhere (go on, start over, or a stage
-     chosen in a list), last a summary with Change beside each answer, Cancel and Start. A consent is no step: it
-     stands under the summary, "By clicking Start below, I agree that …", and Start gives it. Back sits beside the
-     main button. A field the owner keeps a value for in Settings starts filled in; a kept password or key is never
+     first what it asks (what to do first, Wi-Fi, the SSH key; its short text under the title, the button the
+     answer), then where it starts when an earlier run got somewhere (how it ended, then go on, start over, or a
+     stage chosen in a list), last a summary with Change beside each answer, Cancel and Start. A consent is no
+     step: it stands under the summary, "By clicking Start below, I agree …" and why, and Start gives it. Back
+     sits beside the main button. A field the owner keeps a value for in Settings starts filled in; a kept password or key is never
      shown or sent from here: the start fills it in. -->
 <script lang="ts" module>
   /** Where an earlier run left the workflow: what can go on, and from where. */
@@ -29,7 +29,7 @@
     questions: Question[];
     /** What the card is about: the headset and the workflow (PICO 4 · Install). */
     eyebrow: string;
-    /** One sentence at the top: how the last run ended, or what the workflow does. */
+    /** How the last run ended, one sentence at the top of Where should it start. */
     context?: string;
     /** The context says something failed. */
     bad?: boolean;
@@ -73,9 +73,6 @@
   ]);
 
   let index = $state(0);
-  let more = $state(false);
-  /** The consents whose whole text is open, by id. */
-  let explained = $state<Record<string, boolean>>({});
   let rememberWifi = $state(false);
   /** Where it starts: on (where it stopped), over (every stage), or a stage. */
   let from = $state<"on" | "over" | "stage">(untrack(() => (progress.complete ? "over" : "on")));
@@ -90,9 +87,6 @@
   const step = $derived(steps[Math.min(index, steps.length - 1)]!);
   const q = $derived(step.kind === "question" ? step.q : undefined);
   const own = $derived(q ? (values[q.id] ?? {}) : {});
-  /** The question's first sentence leads; the rest waits under More. */
-  const lead = $derived(q ? (q.text.match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] ?? q.text) : "");
-  const rest = $derived(q ? q.text.slice(lead.length).trim() : "");
 
   /** A field filled in from Settings and shown as such: the kept key. */
   const fromSettings = (f: AskField): boolean => f.setting === "ssh_public_key" && Boolean(f.value);
@@ -139,7 +133,7 @@
       : from === "on"
         ? `Where it stopped: “${progress.next}”`
         : from === "over"
-          ? "From the beginning: every stage again"
+          ? "From the beginning"
           : `From “${stageTitle(stage)}”`,
   );
 
@@ -175,18 +169,15 @@
 
   function next(): void {
     if (wrong) return;
-    more = false;
     if (step.kind === "ready") onstart(answers(), restart, rememberWifi);
     else index += 1;
   }
 
   function back(): void {
-    more = false;
     index = Math.max(0, index - 1);
   }
 
   function change(to: number): void {
-    more = false;
     index = to;
   }
 </script>
@@ -199,7 +190,6 @@
   <div class="dots" aria-hidden="true">
     {#each steps as _, i (i)}<span class:done={i < index} class:now={i === index}></span>{/each}
   </div>
-  {#if context && index === 0}<p class="context" class:bad>{context}</p>{/if}
 
   <form
     class="step {q?.kind ?? step.kind}"
@@ -211,13 +201,8 @@
     {#if q}
       <div class="head">
         <span class="mark"><Icon name={ICONS[q.kind]} /></span>
-        <h4>{q.title}</h4>
+        <div><h4>{q.title}</h4><p>{q.text}</p></div>
       </div>
-      <p class="lead">{lead}</p>
-      {#if rest}
-        {#if more}<p class="rest">{rest}</p>{/if}
-        <button type="button" class="link" onclick={() => (more = !more)}>{more ? "Less" : "More"}</button>
-      {/if}
       {#if q.kind === "form"}
         <div class="fields">
           {#each q.fields as f (f.name)}
@@ -251,25 +236,25 @@
     {:else if step.kind === "start"}
       <div class="head">
         <span class="mark"><Icon name="restore" /></span>
-        <h4>Where should it start?</h4>
+        <div><h4>Where should it start?</h4>{#if context}<p class:bad>{context}</p>{/if}</div>
       </div>
       <div class="choices" role="radiogroup" aria-label="Where it starts">
         {#if !progress.complete}
           <label class="choice" class:on={from === "on"}>
             <input type="radio" bind:group={from} value="on" />
             <span
-              ><b>Go on where it stopped</b><small>From “{progress.next}”. What is done stays done.</small></span
+              ><b>Go on where it stopped</b><small>From “{progress.next}”, keeping what is done.</small></span
             >
           </label>
         {/if}
         <label class="choice" class:on={from === "over"}>
           <input type="radio" bind:group={from} value="over" />
-          <span><b>Start over</b><small>Every stage again; what is still on the headset is skipped.</small></span>
+          <span><b>Start over</b><small>Every stage again.</small></span>
         </label>
         <label class="choice" class:on={from === "stage"}>
           <input type="radio" bind:group={from} value="stage" />
           <span
-            ><b>From a stage</b><small>That stage and every one after it again.</small>
+            ><b>From a stage</b><small>That stage and the ones after it.</small>
             {#if from === "stage"}
               <select bind:value={stage} aria-label="Stage">
                 {#each progress.stages as s (s.id)}<option value={s.id}>{s.title}</option>{/each}
@@ -281,9 +266,8 @@
     {:else}
       <div class="head">
         <span class="mark ready"><Icon name="check" /></span>
-        <h4>Ready to start</h4>
+        <div><h4>Ready to start</h4><p>It runs by itself from here. Keep the headset connected.</p></div>
       </div>
-      <p class="lead">It runs by itself from here: keep the headset connected until it says so.</p>
       <dl class="summary">
         {#each asked as each, i (each.id)}
           <div>
@@ -305,10 +289,7 @@
         <div class="consent" role="note">
           <Icon name="alert" size={16} />
           <p>By clicking {action} below, {agreement(c)}</p>
-          {#if explained[c.id]}<p class="why">{c.text}</p>{/if}
-          <button type="button" class="link" onclick={() => (explained[c.id] = !explained[c.id])}
-            >{explained[c.id] ? "Less" : "What this means"}</button
-          >
+          {#if c.text}<p class="why">{c.text}</p>{/if}
         </div>
       {:else}
         {#if erases}<p class="erases"><Icon name="alert" size={13} /> This erases the headset.</p>{/if}
@@ -334,8 +315,8 @@
 <style>
   .prepare {
     display: grid;
-    gap: 12px;
-    padding: 20px 24px 18px;
+    gap: 10px;
+    padding: 18px 22px;
     border: 1px solid var(--line);
     border-radius: 14px;
     background: var(--panel);
@@ -360,16 +341,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .context {
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .context.bad {
-    color: var(--bad-text);
-  }
-
   .dots {
     display: flex;
     gap: 6px;
@@ -392,19 +363,38 @@
 
   .step {
     display: grid;
-    gap: 10px;
-    padding-top: 4px;
+    gap: 14px;
+    padding-top: 6px;
   }
 
   .head {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .head > div {
+    display: grid;
+    gap: 0;
+    min-width: 0;
   }
 
   h4 {
-    font-size: 17px;
+    margin: 0;
+    font-size: 16px;
     font-weight: 650;
+    line-height: 30px;
+  }
+
+  .head p {
+    margin: -4px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .head p.bad {
+    color: var(--bad-text);
   }
 
   .mark {
@@ -426,18 +416,6 @@
   .mark.ready {
     background: var(--good-bg);
     color: var(--good-text);
-  }
-
-  .lead {
-    font-size: 14px;
-    line-height: 1.55;
-  }
-
-  .rest {
-    color: var(--muted);
-    font-size: 13px;
-    line-height: 1.55;
-    white-space: pre-line;
   }
 
   .link {
@@ -568,8 +546,8 @@
   .consent {
     display: grid;
     justify-items: center;
-    gap: 6px;
-    padding: 12px 16px;
+    gap: 4px;
+    padding: 10px 16px;
     border: 1px solid var(--warn-line);
     border-radius: 10px;
     background: var(--warn-bg);
@@ -586,11 +564,6 @@
   .consent .why {
     color: var(--muted);
     font-size: 12px;
-    white-space: pre-line;
-  }
-
-  .consent .link {
-    justify-self: center;
   }
 
   .erases {
@@ -614,6 +587,5 @@
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
-    padding-top: 4px;
   }
 </style>

@@ -82,10 +82,7 @@ PUBLIC_KEY = Ask(
     "ssh-key",
     "form",
     "Your SSH key",
-    "To log in to the headset from your own computer over SSH, paste your public key: the one line of your "
-    "id_ed25519.pub (or another .pub file) in your .ssh folder, starting with ssh-ed25519, ssh-rsa or "
-    "ecdsa-sha2. The headset takes it besides this computer's own key; it takes no password. Leave it empty "
-    "to skip.",
+    "To log in over SSH, paste the line of your public key (.ssh/id_ed25519.pub). Leave it empty to skip.",
     (Field("key", "Public key", optional=True, setting="ssh_public_key"),),
 )
 NO_PUBLIC_KEY = (
