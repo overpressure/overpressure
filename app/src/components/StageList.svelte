@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A run's stages as a list down the page, in order, each with its mark (done, under way, failed, or its number)
      and how long it takes. The stage under way, or the one that failed, is open: its tasks, each with what it does
-     now, its own bar (to and fro while how far is unknown, so that the row keeps its height), and the notes it
-     left. Any other stage opens with a click. -->
+     now, its own bar along the row's foot (to and fro while how far is unknown; it takes no room, so no row
+     changes its height as the run goes on), and the notes it left. Any other stage opens with a click. -->
 <script lang="ts">
   import Badge from "./Badge.svelte";
   import Icon from "./Icon.svelte";
@@ -242,17 +242,19 @@
   .tasks {
     list-style: none;
     margin: 0;
-    padding: 6px 0;
+    padding: 0;
+    overflow: hidden; /* the running row's colour reaches the rounded edges */
     border: 1px solid var(--line);
     border-radius: 10px;
     background: var(--panel);
   }
 
   .task {
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 7px 12px;
+    padding: 9px 12px;
   }
 
   .task.running {
@@ -330,8 +332,13 @@
     color: var(--red);
   }
 
+  /* Along the row's foot, in its padding: the row is as high with it as without. */
   .tbar {
-    height: 4px;
+    position: absolute;
+    left: 38px;
+    right: 12px;
+    bottom: 3px;
+    height: 3px;
     border-radius: 2px;
     background: var(--track);
     overflow: hidden;
