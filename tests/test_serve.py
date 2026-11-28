@@ -42,9 +42,10 @@ class Planned(Headset):
     def install_plan(self):
         return (Stage("s", "Stage", "", (Task("t", "Task", lambda _ctx: None),)),)
 
-    def questions(self, workflow: str):
+    def questions(self, workflow: str, found: Found | None = None):
         plug = Ask("plug-in", "action", "Connect it", "Plug it in.")
-        return (plug, wifi.ASK, ssh.PUBLIC_KEY) if workflow == "install" else ()
+        connected = found is not None and found.state == headsets.MAKER
+        return ((() if connected else (plug,)) + (wifi.ASK, ssh.PUBLIC_KEY)) if workflow == "install" else ()
 
     def steps(self):
         return (
@@ -255,6 +256,19 @@ class ServeTest(Base):
         self.assertEqual(early["wifi"]["values"], {"ssid": "Home", "password": SECRET})
         self.assertEqual(early["ssh-key"]["values"], {"key": line})
         self.assertEqual(sorted(early), ["plug-in", "ssh-key", "wifi"])  # only the workflow's own questions
+
+    def test_what_the_look_shows_is_not_asked_and_still_answered_for_the_engine(self):
+        ids = [q["id"] for q in self.request("plan", codename="planned")["result"]["questions"]]
+        self.assertEqual(ids[0], "plug-in")  # nothing looked at yet: everything is asked
+        self.assertEqual(self.request("assess", codename="planned", first=True)["result"]["state"], headsets.MAKER)
+        ids = [q["id"] for q in self.request("plan", codename="planned")["result"]["questions"]]
+        self.assertEqual(ids, ["wifi", "ssh-key"])  # the headset answers already: no "Connect it"
+        early = self.server.early_answers(Planned(), "install", {"wifi": {"accepted": True, "values": {}}})
+        self.assertEqual(early["plug-in"], {"answer": "plug-in", "accepted": True, "values": {}})  # the engine's
+        self.assertNotIn("ssh-key", early)  # a form is never answered for the owner
+        with mock.patch.object(serve, "LOOK_FRESH", -1):  # a look too old counts for nothing
+            ids = [q["id"] for q in self.request("plan", codename="planned")["result"]["questions"]]
+        self.assertEqual(ids[0], "plug-in")
 
     def test_headsets_list_the_catalogue_and_the_registry(self):
         found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}

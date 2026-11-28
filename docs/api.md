@@ -538,7 +538,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (overpressure install); empty: it has no installer.
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
   - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
-  - `questions(self, workflow: str) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
+  - `questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
   - `workflow_problem(self, workflow: str) -> str`: Return why WORKFLOW cannot run now, in plain words, or "" when it can.
   - `assess(self) -> Found | None`: Look at the headset on USB without changing it (since 1.11): what it runs and what fits that.
   - `after_install(self) -> AfterInstall`: Return what the window's finished page says and offers once its installer has run.
