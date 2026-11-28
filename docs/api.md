@@ -599,6 +599,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `fields: tuple[Field, ...] = ()`
   - `accept: str = ""`: the accepting button; empty: "Done" for an action, "Continue" otherwise
   - `decline: str = "Cancel"`
+  - `consent: str = ""`: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first person ("I agree that my headset and everything on it is erased."). Empty: the app words it (since 1.15).
   - `event(self) -> dict`: Return the ask as its event.
 - `IMPORT_BACKUP = "import-backup"`: What a failure offers beside Retry, by name (the finished event's "offer"): the backup's import.
 - class `Failed(RuntimeError)`: A task failed: the message says what, in plain words; where says the headset's state and what to do.

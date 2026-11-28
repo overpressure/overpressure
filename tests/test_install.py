@@ -297,6 +297,7 @@ class EngineTests(unittest.TestCase):
                 "fields": [],
                 "accept": "Erase",
                 "decline": "Cancel",
+                "consent": "",
             },
         )
         self.assertEqual(self.ran, [])
