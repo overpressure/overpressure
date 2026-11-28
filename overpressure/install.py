@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Unlicense
 """The install engine: a headset's plan of stages and tasks, run in order and resumable.
 
-    python -m overpressure install [--workflow KEY] [--json] [--plan] [--restart STAGE]
-    python -m overpressure upgrade|restore [--json] [--plan] [--restart STAGE]
+    overpressure install [--workflow KEY] [--json] [--plan] [--restart STAGE]
+    overpressure upgrade|restore [--json] [--plan] [--restart STAGE]
 
 A headset's plan (Headset.plan, for each of its workflows: install, and where it has them an
 upgrade and the way back) is a sequence of stages, each a sequence of tasks. The engine runs the
@@ -63,7 +63,7 @@ S = TypeVar("S", bound=localconfig.Settings)
 OUT = REPO / "out" / "install"
 STATE = "state.json"
 SCHEMA = 1
-#: The upgrade workflow (python -m overpressure upgrade runs it).
+#: The upgrade workflow (overpressure upgrade runs it).
 UPGRADE = "upgrade"
 #: The workflows whose finished run leaves overpressure's system on the headset (installed_release).
 SYSTEM_WORKFLOWS = (INSTALL, UPGRADE)
@@ -1195,9 +1195,9 @@ def main(
     stdout: IO[str] | None = None,
     root: Path = OUT,
 ) -> int:
-    """Run python -m overpressure install for @p headset."""
+    """Run overpressure install for @p headset."""
     ap = argparse.ArgumentParser(
-        prog="python -m overpressure install",
+        prog="overpressure install",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -1250,10 +1250,10 @@ def main(
 
 
 def upgrade(headset: Headset, argv: list[str]) -> int:
-    """Run python -m overpressure upgrade: the installer's upgrade."""
+    """Run overpressure upgrade: the installer's upgrade."""
     return main(headset, ["--workflow", UPGRADE, *argv])
 
 
 def restore(headset: Headset, argv: list[str]) -> int:
-    """Run python -m overpressure restore: the installer's way back to the headset's own system."""
+    """Run overpressure restore: the installer's way back to the headset's own system."""
     return main(headset, ["--workflow", "restore", *argv])

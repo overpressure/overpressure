@@ -133,7 +133,7 @@ class DeviceSettings(Settings):
     identity: str = "backup/device.json"
     backup: str = "backup/stock"
     loader: str = "assets/firehose.elf"
-    edl: str = ""  #: empty: the fetched edl-ng (python -m overpressure tools)
+    edl: str = ""  #: empty: the fetched edl-ng (overpressure tools)
     ncm_python: str = ""  #: empty: this Python on Windows, which has pyusb and libusb-package
     ssh_public_key: str = ""  #: the owner's own public key file, enrolled besides this PC's key
 

@@ -269,7 +269,7 @@ class Headset(ABC):
         return ()
 
     def dependencies(self) -> Sequence[Callable]:
-        """Return its checks for python -m overpressure doctor.
+        """Return its checks for overpressure doctor.
 
         They are callables that take an overpressure.doctor.Host and return overpressure.doctor.Check
         objects.
@@ -285,11 +285,11 @@ class Headset(ABC):
         return ()
 
     def ram_boot(self) -> RamBootTarget | None:
-        """How it boots an image from RAM (python -m overpressure ram-boot), or None."""
+        """How it boots an image from RAM (overpressure ram-boot), or None."""
         return None
 
     def install_plan(self) -> Sequence[Stage]:
-        """Return its installer's stages (python -m overpressure install); empty: it has no installer."""
+        """Return its installer's stages (overpressure install); empty: it has no installer."""
         return ()
 
     def workflows(self) -> Sequence[Workflow]:
@@ -299,7 +299,7 @@ class Headset(ABC):
         return (Workflow(INSTALL, "Install", f"Installs overpressure's system on the {self.info.name}."),)
 
     def plan(self, workflow: str) -> Sequence[Stage]:
-        """Return the stages of WORKFLOW (python -m overpressure install --workflow WORKFLOW)."""
+        """Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW)."""
         return self.install_plan() if workflow == INSTALL else ()
 
     def workflow_problem(self, workflow: str) -> str:  # noqa: ARG002  # a headset's own rule may use it
@@ -327,7 +327,7 @@ class Headset(ABC):
         return AfterInstall(f"{title}: done", f"The {self.info.name} is ready.")
 
     def backup_set(self) -> BackupSet | None:
-        """Return its backup on this computer as .env names it (python -m overpressure backup), or None."""
+        """Return its backup on this computer as .env names it (overpressure backup), or None."""
         return None
 
     def adopt_backup(self, imported: BackupSet) -> None:  # noqa: ARG002  # a headset's own keeps it
@@ -393,7 +393,7 @@ class Registry:
             known = ", ".join(sorted(self.headsets)) or "none"
             msg = (
                 f"no headset {codename!r} in devices/ (known: {known});"
-                f" python -m overpressure headset add {codename} downloads one"
+                f" overpressure headset add {codename} downloads one"
             )
             raise KeyError(msg) from None
 
@@ -452,14 +452,14 @@ def api_problem(value: object) -> str:
 def refusal(codename: str, data: dict) -> str:
     """Return why a headset folder with headset.json DATA cannot run here, or "" when it can."""
     if not data:
-        return f"no {MANIFEST}: not a headset release (python -m overpressure headset add {codename})"
+        return f"no {MANIFEST}: not a headset release (overpressure headset add {codename})"
     if data.get("codename") != codename:
         return f"{MANIFEST} names {data.get('codename')!r}"
     problem = api_problem(data.get("api"))
     if problem:
         return (
             f"release {data.get('version', '?')}: {problem}, or download another release"
-            f" (python -m overpressure headset releases {codename})"
+            f" (overpressure headset releases {codename})"
         )
     return ""
 
@@ -504,7 +504,7 @@ def settle(registry: Registry, *, checkout: bool = False) -> None:
 
     A headset that cannot move them now keeps them where they are, and its next start tries again. A
     development checkout's files stay as they are (its tests run the command line there) unless CHECKOUT says
-    so: python -m overpressure settle.
+    so: overpressure settle.
     """
     if (REPO / ".git").exists() and not checkout:
         return

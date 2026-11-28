@@ -90,13 +90,13 @@ executable runs it with the app's own Python (`overpressure doctor`; on Windows 
 repository root:
 
 ```sh
-uv run python -m overpressure headset list  # the headsets there are, and which release devices/ holds
-uv run python -m overpressure headset add phoenix  # its newest stable release, never a beta (--channel beta|preview, --version V, --branch NAME)
-uv run python -m overpressure headset update phoenix  # what its channel offers now, when newer
-uv run python -m overpressure devices       # the headsets in devices/, and those this version cannot run
-uv run python -m overpressure doctor        # what this computer lacks, with fixes
-uv run python -m overpressure install       # the installer in a terminal; also upgrade, restore
-uv run python -m overpressure steps         # the headset's steps and the command lines they run
+uv run overpressure headset list  # the headsets there are, and which release devices/ holds
+uv run overpressure headset add phoenix  # its newest stable release, never a beta (--channel beta|preview, --version V, --branch NAME)
+uv run overpressure headset update phoenix  # what its channel offers now, when newer
+uv run overpressure devices       # the headsets in devices/, and those this version cannot run
+uv run overpressure doctor        # what this computer lacks, with fixes
+uv run overpressure install       # the installer in a terminal; also upgrade, restore
+uv run overpressure steps         # the headset's steps and the command lines they run
 uv run python -m unittest                   # the tool's host tests and each downloaded headset's, in seconds; make lint: ruff and ty
 cd app && pnpm install && pnpm tauri dev    # the app from the checkout, with its demo engine
 ```

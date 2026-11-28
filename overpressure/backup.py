@@ -4,12 +4,12 @@
 A backup folder holds manifest.json ({"schema": 1, "files": {NAME: {"size", "sha256"}}}); every
 write to a device is checked against it first, so a changed or truncated backup stops it.
 
-    python -m overpressure backup list            the headset's backups on this computer, the way back marked
-    python -m overpressure backup export FILE     the way back (--name: another backup) as one file, checked
-    python -m overpressure backup import FILE     such a file onto this computer, checked
-    python -m overpressure backup use NAME        the backup NAME checked, then made the way back
-    python -m overpressure backup delete NAME     the backup NAME deleted for good (never the way back)
-    python -m overpressure backup compact         the way back's zero runs given back to the disk
+    overpressure backup list            the headset's backups on this computer, the way back marked
+    overpressure backup export FILE     the way back (--name: another backup) as one file, checked
+    overpressure backup import FILE     such a file onto this computer, checked
+    overpressure backup use NAME        the backup NAME checked, then made the way back
+    overpressure backup delete NAME     the backup NAME deleted for good (never the way back)
+    overpressure backup compact         the way back's zero runs given back to the disk
 
 A headset keeps several backups (since 1.14): each a verified folder beside the one its settings name, which
 is the way back, the backup a restore writes. A new backup, or an imported one, goes into a folder of its own
@@ -58,10 +58,8 @@ CHUNK = 1024 * 1024
 #: The window's backup buttons, and how a headset's texts point at them: the window's words stay here, so a
 #: headset never names a control of the window itself (docs/adding-a-headset.md#what-a-headset-may-use).
 EXPORT_LABEL, IMPORT_LABEL = "Export backup\N{HORIZONTAL ELLIPSIS}", "Import backup\N{HORIZONTAL ELLIPSIS}"
-HOW_TO_IMPORT = (
-    f"import the one you exported ({IMPORT_LABEL} in the window, or python -m overpressure backup import FILE)"
-)
-HOW_TO_EXPORT = f"{EXPORT_LABEL} in the window writes it into one file (python -m overpressure backup export FILE)"
+HOW_TO_IMPORT = f"import the one you exported ({IMPORT_LABEL} in the window, or overpressure backup import FILE)"
+HOW_TO_EXPORT = f"{EXPORT_LABEL} in the window writes it into one file (overpressure backup export FILE)"
 
 
 def missing(folder: Path, needed_for: str = "") -> str:
@@ -611,8 +609,8 @@ ACTIONS = {"list": "", "export": "FILE", "import": "FILE", "use": "NAME", "delet
 
 
 def main(headset: Headset, argv: list[str]) -> int:  # noqa: C901  # one branch per action
-    """Run python -m overpressure backup list|export|import|use|delete|compact."""
-    ap = argparse.ArgumentParser(prog="python -m overpressure backup", description=(__doc__ or "").split("\n\n")[1])
+    """Run overpressure backup list|export|import|use|delete|compact."""
+    ap = argparse.ArgumentParser(prog="overpressure backup", description=(__doc__ or "").split("\n\n")[1])
     ap.add_argument("action", choices=tuple(ACTIONS))
     ap.add_argument("target", nargs="?", help="an export's or import's FILE, the NAME of the backup to use or delete")
     ap.add_argument("--name", default="", help="export or compact this backup instead of the way back")

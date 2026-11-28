@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""What this host has and lacks for a headset's workflow: python -m overpressure doctor.
+"""What this host has and lacks for a headset's workflow: overpressure doctor.
 
 Every check names what it is needed for (the builds, working on the headset, ...),
 what was found, and how to fix it when it is missing. The checks only look: they run version
@@ -37,7 +37,7 @@ MARK = {OK: "ok", MISSING: "MISSING", OPTIONAL: "optional", WARNING: "warning"}
 HEADSET = "working on the headset"
 EDL = "EDL"
 #: The fixes' common beginning: the pinned host tools.
-FETCH = "python -m overpressure tools"
+FETCH = "overpressure tools"
 #: What the build container's checks are needed for: builds on this computer, the owner's choice (a headset
 #: may build its own system, as the PICO 4 does), so they are never missing.
 BUILDS = "builds on this computer (build container)"
@@ -162,7 +162,7 @@ def serial_checks(settings: DeviceSettings, needed_for: str = HEADSET, edl_neede
     return checks
 
 
-def backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "python -m overpressure device backup") -> Check:
+def backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "overpressure device backup") -> Check:
     """Check the EDL backup: its manifest, and every file in it present at its recorded size.
 
     The images are not hashed here (gigabytes); every write checks them against the manifest.
@@ -394,7 +394,7 @@ def host_checks(host: Host) -> list[Check]:
 #: The one fix for the builds' engine, whichever the owner picks and however it runs its containers.
 ENGINE = "Docker or Podman"
 ENGINE_FIX = "install Docker (docs.docker.com/get-docker) or Podman (podman.io) and have it running"
-BINFMT_FIX = "none needed: each build registers it; if a build fails on it: python -m overpressure container binfmt"
+BINFMT_FIX = "none needed: each build registers it; if a build fails on it: overpressure container binfmt"
 #: The memory the userspace build wants in the container: its C++ units take about 1.5 GiB a job.
 ENGINE_MEMORY = 8 << 30
 MEMORY_FIX = (
@@ -457,7 +457,7 @@ def container_checks(host: Host) -> list[Check]:
             )
         )
     if not host.container_ready():
-        fix = "python -m overpressure container pull"
+        fix = "overpressure container pull"
         checks.append(Check("build container image", BUILDS, OPTIONAL, f"{linux.image()} not pulled", fix))
         return checks
     checks.append(Check("build container image", BUILDS, OK, linux.image()))

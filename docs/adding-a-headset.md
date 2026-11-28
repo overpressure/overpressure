@@ -22,7 +22,7 @@ The team clones it into the overpressure checkout and gives it its names, once:
 ```sh
 git clone https://github.com/overpressure/<codename> devices/<codename>
 python devices/<codename>/scripts/new-headset.py <codename> "<Name>" "<SoC>"
-python -m overpressure devices
+overpressure devices
 ```
 
 That commit is a headset with everything below except its images: `headset.json`, `HEADSET` with one command
@@ -62,7 +62,7 @@ devices/<codename>`, which the headset's CI runs, checks it against the template
 
 `api` is the headset interface it was made for, `MAJOR.MINOR` ([the headset
 interface](#the-headset-interface)): `discover()` loads only a headset this overpressure runs, and lists the
-others as refused with the reason (`python -m overpressure devices`). A new headset is made for the newest
+others as refused with the reason (`overpressure devices`). A new headset is made for the newest
 interface: from 1.8 its stage 1 and installed system run on the [headset runtime](runtime.md).
 `.gitattributes` marks `headset.json` `export-subst`, so a release zip carries its commit and time.
 
@@ -184,7 +184,7 @@ backwards compatible, so an older headset release keeps installing:
 - **A retired major** leaves `SUPPORTED` for `RETIRED`, with the last overpressure version that ran it: a
   release made for it is refused with that version to use.
 - **CI keeps it true.** overpressure's `headsets` job runs each headset's `main` and the oldest of its
-  releases this overpressure still runs (`python -m overpressure headset releases CODENAME
+  releases this overpressure still runs (`overpressure headset releases CODENAME
   --oldest-supported`): their tests against the change.
 - **Downloads take what runs.** `headset releases` marks each release this overpressure cannot run, with the
   reason; `stable` and `beta` take the newest that runs; the window lists only those.
@@ -275,7 +275,7 @@ class Example(Headset):
 HEADSET = Example()
 ```
 
-- **Commands** are the headset's command line: `python -m overpressure --device example build ...` runs
+- **Commands** are the headset's command line: `overpressure --device example build ...` runs
   `devices/example/tooling/image.py`'s `main(["--firmware", ...])`. With `keep=True` the command word is
   passed on too (one module behind several commands). `headset=True`, or a tuple of subcommands, marks
   what touches the headset: the disclaimer and the power check come first ([tool.md](tool.md#the-command-line)).
@@ -300,7 +300,7 @@ HEADSET = Example()
 
 ## Dependencies
 
-`Headset.dependencies()` returns the headset's checks for `python -m overpressure doctor`: callables that
+`Headset.dependencies()` returns the headset's checks for `overpressure doctor`: callables that
 take an `overpressure.doctor.Host` and return `Check` objects (name, what it is needed for, status, what
 was found, the fix). `doctor.version_check` covers programs that answer a version query;
 `Host.linux(script)` runs a probe in the build container. The build container itself is checked for every
@@ -335,10 +335,10 @@ field). The PICO 4 has an upgrade, the way back to stock and a check of the head
 
 **The backup as one file.** `Headset.backup_set()` returns the backup, the identity, the other files and
 the settings the way back needs on another computer (`BackupSet`), and `Headset.adopt_backup()`
-records an imported one; with them `python -m overpressure backup export|import FILE` and the
+records an imported one; with them `overpressure backup export|import FILE` and the
 window's backup card work.
 
-**Logs for a bug report.** The window's *Save logs…* (`python -m overpressure support-bundle FILE`) writes one
+**Logs for a bug report.** The window's *Save logs…* (`overpressure support-bundle FILE`) writes one
 zip with the installer's records of the headset (each step's log, every workflow's state) and this computer's
 system, the serial settings' values and the home folder masked in every text file. Since interface 1.2,
 `Headset.support_files(folder)` adds the headset's own files there: its tools' logs, its device's own bundle
@@ -377,7 +377,7 @@ def after_install(self):
 
 ## RAM boot
 
-A headset whose bootloader has `fastboot boot` gets `python -m overpressure ram-boot` and its window step
+A headset whose bootloader has `fastboot boot` gets `overpressure ram-boot` and its window step
 by returning a target from `Headset.ram_boot()`, a subclass of
 [`overpressure.fastboot.RamBootTarget`](../overpressure/fastboot.py), and putting
 `ram_boot_step(default_image)` among its steps.
@@ -389,7 +389,7 @@ from overpressure.api.v1.fastboot import Fastboot, RamBootTarget
 
 class ExampleRamBoot(RamBootTarget):
     up_timeout = 120
-    refused_hint = "Boot stage 1 from a partition instead: python -m overpressure dev flash."
+    refused_hint = "Boot stage 1 from a partition instead: overpressure dev flash."
 
     def __init__(self, settings):  # the headset's settings (localconfig)
         self.settings = settings
@@ -416,7 +416,7 @@ that order, and tells a refusal (`Refused`: no `fastboot boot`) apart from a fai
 
 ## Checks
 
-`python -m overpressure devices` lists the new headset, and `python -m overpressure --device CODENAME
+`overpressure devices` lists the new headset, and `overpressure --device CODENAME
 steps` prints its steps with their command lines. The generic tests
 ([tests/test_overpressure.py](../tests/test_overpressure.py)) check that every registered headset's
 command modules and step scripts exist; its own tests run with `python -m unittest discover -t . -s

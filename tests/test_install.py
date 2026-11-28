@@ -222,7 +222,7 @@ class EngineTests(unittest.TestCase):
         finished = ui.finished()
         self.assertEqual((finished["offer"], finished["where"]), (IMPORT_BACKUP, "Nothing was written."))
         self.assertIn("(the way back needs it): import the one you exported (Import backup", finished["error"])
-        self.assertIn("python -m overpressure backup import FILE", finished["error"])
+        self.assertIn("overpressure backup import FILE", finished["error"])
 
     def test_any_exception_fails_in_words_and_the_task_runs_again_next_time(self):
         calls = []

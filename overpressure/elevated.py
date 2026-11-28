@@ -2,7 +2,7 @@
 """overpressure refuses to run with administrator rights: Run as administrator, sudo or root.
 
 Nothing it does needs them. The headset's USB access comes from the platform's drivers or udev rules
-(python -m overpressure doctor names them), and what a run writes into this folder (cache/, out/,
+(overpressure doctor names them), and what a run writes into this folder (cache/, out/,
 backup/, devices/) would belong to the administrator, so the next ordinary run could not change it. The
 app refuses the same way before it starts its engine. Two places are exempt, where nobody runs
 it by hand: the build container, whose builds run as root inside it (overpressure/linux.py), and

@@ -2,7 +2,7 @@
 """overpressure's command line: overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...].
 
 The app's executable runs it with its bundled Python (overpressure doctor); in a development checkout it is
-python -m overpressure.
+overpressure.
 
   --version            this overpressure: its version, channel (stable, beta, preview) and commit
   carry-over [FOLDER]  bring the backup, settings and installer records over from the earlier
@@ -114,7 +114,7 @@ def ram_boot(headset: Headset, argv: list[str]) -> int:
         print(f"error: the {headset.info.name} has no RAM boot in overpressure", file=sys.stderr)
         return 2
     if argv[:1] in (["-h"], ["--help"]):
-        print("usage: python -m overpressure ram-boot [IMAGE]")
+        print("usage: overpressure ram-boot [IMAGE]")
         print(f"default image: {target.image()}")
         return 0
     try:
@@ -134,7 +134,7 @@ def _devices(registry: Registry, _headset: Headset | None, _args: list[str]) -> 
     for name, why in sorted(registry.refused.items()):
         print(f"{name:<12} refused: {why}")
     if not registry.headsets and not registry.refused:
-        print("no headsets in devices/: python -m overpressure headset list, then headset add CODENAME")
+        print("no headsets in devices/: overpressure headset list, then headset add CODENAME")
     return 0
 
 
@@ -263,7 +263,7 @@ def _dispatch(registry: Registry, headset: Headset | None, argv: list[str]) -> i
     if word in GENERIC:
         return GENERIC[word](registry, headset, argv[1:])
     if headset is None:
-        print("error: choose a headset with --device (python -m overpressure devices)", file=sys.stderr)
+        print("error: choose a headset with --device (overpressure devices)", file=sys.stderr)
         return 2
     if word not in ON_HEADSET and word not in headset.commands():
         print(usage(headset))

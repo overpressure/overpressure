@@ -79,7 +79,7 @@ link may not leave its repository, so links between this repository and a headse
   module map: [docs/tool.md](docs/tool.md#how-it-fits-together).
 - `app/`: the app (Svelte in Tauri) with the bundled engine; its executable is the command line too
   (`app/src-tauri/src/cli.rs`; on Windows the console twin `app/src-tauri/cli`, on the user's PATH).
-- `devices/<codename>/` (ignored): one headset, downloaded (`python -m overpressure headset add`)
+- `devices/<codename>/` (ignored): one headset, downloaded (`overpressure headset add`)
   or a clone of its repository: `headset.json`, `tooling/` (its Python package with `HEADSET`), its
   images' sources and recipes, `scripts/`, `tests/`, `docs/`, `env.example`, `README.md`, `CLAUDE.md`,
   `device.mk`. `overpressure/catalogue.py` lists the headsets there are.
@@ -92,15 +92,15 @@ link may not leave its repository, so links between this repository and a headse
 ## Commands
 
 ```sh
-uv run python -m overpressure headset add phoenix --channel beta  # a headset's newest beta into devices/ (stable: never a beta)
-uv run python -m overpressure headset update phoenix     # what its recorded channel offers now, when newer
+uv run overpressure headset add phoenix --channel beta  # a headset's newest beta into devices/ (stable: never a beta)
+uv run overpressure headset update phoenix     # what its recorded channel offers now, when newer
 uv run python -m unittest                                # every host test (generic and each headset's), seconds
 make lint                                         # uv run: ruff format --check, ruff check, ty check
 make format                                       # uv run: ruff format, ruff check --fix
-uv run python -m overpressure doctor                     # what this host lacks for the headset, with fixes
-uv run python -m overpressure container pull             # the build image (overpressure/builder), where the builds' Linux side runs
-uv run python -m overpressure [--device CODENAME] steps  # a headset's steps and their command lines
-uv run python -m overpressure container run -- make test # also each headset's shell tests, on any host
+uv run overpressure doctor                     # what this host lacks for the headset, with fixes
+uv run overpressure container pull             # the build image (overpressure/builder), where the builds' Linux side runs
+uv run overpressure [--device CODENAME] steps  # a headset's steps and their command lines
+uv run overpressure container run -- make test # also each headset's shell tests, on any host
 cd app && pnpm dev                                # the app's front end in a browser with the demo engine (pnpm check, pnpm test)
 cd app && pnpm bundle --bundles nsis              # the Windows installer with the bundled engine and the command line's twin
 ```
@@ -124,7 +124,7 @@ CLAUDE.md lists its build and hardware commands.
 ## Environment quirks (Windows host)
 
 - **Builds.** The builds' Linux side runs only in the build container (Docker or Podman must be
-  running): `python -m overpressure container run -- ...` from the repository root, which it sees
+  running): `overpressure container run -- ...` from the repository root, which it sees
   at `/work`; build roots live in its `/var/tmp` volume. One build at a time: a second is refused.
 - **MSYS paths.** From Git Bash, export `MSYS_NO_PATHCONV=1`. Otherwise `/abs/paths` in
   arguments and environment values become `C:/Program Files/Git/...`.

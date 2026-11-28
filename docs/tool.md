@@ -3,7 +3,7 @@
 overpressure builds a headset's images and works on the headset: the app (its installer, and every step in its
 Advanced mode) and a command line with the same steps and every command of the headset. The app carries its own
 Python 3.12 with overpressure inside; its executable is the command line too (`overpressure doctor`). In a
-development checkout the same command line is `uv run python -m overpressure`.
+development checkout the same command line is `uv run overpressure`.
 
 **TL;DR**
 
@@ -18,7 +18,7 @@ development checkout the same command line is `uv run python -m overpressure`.
 | save the logs for a bug report | the app's *Save logs*, or `overpressure support-bundle FILE` |
 | run a build's Linux side | `overpressure container run -- CMD` |
 | list a headset's steps and commands | `overpressure steps`, `overpressure --help` |
-| work on overpressure itself | a checkout: `uv run python -m overpressure`, `uv run python -m unittest` ([Development](#development)) |
+| work on overpressure itself | a checkout: `uv run overpressure`, `uv run python -m unittest` ([Development](#development)) |
 
 It is Python 3.12+ on the standard library, with pinned packages where they spare the owner an outside tool:
 brotli (the stock OTA), pyusb with libusb-package (EDL devices, Windows' USB network link) and truststore (HTTPS
@@ -33,14 +33,14 @@ dropped into the ignored `devices/<codename>/`; [overpressure/catalogue.py](../o
 lists the headsets there are.
 
 ```sh
-python -m overpressure headset list                 # every headset, what devices/ holds of it, its update
-python -m overpressure headset releases phoenix     # its published releases, newest first
-python -m overpressure headset add phoenix          # its newest stable release (never a beta: none until one is out)
-python -m overpressure headset add phoenix --channel beta      # the newest, betas included
-python -m overpressure headset add phoenix --channel preview   # its main: development state, untested
-python -m overpressure headset add phoenix --branch feat/x      # another branch's newest commit, untested
-python -m overpressure headset add phoenix --version 2026.12.0b0  # a release by its version, older ones too
-python -m overpressure headset update phoenix       # what its recorded channel offers now, when newer
+overpressure headset list                 # every headset, what devices/ holds of it, its update
+overpressure headset releases phoenix     # its published releases, newest first
+overpressure headset add phoenix          # its newest stable release (never a beta: none until one is out)
+overpressure headset add phoenix --channel beta      # the newest, betas included
+overpressure headset add phoenix --channel preview   # its main: development state, untested
+overpressure headset add phoenix --branch feat/x      # another branch's newest commit, untested
+overpressure headset add phoenix --version 2026.12.0b0  # a release by its version, older ones too
+overpressure headset update phoenix       # what its recorded channel offers now, when newer
 ```
 
 A release is the tag's source zip, checked against its published SHA-256 (a preview of a branch has none),
@@ -54,13 +54,13 @@ it.
 `headset.json` names the headset interface the release was made for (`api`, `MAJOR.MINOR`,
 [adding-a-headset.md](adding-a-headset.md#the-headset-interface)). `headset releases` marks each release this
 overpressure cannot run, with the reason, and the channels take the newest that runs. The registry loads only
-a headset this overpressure runs; `python -m overpressure devices` lists the others as refused, with the
+a headset this overpressure runs; `overpressure devices` lists the others as refused, with the
 reason (update overpressure, use an older one, or download another release).
 
 ## Dependencies
 
 ```sh
-python -m overpressure doctor
+overpressure doctor
 ```
 
 lists what this computer has and lacks for the headset's workflow, grouped by what each part is needed
@@ -76,16 +76,16 @@ skips them):
 | Check | Fix when it is not there |
 | --- | --- |
 | Docker or Podman answers (`ENGINE info`) | install Docker or Podman and have it running (how it runs its containers is the owner's choice) |
-| the image is pulled | `python -m overpressure container pull` |
+| the image is pulled | `overpressure container pull` |
 | the engine has 8 GiB of memory or more | give the engine more (Docker Desktop: Settings, Resources, Memory limit; Podman: `podman machine set --memory`); below it a warning: the build runs fewer jobs and takes much longer |
-| the aarch64 handler (an x86-64 engine) | none: each build registers it; after a failure, `python -m overpressure container binfmt` |
+| the aarch64 handler (an x86-64 engine) | none: each build registers it; after a failure, `overpressure container binfmt` |
 
 The image holds every Linux tool of the builds, so no tool is checked one by one.
 
 ## Host tools
 
 ```sh
-python -m overpressure tools [NAME...]
+overpressure tools [NAME...]
 ```
 
 fetches the pinned platform-tools (adb, fastboot) and edl-ng into `cache/tools`, each archive checked by
@@ -104,7 +104,7 @@ without keeps the shared `backup/` and `assets/`. A release that kept its files 
 its own folders, once, as overpressure starts (`Headset.settle_files`, `localconfig.take_over`): each a rename on
 the same disk, nothing copied, deleted or replaced, the records that name a moved place updated; a file that
 cannot move now (in use) is found where it is. A development checkout's files stay where they are until
-`python -m overpressure settle`, since its tests run the command line there. A headset's settings
+`overpressure settle`, since its tests run the command line there. A headset's settings
 ([overpressure/localconfig.py](../overpressure/localconfig.py)) come in layers, each over the one before:
 
 | Layer | Where | Who writes it |
@@ -151,14 +151,14 @@ Building a userspace mounts file systems and chroots into an aarch64 root, so th
 (`Step.linux_root`: the userspace archive, the system image, Valve's kernel) run as root in overpressure's
 build container ([overpressure/linux.py](../overpressure/linux.py)) on every host, with Docker or Podman,
 whichever answers first (`OVERPRESSURE_CONTAINER_ENGINE` chooses). A step's command line is
-`python -m overpressure container run -- COMMAND`, from the repository root.
+`overpressure container run -- COMMAND`, from the repository root.
 
 ```sh
-python -m overpressure container pull           # the pinned build image, ghcr.io/overpressure/builder
-python -m overpressure container run -- CMD      # CMD as root in the container (the image built first if missing)
-python -m overpressure container shell           # an interactive shell there
-python -m overpressure container binfmt          # register the aarch64 handler when the engine has none
-python -m overpressure container run -- make test  # the host tests and every headset's shell tests, on Linux
+overpressure container pull           # the pinned build image, ghcr.io/overpressure/builder
+overpressure container run -- CMD      # CMD as root in the container (the image built first if missing)
+overpressure container shell           # an interactive shell there
+overpressure container binfmt          # register the aarch64 handler when the engine has none
+overpressure container run -- make test  # the host tests and every headset's shell tests, on Linux
 ```
 
 - **The image.** [overpressure/builder](https://github.com/overpressure/builder)'s release, which
@@ -367,18 +367,18 @@ so the headset's USB network never comes up. The doctor checks that a rule turns
 ## The installer
 
 ```sh
-python -m overpressure install                  # in a terminal: the stages as text, asks through the keyboard
-python -m overpressure install --json           # the app's engine: events on stdout, answers on stdin
-python -m overpressure install --plan           # the plan and what is done already; runs nothing
-python -m overpressure install --restart STAGE  # forget what was done from STAGE on, then run
-python -m overpressure upgrade                  # install --workflow upgrade: a new system, the data kept
-python -m overpressure restore                  # install --workflow restore: back to the headset's own system
-python -m overpressure backup list              # the headset's backups, the way back marked
-python -m overpressure backup use NAME          # another of them checked whole, then the way back
-python -m overpressure backup export FILE       # the way back (--name NAME: another) as one checked file
-python -m overpressure backup import FILE       # such a file onto this computer, checked
-python -m overpressure backup delete NAME       # one deleted for good: never the way back or the only one
-python -m overpressure backup compact           # the backup's zero runs given back to the disk, content unchanged
+overpressure install                  # in a terminal: the stages as text, asks through the keyboard
+overpressure install --json           # the app's engine: events on stdout, answers on stdin
+overpressure install --plan           # the plan and what is done already; runs nothing
+overpressure install --restart STAGE  # forget what was done from STAGE on, then run
+overpressure upgrade                  # install --workflow upgrade: a new system, the data kept
+overpressure restore                  # install --workflow restore: back to the headset's own system
+overpressure backup list              # the headset's backups, the way back marked
+overpressure backup use NAME          # another of them checked whole, then the way back
+overpressure backup export FILE       # the way back (--name NAME: another) as one checked file
+overpressure backup import FILE       # such a file onto this computer, checked
+overpressure backup delete NAME       # one deleted for good: never the way back or the only one
+overpressure backup compact           # the backup's zero runs given back to the disk, content unchanged
 ```
 
 `upgrade` and `restore` take `--json`, `--plan` and `--restart` too. A headset's plan comes from
@@ -474,7 +474,7 @@ with asks through `input()` and `getpass()`.
 
 ### The app's server
 
-`python -m overpressure serve --json [--demo | --demo-fresh]` is the engine for the app in development: one
+`overpressure serve --json [--demo | --demo-fresh]` is the engine for the app in development: one
 long-lived process, JSON lines both ways. A request is `{"id": N, "request": NAME, ...}` on stdin and gets one
 answer on stdout, `{"id": N, "result": {...}}` or `{"id": N, "error": TEXT}`; an answer that takes time (the
 network, the checks, the plan) comes later, and the other requests are answered meanwhile. A run's
@@ -526,16 +526,16 @@ The end of stdin stops a run or a step under way and ends the server.
 ## The command line
 
 The app's executable is overpressure's command line: started with words after it, it runs them with the app's own
-Python (`python -m overpressure WORDS` in the engine beside it, [app/src-tauri/src/cli.rs](../app/src-tauri/src/cli.rs))
+Python (`overpressure WORDS` in the engine beside it, [app/src-tauri/src/cli.rs](../app/src-tauri/src/cli.rs))
 in the terminal it was started from and ends with their exit status; without words it opens the app.
 
 | System | The command |
 | --- | --- |
-| Windows | `overpressure` in any new terminal: the installer puts the console twin (`engine\bin\overpressure.exe`, [app/src-tauri/cli](../app/src-tauri/cli/src/main.rs)) on the user's `PATH` and takes it off again when the app is removed ([hooks.nsh](../app/src-tauri/windows/hooks.nsh)), since a windowed program cannot hold a terminal |
-| macOS | `/Applications/overpressure.app/Contents/MacOS/overpressure`, or an alias of it |
-| Linux | the AppImage itself (`./overpressure_*.AppImage doctor`), or `overpressure` from the deb |
+| Windows | `overpressure` in any new terminal: the installer puts the console twin (`engine\bin\overpressure.exe`, [app/src-tauri/cli](../app/src-tauri/cli/src/main.rs)) on the user's `PATH` and takes it off again when the app is removed ([hooks.nsh](../app/src-tauri/windows/hooks.nsh)), since a windowed program cannot hold a terminal (the app's own `overpressure-app.exe` runs the words too, but a terminal does not wait for it) |
+| macOS | `/Applications/overpressure.app/Contents/MacOS/overpressure-app`, or an alias of it named `overpressure` |
+| Linux | the AppImage itself (`./overpressure-app-linux-x86_64.AppImage doctor`), or an alias of it named `overpressure` |
 
-In a development checkout it is `uv run python -m overpressure` (Python 3.12 or newer).
+In a development checkout it is `uv run overpressure` (Python 3.12 or newer).
 
 ```text
 overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...]
@@ -656,7 +656,7 @@ an administrator.
 
 ## RAM boot
 
-`python -m overpressure ram-boot [IMAGE]` boots an image from RAM with `fastboot boot`: nothing is written,
+`overpressure ram-boot [IMAGE]` boots an image from RAM with `fastboot boot`: nothing is written,
 and the next normal boot starts whatever the partitions hold, so it is the first contact with a new
 headset. The image must be an Android boot image; the headset is brought into fastboot if needed and must
 be the only device there; its bootloader must report unlocked; then `fastboot boot` and a bounded wait
@@ -669,7 +669,7 @@ back to flashing.
 
 ## How a step runs
 
-A step is a command line: a command of the headset (`python -m overpressure --device CODENAME ...`) or a
+A step is a command line: a command of the headset (`overpressure --device CODENAME ...`) or a
 script in the headset's folder. A step that works in Advanced mode works in a terminal, and the other way
 round.
 

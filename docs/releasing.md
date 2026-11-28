@@ -22,7 +22,7 @@ Calendar versions, as Home Assistant's ([overpressure/version.py](../overpressur
 These strings are valid Python versions as they stand: `pyproject.toml`, a headset's `headset.json`, the tags, the
 logs and the command line use them (the machine spelling). The window, release titles, the README and Save logs…
 show them in the display spelling: *2026.12.0*, *2026.12.0 beta 3*, *2026.12.0 preview from 3 December 2026
-(4d8f977)*. `python -m overpressure --version` gives both and the commit. A beta series keeps its name until its
+(4d8f977)*. `overpressure --version` gives both and the commit. A beta series keeps its name until its
 release, also across a month's end. The channel follows from the version: `bN` is a beta (a GitHub pre-release), a
 development version a preview, anything else stable.
 

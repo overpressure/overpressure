@@ -134,7 +134,7 @@ class DoctorTests(unittest.TestCase):
         # No handler yet: the build registers its own, so it is not missing; a failure has its command.
         none = found(linux={"arch": "x86_64"})["aarch64 handler"]
         self.assertEqual(none.status, doctor.OPTIONAL)
-        self.assertIn("python -m overpressure container binfmt", none.fix)
+        self.assertIn("overpressure container binfmt", none.fix)
         self.assertEqual(
             found(linux={"arch": "x86_64", "binfmt": "qemu-aarch64 OC"})["aarch64 handler"].status, doctor.OPTIONAL
         )
@@ -142,7 +142,7 @@ class DoctorTests(unittest.TestCase):
         # Builds on this computer are the owner's choice: nothing of the container is ever missing.
         unbuilt = found(image=False)
         self.assertEqual(unbuilt["build container image"].status, doctor.OPTIONAL)
-        self.assertIn("python -m overpressure container pull", unbuilt["build container image"].fix)
+        self.assertIn("overpressure container pull", unbuilt["build container image"].fix)
         self.assertNotIn("aarch64 handler", unbuilt)
 
     def test_a_missing_or_silent_engine_has_one_fix_on_every_host(self):

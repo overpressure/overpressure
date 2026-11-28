@@ -148,7 +148,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `import_archive(source: Path, codename: str, here: BackupSet, say: Callable[[str], None] = print) -> BackupSet`: Put the backup archive SOURCE onto this computer where HERE (the headset's settings now) says; return it.
 - `compact(folder: Path, say: Callable[[str], None] | None = None) -> tuple[int, int]`: Give the backup's zero runs back to the file system; return its bytes on disk before and after.
 - `ACTIONS`
-- `main(headset: Headset, argv: list[str]) -> int`: Run python -m overpressure backup list|export|import|use|delete|compact.
+- `main(headset: Headset, argv: list[str]) -> int`: Run overpressure backup list|export|import|use|delete|compact.
 
 ## bootimg
 
@@ -269,7 +269,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `MARK`
 - `HEADSET = "working on the headset"`: What the checks of a headset's settings and tools are needed for, unless the headset names it.
 - `EDL = "EDL"`
-- `FETCH = "python -m overpressure tools"`: The fixes' common beginning: the pinned host tools.
+- `FETCH = "overpressure tools"`: The fixes' common beginning: the pinned host tools.
 - `BUILDS = "builds on this computer (build container)"`: What the build container's checks are needed for: builds on this computer, the owner's choice (a headset may build its own system, as the PICO 4 does), so they are never missing.
 - class `Check` (@dataclass(frozen=True)): One thing the workflow needs, and whether this host has it.
   - `name: str`
@@ -291,7 +291,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `version_check(host: Host, name: str, argv: Sequence[str], needed_for: str, fix: str) -> Check`: Check a program that answers a version query: its first output line, or how to get it.
 - `env_check(root: Path = REPO, needed_for: str = HEADSET) -> Check`: Check that overpressure has records of the headset (its serials), or a developer's .env names them.
 - `serial_checks(settings: DeviceSettings, needed_for: str = HEADSET, edl_needed_for: str = EDL) -> list[Check]`: Check that the headset's adb, fastboot and EDL serials are set.
-- `backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "python -m overpressure device backup") -> Check`: Check the EDL backup: its manifest, and every file in it present at its recorded size.
+- `backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "overpressure device backup") -> Check`: Check the EDL backup: its manifest, and every file in it present at its recorded size.
 - `loader_check(settings: DeviceSettings, needed_for: str = EDL, fix: str = "the headset's signed Firehose loader") -> Check`: Check that the Firehose loader the loader setting names is there.
 - `edl_tool_check(host: Host, settings: DeviceSettings, needed_for: str = EDL) -> Check`: Check that edl-ng is there: the edl setting's, the fetched one or one on PATH.
 - `tool_checks(host: Host, settings: DeviceSettings, needed_for: str = HEADSET) -> list[Check]`: Check adb and fastboot by their version queries.
@@ -532,17 +532,17 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - property `root(self) -> Path`: Its folder, devices/<codename>: where its tooling package was found (the data root's, or CODE's).
   - `commands(self) -> dict[str, Command]`: Its command line: command word -> module of its tooling package.
   - `steps(self) -> Sequence[Step]`: Its workflow for the window, in order: building its images, then working on it.
-  - `dependencies(self) -> Sequence[Callable]`: Return its checks for python -m overpressure doctor.
+  - `dependencies(self) -> Sequence[Callable]`: Return its checks for overpressure doctor.
   - `usb_modes(self) -> Sequence[UsbMode]`: Return the ways it appears on USB that the host's tools open (adb, fastboot, EDL).
-  - `ram_boot(self) -> RamBootTarget | None`: How it boots an image from RAM (python -m overpressure ram-boot), or None.
-  - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (python -m overpressure install); empty: it has no installer.
+  - `ram_boot(self) -> RamBootTarget | None`: How it boots an image from RAM (overpressure ram-boot), or None.
+  - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (overpressure install); empty: it has no installer.
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
-  - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (python -m overpressure install --workflow WORKFLOW).
+  - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
   - `workflow_problem(self, workflow: str) -> str`: Return why WORKFLOW cannot run now, in plain words, or "" when it can.
   - `assess(self) -> Found | None`: Look at the headset on USB without changing it (since 1.11): what it runs and what fits that.
   - `after_install(self) -> AfterInstall`: Return what the window's finished page says and offers once its installer has run.
   - `finished_page(self, workflow: str) -> AfterInstall`: Return what the window's finished page says and offers once WORKFLOW has run (the install: after_install).
-  - `backup_set(self) -> BackupSet | None`: Return its backup on this computer as .env names it (python -m overpressure backup), or None.
+  - `backup_set(self) -> BackupSet | None`: Return its backup on this computer as .env names it (overpressure backup), or None.
   - `adopt_backup(self, imported: BackupSet) -> None`: Make an imported backup this computer's: the .env settings that name it and its serials.
   - `settle_files(self) -> None`: Move its files from where an earlier release kept them, once (since 1.14); nothing by default.
   - `support_files(self, folder: Path) -> None`: Add the headset's own files for a bug report into FOLDER (since 1.2): its logs, its device's bundle.
@@ -570,7 +570,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `OUT = REPO / "out" / "install"`: Where the lock lives, and each headset's folder with its state and its tasks' logs.
 - `STATE = "state.json"`
 - `SCHEMA = 1`
-- `UPGRADE = "upgrade"`: The upgrade workflow (python -m overpressure upgrade runs it).
+- `UPGRADE = "upgrade"`: The upgrade workflow (overpressure upgrade runs it).
 - `SYSTEM_WORKFLOWS = (INSTALL, UPGRADE)`: The workflows whose finished run leaves overpressure's system on the headset (installed_release).
 - `COMPLETE = (DONE, SKIPPED)`: The statuses of a task that needs no run.
 - `KINDS = ("confirm", "action", "form")`
@@ -681,9 +681,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `show_plan(self) -> None`: Emit the plan and every task's recorded status (--plan): nothing runs.
 - `stopped_where(task: Task, *, wrote: bool) -> str`: Return what a run stopped in @p task says: the headset's state and what to do.
 - `check_plan(stages: Sequence[Stage]) -> None`: Refuse a plan whose stage or task ids repeat: the state and the logs are keyed by them.
-- `main(headset: Headset, argv: list[str], *, stdin: IO[str] | None = None, stdout: IO[str] | None = None, root: Path = OUT) -> int`: Run python -m overpressure install for @p headset.
-- `upgrade(headset: Headset, argv: list[str]) -> int`: Run python -m overpressure upgrade: the installer's upgrade.
-- `restore(headset: Headset, argv: list[str]) -> int`: Run python -m overpressure restore: the installer's way back to the headset's own system.
+- `main(headset: Headset, argv: list[str], *, stdin: IO[str] | None = None, stdout: IO[str] | None = None, root: Path = OUT) -> int`: Run overpressure install for @p headset.
+- `upgrade(headset: Headset, argv: list[str]) -> int`: Run overpressure upgrade: the installer's upgrade.
+- `restore(headset: Headset, argv: list[str]) -> int`: Run overpressure restore: the installer's way back to the headset's own system.
 
 ## kernelimage
 
@@ -786,7 +786,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `identity: str = "backup/device.json"`
   - `backup: str = "backup/stock"`
   - `loader: str = "assets/firehose.elf"`
-  - `edl: str = ""`: empty: the fetched edl-ng (python -m overpressure tools)
+  - `edl: str = ""`: empty: the fetched edl-ng (overpressure tools)
   - `ncm_python: str = ""`: empty: this Python on Windows, which has pyusb and libusb-package
   - `ssh_public_key: str = ""`: the owner's own public key file, enrolled besides this PC's key
   - `edl_program(self) -> Path`: Return the edl setting when set, else the fetched edl-ng, else edl-ng on PATH.
