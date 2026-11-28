@@ -270,16 +270,16 @@ settings; the window's title bar names overpressure.
   backups whole, with a bar, and then makes it the way back; each can be exported; *Delete* asks first and is
   refused for the way back and for the headset's only backup; *Import…* adds one. A workflow that changes the headset, or one that ran before, opens its
   preparation (one that only looks starts at once): one card and nothing else, a stepper with the headset and
-  the workflow, *Step 2 of 5* and a bar of steps, and on its first step one sentence on how the last run ended
-  (failed and why, stopped, cut off, finished) or on what the workflow does. First what the workflow asks
-  (`Headset.questions`), so the run goes on without the owner: one question per step, its first sentence shown
-  and the rest under *More*, and the button is the answer: *It's done* for what to do first (plug the headset
+  the workflow, *Step 2 of 5* and a bar of steps. First what the workflow asks (`Headset.questions`), so the
+  run goes on without the owner: one question per step, its short text under its title, and the button is the
+  answer: *It's done* for what to do first (plug the headset
   in), *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from Settings: a kept password or key is
   never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi). A consent is no step: it stands
-  centred under the last step's summary, "By clicking Start below, I agree that …" (the ask's `consent`), with
-  *What this means* for its whole text, and the red start button gives it.
+  centred under the last step's summary, "By clicking Start below, I agree …" (the ask's `consent`) and its
+  text, and the red start button gives it.
   What the look shows already is not asked: a headset connected and answering skips *Connect your headset*.
-  Then, when an earlier run got somewhere, *Where should it start?*: *Go on where it stopped* (from the stage it
+  Then, when an earlier run got somewhere, *Where should it start?*, under one sentence on how the last run
+  ended (failed and why, stopped, cut off, finished; in which stage): *Go on where it stopped* (from the stage it
   reached), *Start over* or *From a stage* (a list of the stages). Last *Ready to start*: each answer with
   *Change*, where it starts, how long it takes and the consent, with *Cancel* and *Start*
   (*Continue* or *Retry* when it goes on). *Back* sits beside the main button on every step between. What is

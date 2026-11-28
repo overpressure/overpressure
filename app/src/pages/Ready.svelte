@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A workflow chosen, before it runs: its preparation in one card (Prepare): what it asks, where it starts when an
-     earlier run got somewhere, then a summary with Cancel and Start. One sentence at the top says how the last run
-     ended (failed and why, stopped, cut off, finished) or what the workflow does. What is done is not done again
-     unless its result is gone: each task's done check decides. -->
+     earlier run got somewhere (under how the last run ended: failed and why, stopped, cut off, finished, in which
+     stage), then a summary with Cancel and Start. What is done is not done again unless its result is gone: each
+     task's done check decides. -->
 <script lang="ts">
   import Prepare from "../components/Prepare.svelte";
   import { app, type Ready } from "../lib/app.svelte";
@@ -33,17 +33,20 @@
   const earlier = $derived(ready.earlier);
   const at = $derived(earlier ? when(earlier.at) : "");
   const cut = $derived(tasks.find((t) => t.status === "running"));
-  const where = $derived(tasks.find((t) => t.id === earlier?.task)?.title ?? cut?.title ?? "");
+  /** The stage the last run ended in: its task's (a task's own title means little next to the questions). */
+  const where = $derived(
+    shown.stages.find((s) => s.tasks.some((t) => t.id === (earlier?.task || cut?.id)))?.title ?? "",
+  );
 
-  /** The card's first sentence: how the last run ended, or what the workflow does. */
+  /** How the last run ended, over where the next one starts; "" before any run. */
   const context = $derived.by((): string => {
-    const inTask = where ? `, in “${where}”` : "";
+    const during = where ? ` during “${where}”` : "";
     if (complete) return `Every stage is done${earlier?.status === "done" && at ? `: it finished ${at}` : ""}.`;
     if (earlier?.status === "failed")
-      return `The last run failed ${at}${inTask}${earlier.error ? `: ${earlier.error}` : ""}.`;
-    if (earlier?.status === "stopped") return `The last run stopped ${at}${inTask}.`;
-    if (earlier?.status === "running" || (begun && !earlier)) return `The last run did not finish${inTask}.`;
-    return workflow?.summary ?? "";
+      return `The last run failed ${at}${during}${earlier.error ? `: ${earlier.error}` : ""}.`;
+    if (earlier?.status === "stopped") return `The last run stopped ${at}${during}.`;
+    if (earlier?.status === "running" || (begun && !earlier)) return `The last run did not finish${during}.`;
+    return "";
   });
 
   // After a failure the engine's words say "Press Retry": the button says so too.
