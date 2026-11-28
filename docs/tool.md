@@ -268,21 +268,21 @@ settings; the window's title bar names overpressure.
   mode. *Backups* lists the headset's backups on this computer, the newest first, each with its date and size,
   the way back (the one a restore writes) and another headset's marked: *Use* checks another of the headset's
   backups whole, with a bar, and then makes it the way back; each can be exported; *Delete* asks first and is
-  refused for the way back and for the headset's only backup; *Import…* adds one. A workflow that changes the headset, or one that ran before, opens the
-  run page ready to start (one that only looks starts at once): the status card says what it does, or how and
-  when its last run ended (failed and why, stopped, cut off, finished), that run's bar and the time left, with
-  *Start*, *Continue*, *Retry* after a failure, or *Install again* (every stage) once all are done; below, the
-  stages as that run left them, and a stage it reached offers *Run again from here*. What is done is not done
-  again unless its result is gone: each task's done check decides. What the workflow asks
-  (`Headset.questions`) is answered there first, so the run goes on without the owner, and the page is then one
-  card and nothing else: the headset and the workflow with the question's count, one sentence on the last run
-  (where it stopped or failed, and that it goes on from there) or on what the workflow does, and one question at
-  a time, its first sentence shown and the rest under *More*. The button is the answer: *It's done* for what to
-  do first (plug the headset in), the consent's own words in red, *Next* or *Skip* for a form (Wi-Fi and the SSH
-  key, filled in from Settings: a kept password or key is never shown, the start fills it in; *Keep it in
-  Settings* for the Wi-Fi). The last question's button starts the run. Under the card only *Back* and *What it
-  does*, which shows the stages; a stage chosen there runs again from it once the questions are answered. What the look shows already is not asked: a headset connected and answering skips *Connect your
-  headset*. *Retry* and *Start again* take the same answers again (in the app's memory only).
+  refused for the way back and for the headset's only backup; *Import…* adds one. A workflow that changes the headset, or one that ran before, opens its
+  preparation (one that only looks starts at once): one card and nothing else, a stepper with the headset and
+  the workflow, *Step 2 of 5* and a bar of steps, and on its first step one sentence on how the last run ended
+  (failed and why, stopped, cut off, finished) or on what the workflow does. First what the workflow asks
+  (`Headset.questions`), so the run goes on without the owner: one question per step, its first sentence shown
+  and the rest under *More*, and the button is the answer: *It's done* for what to do first (plug the headset
+  in), the consent's own words in red, *Next* or *Skip* for a form (Wi-Fi and the SSH key, filled in from
+  Settings: a kept password or key is never shown, the start fills it in; *Keep it in Settings* for the Wi-Fi).
+  What the look shows already is not asked: a headset connected and answering skips *Connect your headset*.
+  Then, when an earlier run got somewhere, *Where should it start?*: *Go on where it stopped* (from the stage it
+  reached), *Start over* or *From a stage* (a list of the stages). Last *Ready to start*: each answer with
+  *Change*, where it starts, how long it takes and whether it erases the headset, with *Cancel* and *Start*
+  (*Continue* or *Retry* when it goes on). *Back* sits beside the main button on every step between. What is
+  done is not done again unless its result is gone: each task's done check decides. *Retry* and *Start again*
+  on the run page take the same answers again (in the app's memory only).
 - **A run:** one column, read from the top. The status card names what happens now (the running task, its
   progress in words), the stage (*Stage 2 of 4*), a bar split into the stages, the share done, the time left
   from the plan's estimates and *Stop*. When the owner has something to do with the headset on the way (plug it in
