@@ -369,6 +369,12 @@ def close_released(
     return numbers
 
 
+def _write(path: Path, text: str) -> None:
+    """Write TEXT to PATH with LF line ends on every host (write_text takes newline only from Python 3.10)."""
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -405,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
             text = path.read_text(encoding="utf-8")
             today = args.today or dt.datetime.now(dt.timezone.utc).date()
             new = bump(args.kind, file_version(text, headset=headset), git("tag", "-l").split(), today)
-            path.write_text(write_version(text, new, headset=headset), encoding="utf-8", newline="\n")
+            _write(path, write_version(text, new, headset=headset))
             print(new)
             return 0
         if args.command == "check":
@@ -421,8 +427,8 @@ def main(argv: list[str] | None = None) -> int:
         text, changes = notes(args.tag, named)
         if args.api:
             text = f"{needs_line(args.api, args.tag)}\n\n{text}"
-        Path("notes.md").write_text(text, encoding="utf-8", newline="\n")
-        Path("CHANGELOG.md").write_text(changes, encoding="utf-8", newline="\n")
+        _write(Path("notes.md"), text)
+        _write(Path("CHANGELOG.md"), changes)
         # The release's title: the tag's first line (docs/releasing.md), else the name and version.
         print(own_words(args.tag)[0] or f"{args.title} {version.display(args.tag)}")
     except (ValueError, subprocess.CalledProcessError, OSError) as error:
