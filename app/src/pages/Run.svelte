@@ -37,6 +37,16 @@
   const headline = $derived(
     run.ask || run.instruct ? "Waiting for you" : (running?.title ?? stage?.title ?? "Starting"),
   );
+  /** The line under the headline, always there so that the card keeps its height: what the task reports, else
+   *  how long it usually takes. */
+  const detail = $derived.by((): string => {
+    if (stopping) return writing ? "A write under way finishes first." : "It stops at once.";
+    if (run.ask) return `${run.ask.title}: see below.`;
+    if (run.instruct) return `${run.instruct.title}: see below. The run goes on by itself.`;
+    if (running?.progress) return running.progress;
+    if (running?.estimate) return `Usually takes ${running.estimate}`;
+    return "Working…";
+  });
   const taskIds = $derived(new Set(run.stages.flatMap((s) => s.tasks.map((t) => t.id))));
   /** Notes of no task in the plan: they go under the status card. */
   const loose = $derived(run.notes.filter((n) => !taskIds.has(n.task)).slice(-3));
@@ -146,15 +156,7 @@
           <h2>
             {#if stopping}<Spinner size={16} /> Stopping…{:else}{headline}{/if}
           </h2>
-          {#if stopping}
-            <p class="detail">{writing ? "A write under way finishes first." : "It stops at once."}</p>
-          {:else if run.ask}
-            <p class="detail">{run.ask.title}: see below.</p>
-          {:else if run.instruct}
-            <p class="detail">{run.instruct.title}: see below. The run goes on by itself.</p>
-          {:else if running?.progress}
-            <p class="detail">{running.progress}</p>
-          {/if}
+          <p class="detail" class:quiet={!stopping && !run.ask && !run.instruct && !running?.progress}>{detail}</p>
         </div>
         <button class="btn secondary stop" disabled={stopping} onclick={() => stopDialog?.showModal()}
           ><Icon name="stop" /> Stop</button
@@ -365,6 +367,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .detail.quiet {
+    color: var(--muted);
   }
 
   .stop {
