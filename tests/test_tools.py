@@ -73,9 +73,11 @@ class ToolsTests(unittest.TestCase):
 
     def test_no_archive_for_this_host(self):
         tool = self.tool(b"x", host="darwin-arm64")
-        with mock.patch.object(tools, "host_key", return_value="linux-x86_64"):
-            with self.assertRaisesRegex(ValueError, "no thing 1.0 for linux-x86_64"):
-                tools.fetch(tool, log=lambda _l: None, opener=Opener(b""))
+        with (
+            mock.patch.object(tools, "host_key", return_value="linux-x86_64"),
+            self.assertRaisesRegex(ValueError, "no thing 1.0 for linux-x86_64"),
+        ):
+            tools.fetch(tool, log=lambda _l: None, opener=Opener(b""))
 
     def test_archives_fall_back_to_the_system(self):
         self.assertIs(tools.PLATFORM_TOOLS.archive("windows-arm64"), tools.PLATFORM_TOOLS.archives["windows"])

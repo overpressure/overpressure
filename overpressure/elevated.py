@@ -4,7 +4,7 @@
 Nothing it does needs them. The headset's USB access comes from the platform's drivers or udev rules
 (python -m overpressure doctor names them), and what a run writes into this folder (cache/, out/,
 backup/, devices/) would belong to the administrator, so the next ordinary run could not change it. The
-start scripts refuse the same way before they write anything. Two places are exempt, where nobody runs
+app refuses the same way before it starts its engine. Two places are exempt, where nobody runs
 it by hand: the build container, whose builds run as root inside it (overpressure/linux.py), and
 GitHub Actions, whose Windows runners always run as an administrator.
 """
@@ -49,32 +49,16 @@ def message(platform: str = sys.platform) -> str:
     """Return the refusal for @p platform: what is wrong, why, and how to start it instead."""
     if platform == "win32":
         how = (
-            "Close this window and start it again as your own user: double-click Install.cmd, not Run as"
-            " administrator (in a terminal: one that was not opened as administrator)."
+            "Start overpressure again as your own user, not with Run as administrator (in a terminal: one that"
+            " was not opened as administrator)."
         )
     else:
         how = (
-            "Start it again as your own user, without sudo: sh install.sh, or python -m overpressure in your own"
-            " terminal. For the headset's USB access, python -m overpressure doctor names the rules to add."
+            "Start it again as your own user, without sudo. For the headset's USB access, overpressure doctor"
+            " names the rules to add."
         )
     return (
         "overpressure does not run with administrator rights (Run as administrator, sudo or root). Nothing it"
         " does needs them, and what it writes into its folder would belong to the administrator, so later"
         f" runs could not change it. {how}"
     )
-
-
-def show(text: str) -> None:
-    """Show @p text in a dialog too, for the window started without a terminal; nothing when Tk is missing."""
-    try:
-        import tkinter as tk  # noqa: PLC0415  # only for this dialog
-        from tkinter import messagebox  # noqa: PLC0415  # only for this dialog
-    except ImportError:
-        return
-    try:
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror("overpressure", text, parent=root)
-        root.destroy()
-    except tk.TclError:  # no display
-        pass

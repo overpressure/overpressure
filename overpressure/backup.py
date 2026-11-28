@@ -40,11 +40,13 @@ import sys
 import tarfile
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import IO, TYPE_CHECKING, Callable
+from typing import IO, TYPE_CHECKING
 
 from . import holes, progress
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .headset import BackupSet, Headset
 
 #: The archive's first member: what it holds and for which headset.
@@ -393,7 +395,7 @@ def export_archive(bundle: BackupSet, codename: str, target: Path, say: Callable
         "identity": identity,
         "files": sorted(bundle.files),
         "settings": dict(bundle.settings),
-        "exported": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "exported": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
     }
     part = target.with_name(target.name + ".part")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -515,7 +517,7 @@ def import_archive(source: Path, codename: str, here: BackupSet, say: Callable[[
         verified_backup(folder, passes.count)
     else:
         if folder.exists():
-            folder = folder.with_name(f"{folder.name}-imported-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M%S}")
+            folder = folder.with_name(f"{folder.name}-imported-{dt.datetime.now(dt.UTC):%Y%m%d-%H%M%S}")
         passes.begin("Copying the backup onto this computer")
         _unpack(source, folder, manifest, here, names=meta.get("files", []), say=say, count=passes.count)
         passes.begin("Checking the imported backup")

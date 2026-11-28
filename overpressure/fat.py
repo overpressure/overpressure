@@ -25,8 +25,7 @@ if TYPE_CHECKING:
     import os
     from collections.abc import Iterator
     from types import TracebackType
-
-    from typing_extensions import Self  # typing's from Python 3.11 on
+    from typing import Self  # typing's from Python 3.11 on
 
 ENTRY = 32
 ATTR_VOLUME = 0x08

@@ -30,12 +30,12 @@
     "active": true,
     "targets": ["nsis", "deb", "appimage", "app", "dmg"],
     "icon": [
-      "../../overpressure/window/icons/app-32.png",
-      "../../overpressure/window/icons/app-128.png",
-      "../../overpressure/window/icons/app-256.png",
-      "../../overpressure/window/icons/overpressure.ico"
+      "icons/app-32.png",
+      "icons/app-128.png",
+      "icons/app-256.png",
+      "icons/overpressure.ico"
     ],
-    "windows": { "nsis": { "installMode": "currentUser" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" } }
   },
   "plugins": {
     "updater": {

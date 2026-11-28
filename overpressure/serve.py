@@ -30,15 +30,16 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, Callable, ClassVar, Union
+from typing import IO, Any, ClassVar
 
 from . import BUNDLED, CODE, appupdate, backup, carryover, catalogue, disclaimer, doctor, localconfig, progress, version
 from . import headset as headsets
+from .engines import BackupJob, ChildEngine, DemoBackupJob, DemoEngine
 from .headset import INSTALL, Found, Headset, Registry, discover
-from .window.advanced import DemoProcess, StepProcess, Steps, browse, demo_checks
-from .window.installer import BackupJob, ChildEngine, DemoBackupJob, DemoEngine
+from .steps import DemoProcess, StepProcess, Steps, browse, demo_checks
 
 #: The protocol's major and minor version: a new request or field raises the minor, a change the major.
 PROTOCOL = (0, 11)
@@ -51,7 +52,7 @@ DEFAULTS: dict[str, Any] = {"appearance": "system", "disclaimer_every_start": Tr
 KEY_KINDS = ("ssh-", "ecdsa-", "sk-")
 KEY_MOST = 16384  # a public key file is small; a larger one is something else
 #: How a run's engine is made: (codename, name, workflow) -> an engine (ChildEngine, DemoEngine, a test's fake).
-Engines = Callable[[str, str, str], Union[ChildEngine, DemoEngine]]
+Engines = Callable[[str, str, str], ChildEngine | DemoEngine]
 #: The demo's branches of a headset's repository, main first.
 DEMO_BRANCHES = ("main", "feat/assess", "fix/edl-drain")
 #: What the demo offers as published releases, newest first: (version, prerelease).
@@ -103,7 +104,7 @@ JOB_WORDS = {
     "step": "A step of Advanced mode",
 }
 #: A job's item: ("line", text) or ("exit", code).
-Item = tuple[str, Union[str, int]]
+Item = tuple[str, str | int]
 
 
 class RefusedError(Exception):

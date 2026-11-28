@@ -324,7 +324,7 @@ class EngineTests(unittest.TestCase):
             ):
                 try:
                     attempt()
-                except Failed as exc:  # noqa: PERF203  # each attempt is refused on its own
+                except Failed as exc:  # each attempt is refused on its own
                     refused.append(str(exc))
             ctx.run(["prog", "write"], stdin=values["password"].encode())
             msg = f"failed with {values['password']}"

@@ -26,11 +26,13 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import web
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from _typeshed import WriteableBuffer
 
 PAYLOAD_MAGIC = b"CrAU"
@@ -116,7 +118,7 @@ class HttpSource(Source):
         for attempt in range(ATTEMPTS):
             try:
                 return web.open_once(req, 60)
-            except urllib.error.HTTPError as exc:  # noqa: PERF203  # a retry loop
+            except urllib.error.HTTPError as exc:  # a retry loop
                 if exc.code < HTTP_SERVER_ERROR or attempt == ATTEMPTS - 1:  # 4xx will not get better by retrying
                     raise
                 self.log(f"  HTTP error ({exc}); retrying...")
@@ -151,7 +153,7 @@ class HttpSource(Source):
         while len(data) < length:
             try:
                 data += self._fetch_once(start + len(data), length - len(data))
-            except http.client.IncompleteRead as exc:  # noqa: PERF203  # a retry loop
+            except http.client.IncompleteRead as exc:  # a retry loop
                 if exc.partial:
                     data += exc.partial
                     failures = 0

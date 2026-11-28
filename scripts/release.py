@@ -409,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
             path = Path(args.version_file)
             headset = path.name == "headset.json"
             text = path.read_text(encoding="utf-8")
-            today = args.today or dt.datetime.now(dt.timezone.utc).date()
+            today = args.today or dt.datetime.now(dt.UTC).date()
             new = bump(args.kind, file_version(text, headset=headset), git("tag", "-l").split(), today)
             _write(path, write_version(text, new, headset=headset))
             print(new)

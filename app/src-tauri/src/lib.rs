@@ -6,7 +6,8 @@
 //! end ("close-requested"), which closes at once when nothing runs and asks the owner otherwise (`close_window`,
 //! `keep_window`); a second close goes through whatever the page does. `install_update` replaces the app with a
 //! newer release (update.rs). Closing closes the engine's stdin, which stops
-//! a run under way (after a write, never in one) and ends the engine.
+//! a run under way (after a write, never in one) and ends the engine. Started with arguments, the executable
+//! runs them as overpressure's command line instead (cli.rs).
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ use std::thread;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
+pub mod cli;
 mod update;
 
 /// The engine's stdin, and the process to wait for when the app ends.
@@ -28,14 +30,7 @@ struct Engine {
 /// The engine the app was installed with (scripts/bundle-app.py, shipped by `pnpm bundle`): its own Python and
 /// overpressure's root in the resources' `engine/`. None for a development build, which has neither.
 fn bundled(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
-    let dir = app.path().resource_dir().ok()?.join("engine");
-    let python = if cfg!(windows) {
-        dir.join("python").join("python.exe")
-    } else {
-        dir.join("python").join("bin").join("python3")
-    };
-    let root = dir.join("root");
-    (python.is_file() && root.join("overpressure").is_dir()).then_some((python, root))
+    cli::engine_in(&app.path().resource_dir().ok()?.join("engine"))
 }
 
 /// Which Python runs `python -m overpressure`, and where: OVERPRESSURE_PYTHON and OVERPRESSURE_ROOT when set,

@@ -1,5 +1,5 @@
 name: Bug report
-description: The installer, the window, the command line or the build tooling does not work as documented (a headset's own system goes to its repository).
+description: The app, the command line or the build tooling does not work as documented (a headset's own system goes to its repository).
 type: Bug
 body:
   - type: dropdown
@@ -7,7 +7,7 @@ body:
     attributes:
       label: Where
       options:
-        - Installer (window or command line)
+        - Installer (the app or the command line)
         - Downloading a headset or its update
         - Builds and host tooling
         - Other
@@ -30,7 +30,7 @@ body:
       label: Version
       description: >-
         `python -m overpressure --version` (overpressure's version, channel and commit), and the headset's
-        release (`python -m overpressure devices` or the window's headset page).
+        release (`overpressure devices` or the app's headset page).
     validations:
       required: true
   - type: input
@@ -43,8 +43,8 @@ body:
     attributes:
       label: Support bundle
       description: >-
-        The headset's support bundle, where it has one (the PICO 4: `python -m overpressure dev support-bundle`, or
-        the window's finished page). Identifiers are masked; it is plain text, so read it before attaching it. If
+        The headset's support bundle, where it has one (the PICO 4: `overpressure dev support-bundle`, or
+        the app's finished page). Identifiers are masked; it is plain text, so read it before attaching it. If
         the headset cannot be reached, or the problem comes before a headset is downloaded, say so.
     validations:
       required: false

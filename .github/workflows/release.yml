@@ -1,9 +1,9 @@
 # A release from its tag (docs/releasing.md): a pushed tag YYYY.M.PATCH[bN] runs every CI check on the
 # tagged commit (skipped when its tree passed on main already, except the headsets', whose own main and
 # releases move), then makes the GitHub release: the tag's subject as its title, the tag's own words and the
-# changelog since the release before as its notes, the source zip the start scripts install from, and its
-# checksum. No image, package or vendor file is attached: each headset is its own repository with its own
-# releases (overpressure/catalogue.py).
+# changelog since the release before as its notes; the app for each system follows (the app job). No image,
+# package or vendor file is attached: each headset is its own repository with its own releases
+# (overpressure/catalogue.py).
 name: Release
 on:
   push:
@@ -41,7 +41,7 @@ jobs:
         run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
       - name: The tag names pyproject.toml's version
         id: version
         run: |
@@ -65,23 +65,14 @@ jobs:
         run: |
           mkdir -p published && cp notes.md CHANGELOG.md published/
           python3 scripts/check-private.py --files published/notes.md published/CHANGELOG.md
-      - name: The source zip
-        run: |
-          name=${{ steps.version.outputs.name }}
-          git archive --format=zip --prefix="$name/" --add-file=CHANGELOG.md -o "$name.zip" "$GITHUB_REF_NAME"
-          sha256sum "$name.zip" > "$name.zip.sha256"
-          unzip -l "$name.zip" | tail -1
       - name: The release
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ steps.notes.outputs.title }}
         run: |
-          name=${{ steps.version.outputs.name }}
           flag=""
           [ "${{ steps.version.outputs.kind }}" = prerelease ] && flag=--prerelease
-          gh release create "$GITHUB_REF_NAME" $flag --verify-tag \
-            --title "$TITLE" --notes-file notes.md \
-            "$name.zip" "$name.zip.sha256"
+          gh release create "$GITHUB_REF_NAME" $flag --verify-tag --title "$TITLE" --notes-file notes.md
 
   # The app for each system with its bundled engine (docs/releasing.md#the-app), its update file signed with the
   # updater's key (the secret TAURI_SIGNING_PRIVATE_KEY, whose public half is tauri.conf.json's plugins.updater.pubkey). After the
@@ -120,7 +111,7 @@ jobs:
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         if: steps.key.outputs.present == 'true'
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.key.outputs.present == 'true'
         with:

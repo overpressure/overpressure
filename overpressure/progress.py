@@ -14,10 +14,10 @@ import contextlib
 import os
 import re
 import threading
-from typing import IO, TYPE_CHECKING, Callable
+from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
 
 PREFIX = "progress"
 CHUNK = 1 << 20

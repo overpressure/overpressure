@@ -123,19 +123,19 @@ Everything that is still open: [the issues]({{link to the repository's issues}})
 
 ## Install
 
-1. Download [overpressure](https://github.com/overpressure/overpressure/releases) and unpack it.
-2. Start it: double-click `Install.cmd` on Windows or `Install.command` on macOS, or run `sh install.sh` on Linux.
-3. Accept the disclaimer, choose the {{headset name}} and click **Download**.
-4. Click **Install** and follow the window. It checks your computer and the headset, backs the headset up, then
+1. Download [the overpressure app](https://github.com/overpressure/overpressure#quick-start) for your computer
+   and start it.
+2. Accept the disclaimer, add the {{headset name}} with **+** and open it.
+3. Click **Install** and follow the app. It checks your computer and the headset, backs the headset up, then
    installs. {{One sentence on what the owner does in between, e.g. switching on developer mode.}}
-5. When the window says so, unplug the headset and put it on.
+4. When the app says so, unplug the headset and put it on.
 
 **Upgrade** installs a newer release and keeps your data. **Restore to stock** brings {{stock system}} back from
 the backup. {{Headset-specific notes for the owner, e.g. what to do after the restore.}}
 
 ## If something goes wrong
 
-The window says what state the headset is in and what to do next; starting it again goes on where it stopped.
+The app says what state the headset is in and what to do next; starting it again goes on where it stopped.
 {{The headset's own way out, e.g. which buttons to hold.}} To report a problem,
 [open an issue]({{link to new issue}}) and attach the bundle **{{how to make the support bundle}}** makes; it
 leaves out your headset's serial numbers.

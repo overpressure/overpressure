@@ -33,11 +33,14 @@ import sys
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Callable
+from typing import TYPE_CHECKING
 
 from . import REPO, web
 from . import version as own_version
 from .headset import MANIFEST, api_problem, manifest, refusal
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 STABLE, BETA, PREVIEW = "stable", "beta", "preview"
 CHANNELS = (STABLE, BETA, PREVIEW)

@@ -91,11 +91,11 @@ def readme_problems(readme: str, template: str) -> list[str]:
         names = ", ".join(titles[1:])
         expected = ", ".join(title for title, _ in theirs[1:])
         return [*problems, f"its sections are {names}; the template's are {expected}"]
-    for (title, tables), (_, wanted) in zip(ours, theirs):
+    for (title, tables), (_, wanted) in zip(ours, theirs, strict=True):
         if len(tables) < len(wanted):
             problems.append(f"{title}: {len(tables)} table(s), the template has {len(wanted)}")
             continue
-        for table, rows in zip(tables, wanted):
+        for table, rows in zip(tables, wanted, strict=False):  # the template's tables first
             names = [row[0] for row in table]
             for index, row in enumerate(rows):
                 if index >= len(names) or not matches(row[0], names[index]):

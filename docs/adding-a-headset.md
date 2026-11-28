@@ -72,11 +72,11 @@ release as a development version, which a release's version pull request turns i
 `.overpressure`).
 
 **Releases.** An annotated tag that is `headset.json`'s version (`2026.12.0b0`) makes a GitHub release with
-the source zip (`git archive`, one top folder) and its `.sha256`, as overpressure's own releases have. A headset's
+the source zip (`git archive`, one top folder) and its `.sha256`. A headset's
 `release.yml` runs its CI on the tag, then calls overpressure's
 [headset-release.yml](../.github/workflows/headset-release.yml), which takes the codename and the name from
 `headset.json`, checks the tag, writes the notes, makes the release and closes the issues it brings.
-`python -m overpressure headset add CODENAME` and the window's Download take it from there
+`overpressure headset add CODENAME` and the app's *+* take it from there
 ([tool.md](tool.md#headsets-in-devices)).
 
 **CI.** A headset's `ci.yml` calls overpressure's [headset-ci.yml](../.github/workflows/headset-ci.yml) with its
@@ -89,7 +89,7 @@ tree that passed against the same `main` is not tested again. overpressure's CI 
 its releases that overpressure still runs, against every change of the generic code (the `headsets` job, its
 codename in the matrix and a required check of each). For a change both sides need, the headset's pull request
 passes `overpressure:` with the branch of overpressure's pull request while both are in review, and drops it
-before it merges, once overpressure's has. The workflows' pins agree: uv is the start scripts' version, and
+before it merges, once overpressure's has. The workflows' pins agree: uv is the app bundle's version, and
 setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../tests/test_workflows.py)).
 
 A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts: its
@@ -194,12 +194,12 @@ reaches every caller.
 
 ### What a headset may use
 
-A headset declares; overpressure draws and runs. A headset has no UI code: it never imports
-`overpressure.window`, Tk or CustomTkinter. The window builds every page from what the headset declares:
+A headset declares; overpressure draws and runs. A headset has no UI code: the app builds every page from what
+the headset declares:
 its steps, its plan's stages and tasks, the questions it asks, the notes it writes and its finished page.
 Interface 1 is what `overpressure.api.v1` exports: this list groups it by purpose and names the minor that added
 each part, and [the reference](api.md) lists every module and name with its signature. A headset's tests use the
-same (the command line and the window are overpressure's to test).
+same (the command line and the app are overpressure's to test).
 
 | What | Where |
 | --- | --- |

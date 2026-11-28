@@ -1,29 +1,30 @@
 # The tool
 
-`python -m overpressure` builds a headset's images and works on the headset: a window (the installer,
-and every step in its Advanced mode) and a command line with the same steps and every command of the
-headset.
+overpressure builds a headset's images and works on the headset: the app (its installer, and every step in its
+Advanced mode) and a command line with the same steps and every command of the headset. The app carries its own
+Python 3.12 with overpressure inside; its executable is the command line too (`overpressure doctor`). In a
+development checkout the same command line is `uv run python -m overpressure`.
 
 **TL;DR**
 
 | To | Run |
 | --- | --- |
-| install, as an owner | `Install.cmd` (Windows), `Install.command` (macOS) or `sh install.sh` (Linux) |
-| download a headset's release into `devices/`, or its update | `python -m overpressure headset add CODENAME [--channel beta\|preview \| --version V \| --branch NAME]`, `headset update CODENAME` |
-| see what this computer lacks | `python -m overpressure doctor` |
-| open the window | `python -m overpressure gui [--advanced]` |
-| install, upgrade or restore in a terminal | `python -m overpressure install`, `upgrade`, `restore` |
-| list, choose, export, import or delete the headset's backups | `python -m overpressure backup list\|use NAME\|export FILE\|import FILE\|delete NAME` |
-| save the logs for a bug report | the window's *Save logs…*, or `python -m overpressure support-bundle FILE` |
-| run a build's Linux side | `python -m overpressure container run -- CMD` |
-| list a headset's steps and commands | `python -m overpressure steps`, `python -m overpressure --help` |
+| install, as an owner | the app: its installer for Windows, macOS or Linux from the [releases](https://github.com/overpressure/overpressure/releases) |
+| use the command line | `overpressure COMMAND` (the app's executable, [The command line](#the-command-line)) |
+| download a headset's release into `devices/`, or its update | `overpressure headset add CODENAME [--channel beta\|preview \| --version V \| --branch NAME]`, `headset update CODENAME` |
+| see what this computer lacks | `overpressure doctor` |
+| install, upgrade or restore in a terminal | `overpressure install`, `upgrade`, `restore` |
+| list, choose, export, import or delete the headset's backups | `overpressure backup list\|use NAME\|export FILE\|import FILE\|delete NAME` |
+| save the logs for a bug report | the app's *Save logs*, or `overpressure support-bundle FILE` |
+| run a build's Linux side | `overpressure container run -- CMD` |
+| list a headset's steps and commands | `overpressure steps`, `overpressure --help` |
+| work on overpressure itself | a checkout: `uv run python -m overpressure`, `uv run python -m unittest` ([Development](#development)) |
 
-It is Python 3.9+ on the standard library, with pinned packages where they spare the owner an outside
-tool: brotli (the stock OTA), pyusb with libusb-package (EDL devices, Windows' USB network link), truststore
-(HTTPS verified by the system's own verifier, [Downloads](#downloads)), and Tk with CustomTkinter for the
-window. It runs on Windows, Linux and macOS, from the repository root, where
-the owner's settings (`settings.json`) and the private folders (`out/`, `cache/`, `assets/`, `backup/`) live
-([Settings](#settings)).
+It is Python 3.12+ on the standard library, with pinned packages where they spare the owner an outside tool:
+brotli (the stock OTA), pyusb with libusb-package (EDL devices, Windows' USB network link) and truststore (HTTPS
+verified by the system's own verifier, [Downloads](#downloads)). It runs on Windows, Linux and macOS. The owner's
+settings (`settings.json`) and the private folders (`out/`, `cache/`, `assets/`, `backup/`) live in the data root:
+the app's data folder, or a checkout's own root ([Settings](#settings), [Two roots](#the-app)).
 
 ## Headsets in devices/
 
@@ -63,11 +64,10 @@ python -m overpressure doctor
 ```
 
 lists what this computer has and lacks for the headset's workflow, grouped by what each part is needed
-for (the window, the headset, EDL, the builds, the extracted stock files), with a fix for anything
-missing. The exit status is 1 while something needed is missing; optional parts (Tk and CustomTkinter,
-pyusb and libusb-package, truststore, brotli while the brotli command is there) and warnings do not fail it. The
-checks only look: they install, build and change nothing. The window has the same as *Check dependencies*
-in Advanced mode.
+for (the headset, EDL, the builds, the extracted stock files), with a fix for anything missing. The exit
+status is 1 while something needed is missing; optional parts (pyusb and libusb-package, truststore, brotli while
+the brotli command is there) and warnings do not fail it. The checks only look: they install, build and change
+nothing. The app has the same as *Check dependencies* in Advanced mode.
 
 The builds' checks are the build container's ([Linux-root steps](#linux-root-steps)), for builds on this
 computer: optional, never missing, since a headset can build its own system (the PICO 4's installer does, and
@@ -91,7 +91,7 @@ python -m overpressure tools [NAME...]
 fetches the pinned platform-tools (adb, fastboot) and edl-ng into `cache/tools`, each archive checked by
 its SHA-256 ([overpressure/tools.py](../overpressure/tools.py)). A developer's override (the environment or
 a checkout's `.env`, [Settings](#settings)) takes precedence, then the fetched ones, then PATH. Only this
-command downloads them; the window has it as *Fetch the host tools*. Windows' USB network link needs no tool:
+command downloads them; Advanced mode has it as *Fetch the host tools*. Windows' USB network link needs no tool:
 it uses pyusb and libusb-package.
 
 ## Settings
@@ -129,8 +129,8 @@ the stock OTA, a headset's kernel and packages) goes through [overpressure/web.p
   trusts only the roots already in Windows' store, while Windows fetches a missing root the first time it
   needs one; GitHub's download hosts end at roots a computer may not have fetched yet (ISRG Root YR under ISRG
   Root X1, Sectigo's E46 under USERTrust ECC), and those downloads failed with "unable to get issuer
-  certificate". Python 3.9 has no truststore and verifies with the standard library; `doctor` says which one
-  runs. Every certificate is verified either way.
+  certificate". Without truststore (a development checkout without its packages) Python's own verifier runs;
+  `doctor` says which one. Every certificate is verified either way.
 - **A short outage** is tried again for two minutes, 2 s apart at first and up to 30 s: a failed or dropped
   connection, TLS, a name that doesn't resolve, and the answers 408, 429 and 5xx. Each try again is logged with
   its reason; any other answer fails at once.
@@ -193,211 +193,10 @@ python -m overpressure container run -- make test  # the host tests and every he
   `overpressure-aarch64` (as Ubuntu does: `aarch64-binfmt-P`, flags `POF`); it serves later containers
   until the host restarts. An arm64 engine needs none.
 
-## The window
+## The app
 
-```sh
-python -m overpressure gui              # the window: which headset, then its installer
-python -m overpressure gui --advanced   # the same, then Advanced mode
-python -m overpressure --device phoenix gui  # straight to the PICO 4, past the headset page
-python -m overpressure gui --demo       # fake engine, fake steps, fixed checks: nothing runs
-python -m overpressure gui --demo-fresh # the demo without its earlier run
-python -m overpressure gui --demo-headsets  # the demo with a fake second headset
-```
-
-The window ([overpressure/window/](../overpressure/window/__init__.py)) opens on *Which headset do you
-have?*, then has two views for the chosen headset: the installer and Advanced mode (every step). The link
-at the right of the header switches between them; whatever runs keeps running. Neither view does
-anything a terminal cannot: the installer is the engine's command line, and each step shows its command
-line. The look comes from design tokens in [theme.py](../overpressure/window/theme.py) (light and dark,
-body text at a contrast of at least 4.5:1, the system's UI font) and components in
-[kit.py](../overpressure/window/kit.py); the window opens at 1120×760 where the screen has room, at least
-900×600. The logo is its icon, from PNG renderings at the display's scaling, copied from
-[overpressure/brand](https://github.com/overpressure/brand) ([docs/logo](logo/README.md)).
-
-It needs Tk and [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) (`customtkinter==6.0.0`,
-the `gui` extra in `pyproject.toml`); the start scripts bring both, `uv sync --extra gui` too. Without them
-`gui` says how to get them and exits with 1; without a display, with 2.
-
-- **The disclaimer.** On every start the window is covered by *Before you go on*: the warranty is void,
-  nobody else is to blame, no warranty of any kind. *I accept* holds for every program the window starts;
-  *Close* closes it. It shows even when the environment has accepted it ([below](#the-command-line)).
-- **The headset page.** One card per headset of the catalogue, in plain words for owners who are not
-  technical, and with two things kept apart: the headset, and what overpressure keeps for it on this computer.
-  - **The headset:** its name, *Last used* on the one chosen last (listed first, with the page's main button),
-    and one line on it: *Install, update or restore it with the guided installer*, *Unfinished: continue from
-    Install where you left off* (read with `install --json --plan`, which runs nothing), *Installed with
-    overpressure*, or *No guided installer yet: expert tools only*. Its button is *Continue* for an unfinished
-    installation, else *Open*; a click on the card does the same.
-  - **Its support on this computer**, an inset panel titled *PICO 4 support on this computer*
-    ([`headsets.footer`](../overpressure/window/headsets.py)): the version there in the display spelling (*Version 2026.12.0 beta 2*, a preview's
-    *Version 2026.12.0 preview from 3 December 2026 (4d8f977)*, *kept at
-    this version* for a pinned one, *Developer copy · updated with Git* for a checkout), at most one status and
-    one action, and what that action changes. *Up to date*; *New version 2026.12.0 beta 3* with *Download 2026.12.0 beta 3*
-    (the recorded channel's newest; *Checking for updates* until read, nothing claimed offline, never for a
-    pinned version); *Downloading 2026.12.0 beta 3* with a progress bar; *Download failed* with the reason and *Try
-    again*. Every download says that only this computer changes: afterwards the headset is updated by opening
-    it and choosing *Upgrade*, and after a download the card says so again (*Your headset has not changed
-    yet*), or, after the first download, that the headset can be opened to install. A headset not downloaded
-    yet offers *Download PICO 4 support* (*Nothing on your headset changes*); one held in a version this
-    overpressure cannot run says *Needs a newer overpressure* and shows the version choice.
-
-  *Other versions* opens the version choice (*Newest stable*, *Newest beta*, *Preview (main, untested)*, then
-  each published release), with *Download* and a note that newest stable is recommended. A download runs
-  [`headset add`](#headsets-in-devices) on a thread and reads `devices/` again when it ends. The choice starts on
-  what the download recorded (its channel, or its pinned version), else on *Newest stable*, or *Newest beta*
-  while no stable release runs here. The headset chosen last is kept in `out/window.json`
-  (`{"last_headset": CODENAME}`), not in `.env`. Only `--device` skips the page; `OVERPRESSURE_DEVICE` does not.
-- **What to do.** A headset with more than the install ([workflows](#the-installer)) asks *What would you
-  like to do?*: one card per workflow, with an *erases the headset* pill where it erases, where it stopped
-  last time, or why it cannot run now (`Headset.workflow_problem`). When the headset runs another version than
-  the support on this computer (`installed_release` against `catalogue.identity`, never for a development
-  checkout), the *Upgrade* card says so: a *New version* pill, *Your headset runs 2026.12.0 beta 2. Upgrade brings it to
-  2026.12.0 beta 3, the version on this computer.*, and, when the upgrade can run, the page's main button; the headset
-  page's line then reads *Upgrade ready: your headset runs 2026.12.0 beta 2, this computer has 2026.12.0 beta 3* (an
-  unfinished run comes first). Below them, *Your backup* says where
-  the headset's backup is (`Headset.backup_set`) with *Export backup…* and *Import backup…*, which run
-  `python -m overpressure backup export|import FILE` as a child. Last, *Something went wrong?* with *Save logs…*
-  runs `python -m overpressure support-bundle FILE`: one zip for a bug report.
-- **The way back.** Every page after the headset page has a back link in the header (*‹ PICO 4* to the
-  headset's page of what to do, *‹ Headsets* to the headset page). It stops nothing and loses nothing.
-- **One thing at a time.** A step and the installer never run at once; starting one while the other runs,
-  or going back to the headset page, is refused with a message naming what runs.
-- **Closing** while something runs asks first: the installer stops as below, a step's program is ended.
-
-### The installer view
-
-The view runs `python -m overpressure install --json` as a child, renders its [events](#events) and writes
-the answers to its stdin; it does nothing itself.
-
-- **Layout.** Down the left, a ring with the share of the whole run done (each task weighed by its
-  estimate, a running one by its bar), the stages done in words, and the stages with their state; on the
-  right the current stage, its tasks with estimates and progress, and the engine's notes, in a column at most
-  760 points wide, centred. The action bar under it, in the same column, holds *Show details* (the child
-  programs' output, wrapped at the drawer's width) and one main button: *Start*, *Continue* after a stop,
-  *Retry* after a failure, *Stop* while it runs.
-- **Progress.** A running task has a bar and a status line under it. A task that reports its progress
-  fills the bar ("45% · 2:10 · about 3 min left"); one that does not follows its estimate up to 90%, then
-  the bar moves to and fro ("2:10 of about 20 min"); one without an estimate counts its time. The backup's
-  export and import show the same in their card.
-- **Before the first run** the window reads the plan (`install --json --plan`). After an earlier run the
-  first page is *Welcome back*: *Continue where you left off*, *Start over from…* (a stage; it says what is
-  forgotten and warns when a stage writes to the headset; runs `--restart STAGE`) and *Advanced mode*.
-- **Asks** appear as a card over the dimmed view: a consent, an action with *Done*, or a form (secret
-  fields masked, emptied when the card closes). Meanwhile Advanced mode's header link says *Installer
-  (waiting for you)*.
-- **The end.** After a workflow, the headset's page (`Headset.finished_page(workflow)`, for the install
-  `Headset.after_install()`; by default *Installed*, "Your headset is ready.") with its actions: another
-  workflow, or one of the headset's steps in Advanced mode. The PICO 4's after the install is *Unplug it
-  and put it on*, with *Upgrade later*, *Restore to stock* and *Get help*. After a failure: the error, where
-  the headset stands, what to do next, *Retry* and *Show details*.
-- **Stopping.** *Stop* asks first. A task that does not write stops now and changes nothing; a task that
-  writes to the headset finishes first. The view closes the engine's stdin and shows *Stopping…* until the
-  `finished` event, then what the engine says about the headset's state.
-
-### Advanced mode
-
-- **Steps**, in three groups: *Setup* (*Check dependencies*, *Fetch the host tools*), *Image* (the builds)
-  and *Headset* (flashing, connecting, checking, the way back). A step shows what it does, where it runs
-  (a Linux-root step: the build container), whether it writes to the headset, its parameters (text,
-  choice, path with *Browse*, flag) and the command line it will run, with *Copy*. Values are kept per
-  headset and step while the window is open. A Linux-root step's path outside the repository and
-  `/var/tmp` is refused before the run.
-- **Run** starts the step; its output goes below it and the status line says how it ended (*done*,
-  *failed* with its exit status, *stopped*). One step runs at a time. *Stop* ends it, asking first for a
-  step that writes. A step that writes to the headset asks before it starts, with its command line.
-- **Check dependencies** runs the [checks](#dependencies) when first shown and on *Check again*: a table
-  with each line's status (*ok*, *missing*, *warning*, *optional*) and the selected line's fix to copy.
-- A headset without an installer opens here.
-
-With `--demo` the engine, the steps and the checks are fakes: no headset, nothing runs, nothing is
-written. The fake engine starts as if an earlier run had done four stages; `--demo-fresh` starts with
-nothing done. `--demo-headsets` adds *Example headset*, which has no installer.
-
-### The start scripts
-
-An owner starts the window from the repository's root folder, without installing anything:
-
-| Script | Host | How |
-| --- | --- | --- |
-| `Install.cmd` | Windows (x64, arm64) | double-click; no administrator rights |
-| `Install.command` | macOS (Intel, Apple silicon) | double-click (the first time: right-click, *Open*); it runs `install.sh` |
-| `install.sh` | Linux (x86_64, aarch64) | `sh install.sh` |
-
-Each fetches [uv](https://docs.astral.sh/uv/) 0.13.4 into `cache/uv/`, checked against its pinned SHA-256
-(a mismatch deletes it and stops), and runs from the repository root
-
-```sh
-uv run --locked --no-dev --extra gui --managed-python --python 3.12 python -m overpressure gui
-```
-
-with `UV_CACHE_DIR=cache/uv-cache`, `UV_PYTHON_INSTALL_DIR=cache/python` and
-`UV_PROJECT_ENVIRONMENT=cache/venv`, so uv's Python 3.12 (which has Tk everywhere), CustomTkinter and the
-environment stay inside the folder. When the start fails, the terminal window stays open with the error.
-
-**Linux.** uv's Python brings a Tk built without Xft: bitmap fonts, and CustomTkinter's rounded corners and
-shapes, which it draws with a font, break. `install.sh` therefore takes the first system Python 3.9+ whose Tk
-draws with Xft (Tk 9 names its font system; a Tk 8.6 with Xft has `libXft` loaded) and runs uv with
-`--no-managed-python --python` it; without one it keeps uv's Python and says which package to install:
-`python3-tk` (Debian, Ubuntu, openSUSE), `python3-tkinter` (Fedora) or `tk` (Arch). The window prints the same
-note when its Tk draws without Xft.
-
-CI starts each script on its own system up to overpressure itself: with `OVERPRESSURE_START_CHECK` set it runs
-`python -m overpressure --version` instead of the window (GitHub Actions' Windows runners have administrator
-rights, which `Install.cmd` then does not refuse there).
-
-### A newer overpressure
-
-overpressure comes in three channels, as each headset does ([Headsets in devices/](#headsets-in-devices)):
-
-| Channel | What | Where |
-| --- | --- | --- |
-| stable | `YYYY.M.PATCH` (`2026.12.0`) | the release GitHub marks *Latest*, once there is one |
-| beta | `YYYY.M.PATCHbN` (`2026.12.0b3`), a pre-release | the newest release marked *Pre-release* |
-| preview | `main` | *Download ZIP* on the repository's page, or a clone |
-
-`python -m overpressure --version` says which one runs, in both spellings and with its commit:
-*overpressure 2026.12.0 beta 3 (2026.12.0b3, commit 0123abcd4567)*; a preview with its commit's time
-(*2026.12.0 preview from 3 December 2026 (4d8f977)*, `2026.12.0.dev202612031154`). A release zip carries the commit
-and its time ([overpressure/version.py](../overpressure/version.py)); a checkout asks git. Between releases `main`
-carries the next one's development version (`2026.12.0.dev0`), so a preview is never taken for the release before
-it ([releasing.md](releasing.md#versions)).
-
-A newer release unpacks into a folder of its own, beside the one before. What the owner made is in the earlier
-folder: the owner's settings (`settings.json`), what overpressure recorded about the headset (`out/records.json`;
-an older folder's `.env`, migrated on the way), the headset's backup (`backup/`, the way back to its own system), the installer's
-records (`out/install/`, which say what the headset runs), the headsets downloaded into `devices/`, and the
-files a headset's way back also needs (`Headset.backup_set`: the PICO 4's SSH key for its maintenance system).
-On its first start in a fresh folder the window finds the earlier one beside it and asks before it opens; *Yes*
-moves the backup (a rename on the same disk) and copies the rest, replacing nothing the new folder has, and
-the earlier folder gets a `MOVED.txt` that says where its backup went. The settings and records merge key by
-key, and where the earlier folder's programs came from (a tool of its own in its `cache/`) stays behind: the
-fetched tools count here. *No* is remembered
-(`out/carried-over.json`), and a checkout is never asked. `python -m overpressure carry-over [FOLDER]` does the
-same from a terminal ([overpressure/carryover.py](../overpressure/carryover.py)).
-
-### USB access on Linux
-
-adb, fastboot and edl-ng open the headset's USB device, which Linux lets a user
-open only through a udev rule. overpressure runs nothing as root: the doctor, and with it the installer's
-first stage, reads the installed rules (`overpressure/usbaccess.py` follows their matches, jumps and
-grants) for each of the headset's USB modes (`Headset.usb_modes()`). When one is missing it names the
-distribution's Android udev rules, which grant the logged-in user their devices: `android-udev` (Arch),
-`android-udev-rules` (Debian 13), `android-sdk-platform-tools-common` (Ubuntu), then `sudo udevadm trigger`.
-Where the package is there but lacks a mode (Ubuntu 24.04's lacks PICO OS), or no package is known, it gives
-the rule to add. Before adb, fastboot or EDL uses a connected headset, the installer checks the device itself
-and stops with the same fix, before anything is sent to it.
-
-A mode that carries a drive (`UsbMode.storage`) needs one rule more: udev watches every disk and processes it
-again whenever one is closed after a write, and on a drive the headset changes under it that loop can keep udev
-busy for good. NetworkManager waits for udev before it sets up a link,
-so the headset's USB network never comes up. The doctor checks that a rule turns that watch off
-(`OPTIONS+="nowatch"` for the mode's IDs and product string) and gives the rule to add to
-`/etc/udev/rules.d/70-overpressure.rules`. Better still, a headset offers no such drive (the PICO 4 offers none).
-
-## The app (in development)
-
-`app/` holds the window that replaces the CustomTkinter one: a web front end (Svelte 5, TypeScript, Vite; Inter
-bundled) in a Tauri 2 shell. Its Rust core starts [the app's server](#the-apps-server) and passes lines both
+`app/` is how owners use overpressure: a web front end (Svelte 5, TypeScript, Vite; Inter bundled) in a Tauri 2
+shell, with overpressure and its Python inside. Its Rust core starts [the app's server](#the-apps-server) and passes lines both
 ways; the web view has no shell or file access of its own. Its engine is the one it was installed with, else the
 `python` on PATH in the checkout it was built in; `OVERPRESSURE_PYTHON` and `OVERPRESSURE_ROOT` name another Python
 and overpressure folder. The installed app runs for real, the demo only with `OVERPRESSURE_APP_DEMO=1`; a
@@ -409,13 +208,12 @@ runs.
 [scripts/bundle-app.py](../scripts/bundle-app.py) first, which fills `src-tauri/engine/`, and ships it as the
 app's resources:
 
-- `python/`: uv's managed Python 3.12 (a python-build-standalone build), from the uv the start scripts pin
-  (Install.cmd, install.sh: its version and each system's SHA-256), with `uv.lock`'s packages, exported with
-  their hashes and installed with every hash required; without the standard library's tests, IDLE and Tk, which
-  the engine does not need (the doctor's Tk check then says the window's Tk is missing, which the app does not
-  use);
+- `python/`: uv's managed Python 3.12 (a python-build-standalone build), from the uv `bundle-app.py` pins (its
+  version and each system's SHA-256), with `uv.lock`'s packages, exported with their hashes and installed with every
+  hash required; without the standard library's tests, IDLE and Tk, which the engine does not need;
 - `root/`: what git tracks under `overpressure/`, `devices/__init__.py`, `pyproject.toml` (the version),
   `.env.example` and the licences, compiled to bytecode;
+- `bin/overpressure.exe` (Windows): the command line's console twin ([The command line](#the-command-line));
 - `bundle.json`: the Python's and the packages' versions, overpressure's commit, the files and bytes.
 
 The Python is relocatable, so the app runs it where it was installed, without the computer's own Python: no user
@@ -423,8 +221,8 @@ site-packages, no `PYTHONPATH` or `PYTHONHOME`. On Windows: Python 3.12.15 with 
 truststore, 59 MB in 2,300 files, overpressure 3 MB; the installer is about 16 MB.
 
 **Two roots.** overpressure's own files are `overpressure.CODE`; the owner's data (`settings.json`, `backup/`, `assets/`,
-`cache/`, `out/`, the headsets in `devices/`) is `overpressure.REPO`, the data root. In a checkout and a release's
-folder both are that folder, as ever. The app's engine is marked as such (`.bundled` in its root) and keeps its data
+`cache/`, `out/`, the headsets in `devices/`) is `overpressure.REPO`, the data root. In a checkout both are that
+folder. The app's engine is marked as such (`.bundled` in its root) and keeps its data
 where an update or an uninstall never reaches: on Windows `%LOCALAPPDATA%\overpressure-data` (the per-user installer
 installs into `%LOCALAPPDATA%\overpressure`, and its *delete app data* removes the app identifier's folder), on
 macOS `~/Library/Application Support/overpressure`, elsewhere `$XDG_DATA_HOME/overpressure`
@@ -433,9 +231,9 @@ with `CODE` on `PYTHONPATH`; `devices` imports from both roots, the data root's 
 `/work` as a checkout (the data root, overpressure's own files mounted read-only into it). The headsets are
 downloaded into the data root and found only there: they name their files relative to it. On its first start a
 fresh data root starts with its first setup, right after the disclaimer and before the headsets: it asks after the
-portable overpressure (the zip's folder), offering the one found in Downloads, on the desktop or in Documents (or a
-folder in one of them) or in the home folder, or the one the owner chooses; its backup moves over, the rest is
-copied, as [from a release's folder](#a-newer-overpressure). The search skips hidden folders and looks at one file
+earlier overpressure (a release's zip folder, from before the app), offering the one found in Downloads, on the
+desktop or in Documents (or a folder in one of them) or in the home folder, or the one the owner chooses; its backup
+moves over, the rest is copied ([An earlier overpressure](#a-newer-overpressure)). The search skips hidden folders and looks at one file
 per folder, well under a second in a full home folder, and runs beside the server's other requests.
 
 ```sh
@@ -445,7 +243,8 @@ pnpm check && pnpm test  # types and unit tests
 pnpm tauri dev           # the app's window: needs rustup (app/src-tauri/rust-toolchain.toml pins Rust) and, on
                          # Windows, the Visual Studio Build Tools' C++ workload
 pnpm tauri build --bundles nsis   # Windows' per-user installer, in src-tauri/target/release/bundle/
-pnpm bundle --bundles nsis        # the same with the bundled engine (scripts/bundle-app.py first; needs a python)
+pnpm bundle --bundles nsis        # the same with the bundled engine (scripts/bundle-app.py first, through uv; on
+                                  # Windows it builds the command line's twin with cargo)
 ```
 
 Its pages, each in light and dark and down to its smallest window:
@@ -455,8 +254,7 @@ settings; the window's title bar names overpressure.
 
 - **Welcome:** the disclaimer, with *Show this on every start*; unticked, it comes back with a new overpressure.
 - **First setup** (a first start, after the disclaimer): *Used overpressure before?*, while it looks for an
-  earlier overpressure; the folder it found with *Bring it over*, or *Choose its folder…*, or *Start fresh*. A
-  release's folder has it only when an earlier folder is beside it.
+  earlier overpressure; the folder it found with *Bring it over*, or *Choose its folder…*, or *Start fresh*.
 - **Headsets:** the headsets on this computer as tiles with their pictures from overpressure/brand, a newer
   release marked, a search once there are several. *+* adds one from the catalogue with its version: the newest
   stable, the newest beta or one release; folded away under *Developer options*, *A branch*: the newest commit
@@ -515,14 +313,62 @@ notes and *Update and restart*, which waits until nothing runs: the core
 ([update.rs](../app/src-tauri/src/update.rs)) reads the release's manifest (only from overpressure's own
 releases), downloads this system's update file with its progress, checks its signature against the key the app was
 built with ([releasing.md](releasing.md#the-app)), ends the engine, installs it (on Windows the installer runs
-without questions) and restarts. The owner's data stays in the data root. overpressure run from its folder is told
-of the release and opens its page; a build without the update key says that it cannot update itself.
+without questions) and restarts. The owner's data stays in the data root. A checkout is told of the release and
+opens its page; a build without the update key says that it cannot update itself.
+
+### A newer overpressure
+
+overpressure comes in three channels, as each headset does ([Headsets in devices/](#headsets-in-devices)):
+
+| Channel | What | Where |
+| --- | --- | --- |
+| stable | `YYYY.M.PATCH` (`2026.12.0`) | the release GitHub marks *Latest*, once there is one |
+| beta | `YYYY.M.PATCHbN` (`2026.12.0b3`), a pre-release | the newest release marked *Pre-release* |
+| preview | `main` | a clone (a development checkout) |
+
+`overpressure --version` says which one runs, in both spellings and with its commit:
+*overpressure 2026.12.0 beta 3 (2026.12.0b3, commit 0123abcd4567)*; a preview with its commit's time
+(*2026.12.0 preview from 3 December 2026 (4d8f977)*, `2026.12.0.dev202612031154`). The app's engine carries the
+commit ([overpressure/version.py](../overpressure/version.py)); a checkout asks git. Between releases `main`
+carries the next one's development version (`2026.12.0.dev0`), so a preview is never taken for the release before
+it ([releasing.md](releasing.md#versions)).
+
+**An earlier overpressure.** Before the app, overpressure came as a zip unpacked into a folder of its own, its data
+inside it: the owner's settings (`settings.json`), what overpressure recorded about the headset (`out/records.json`;
+an older folder's `.env`, migrated on the way), the headset's backup (`backup/`, the way back to its own system), the
+installer's records (`out/install/`, which say what the headset runs), the headsets downloaded into `devices/`, and
+the files a headset's way back also needs (`Headset.backup_set`: the PICO 4's SSH key for its maintenance system).
+The app's first setup brings that over ([The app](#the-app)): the backup moves (a rename on the same disk) and the
+rest is copied, replacing nothing the data root has, and the earlier folder gets a `MOVED.txt` that says where its
+backup went. The settings and records merge key by key, and where the earlier folder's programs came from (a tool
+of its own in its `cache/`) stays behind: the fetched tools count here. *Start fresh* is remembered
+(`out/carried-over.json`), and a checkout is never asked. `overpressure carry-over [FOLDER]` does the same from a
+terminal ([overpressure/carryover.py](../overpressure/carryover.py)).
+
+### USB access on Linux
+
+adb, fastboot and edl-ng open the headset's USB device, which Linux lets a user
+open only through a udev rule. overpressure runs nothing as root: the doctor, and with it the installer's
+first stage, reads the installed rules (`overpressure/usbaccess.py` follows their matches, jumps and
+grants) for each of the headset's USB modes (`Headset.usb_modes()`). When one is missing it names the
+distribution's Android udev rules, which grant the logged-in user their devices: `android-udev` (Arch),
+`android-udev-rules` (Debian 13), `android-sdk-platform-tools-common` (Ubuntu), then `sudo udevadm trigger`.
+Where the package is there but lacks a mode (Ubuntu 24.04's lacks PICO OS), or no package is known, it gives
+the rule to add. Before adb, fastboot or EDL uses a connected headset, the installer checks the device itself
+and stops with the same fix, before anything is sent to it.
+
+A mode that carries a drive (`UsbMode.storage`) needs one rule more: udev watches every disk and processes it
+again whenever one is closed after a write, and on a drive the headset changes under it that loop can keep udev
+busy for good. NetworkManager waits for udev before it sets up a link,
+so the headset's USB network never comes up. The doctor checks that a rule turns that watch off
+(`OPTIONS+="nowatch"` for the mode's IDs and product string) and gives the rule to add to
+`/etc/udev/rules.d/70-overpressure.rules`. Better still, a headset offers no such drive (the PICO 4 offers none).
 
 ## The installer
 
 ```sh
 python -m overpressure install                  # in a terminal: the stages as text, asks through the keyboard
-python -m overpressure install --json           # the window's engine: events on stdout, answers on stdin
+python -m overpressure install --json           # the app's engine: events on stdout, answers on stdin
 python -m overpressure install --plan           # the plan and what is done already; runs nothing
 python -m overpressure install --restart STAGE  # forget what was done from STAGE on, then run
 python -m overpressure upgrade                  # install --workflow upgrade: a new system, the data kept
@@ -607,7 +453,7 @@ event. Texts are plain words for the owner; stack traces go to the task's log fi
 | `log` | `task`, `line` | a line of a child program, or of the task itself: the details view |
 | `note` | `task`, `level` (`info` or `warning`), `text` | something the owner should know |
 | `ask` | `id`, `kind`, `title`, `text`, `fields` [{`name`, `label`, `secret`, `optional`}], `accept`, `decline` | the engine waits for the answer |
-| `finished` | `status` (`done`, `failed`, `stopped`), `task` (null when done), `error`, `where`; `offer` when the failure offers more than Retry (`import-backup`: the window shows *Import backup…*) | last, once |
+| `finished` | `status` (`done`, `failed`, `stopped`), `task` (null when done), `error`, `where`; `offer` when the failure offers more than Retry (`import-backup`: the app shows *Import backup…*) | last, once |
 
 **Progress lines.** A program a task runs reports how far it is with lines of its own on stdout
 (`overpressure.progress`): `progress 42%: writing super`, `progress 3/8: package pico4-monado` (three of
@@ -637,7 +483,7 @@ of the engine that is no event arrives as `output`. A job (a download, the backu
 a carry-over, a step) sends `job-line` {`line`}, `job-progress` {`fraction`, `text`} and last `job-ended` {`kind`, `code`,
 `error`}, each with `"job"`. One thing at a time: a run or a job refuses the next until it has ended.
 
-`--demo` runs nothing: the window's demo engine, steps, checks and backup jobs, a download that fetches nothing,
+`--demo` runs nothing: a demo engine, steps, checks and backup jobs, a download that fetches nothing,
 releases of its own, and an install as if an earlier run had done all but its last stage and stopped a day ago (`--demo-fresh`:
 nothing done). It treats a development checkout as a downloaded release, and offers carry-over from an earlier
 folder with `OVERPRESSURE_DEMO_CARRY_OVER=1`, and asks after one as the app's data folder does with `ask`. With
@@ -679,8 +525,20 @@ The end of stdin stops a run or a step under way and ends the server.
 
 ## The command line
 
+The app's executable is overpressure's command line: started with words after it, it runs them with the app's own
+Python (`python -m overpressure WORDS` in the engine beside it, [app/src-tauri/src/cli.rs](../app/src-tauri/src/cli.rs))
+in the terminal it was started from and ends with their exit status; without words it opens the app.
+
+| System | The command |
+| --- | --- |
+| Windows | `overpressure` in any new terminal: the installer puts the console twin (`engine\bin\overpressure.exe`, [app/src-tauri/cli](../app/src-tauri/cli/src/main.rs)) on the user's `PATH` and takes it off again when the app is removed ([hooks.nsh](../app/src-tauri/windows/hooks.nsh)), since a windowed program cannot hold a terminal |
+| macOS | `/Applications/overpressure.app/Contents/MacOS/overpressure`, or an alias of it |
+| Linux | the AppImage itself (`./overpressure_*.AppImage doctor`), or `overpressure` from the deb |
+
+In a development checkout it is `uv run python -m overpressure` (Python 3.12 or newer).
+
 ```text
-python -m overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...]
+overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...]
 
   --version            this overpressure: its version, channel and commit
   carry-over [FOLDER]  the settings, backup and installer records from the earlier overpressure folder
@@ -689,13 +547,11 @@ python -m overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS..
   headset update CODENAME
                        the headsets there are, their releases, one downloaded into devices/ (a branch: a preview
                        of it; one in development: branches only), its newer one
-  gui [--advanced] [--demo | --demo-fresh] [--demo-headsets]
-                       the window: the installer, and every step in its Advanced mode
   serve --json [--demo]
                        the engine as a server for the app: requests, answers and events as JSON lines
   steps                the headset's steps and their command lines
   run STEP [NAME=VALUE...]
-                       a step with parameters, as the window runs it
+                       a step with parameters, as the app's Advanced mode runs it
   ram-boot [IMAGE]     boot an image from RAM with fastboot boot, where the bootloader allows it
   install [--workflow KEY] [--json] [--plan] [--restart STAGE]
                        the installer: the headset's stages in order, resumable
@@ -716,13 +572,13 @@ python -m overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS..
 ```
 
 The headset is `--device`, else `OVERPRESSURE_DEVICE` (environment or `.env`), else the only one in
-`devices/`; `gui` asks on its headset page unless `--device` names one. Without arguments it lists the
-headset's commands; `COMMAND --help` shows a command's options. With the PICO 4:
+`devices/`. Without arguments it lists the headset's commands; `COMMAND --help` shows a command's options. With
+the PICO 4:
 
 ```sh
-python -m overpressure run stage1 firmware=5.13.7-global-seko   # a step, as the window runs it
-python -m overpressure build --firmware 5.13.7-global-seko      # the same through its command
-python -m overpressure dev check
+overpressure run stage1 firmware=5.13.7-global-seko   # a step, as Advanced mode runs it
+overpressure build --firmware 5.13.7-global-seko      # the same through its command
+overpressure dev check
 ```
 
 **Its output is UTF-8** on every host, also redirected to a file or a pipe, where Python on Windows would
@@ -745,13 +601,12 @@ The same commands refuse to start (exit status 1) on a computer that runs on its
 `/sys/class/power_supply`, macOS's `pmset -g batt`). On mains, without a battery, or when the state cannot
 be read, they go on.
 
-**Never with administrator rights.** Every command, and the window, refuses to start (exit status 1)
+**Never with administrator rights.** Every command, and the app's engine, refuses to start (exit status 1)
 with administrator rights: Run as administrator on Windows (an elevated token), `sudo` or root on Linux
 and macOS ([overpressure/elevated.py](../overpressure/elevated.py)). The error says how to start it
-instead; the window shows it in a dialog too. Nothing overpressure does needs those rights (the headset's
-USB access comes from drivers or udev rules, `doctor`), and what it writes into its folder would belong
-to the administrator. The start scripts (`Install.cmd`, `install.sh`, `Install.command`) refuse the same
-way before they write anything. It runs where nobody starts it by hand: inside the build container, where
+instead. Nothing overpressure does needs those rights (the headset's USB access comes from drivers or udev
+rules, `doctor`), and what it writes into its folder would belong to the administrator. It runs where nobody
+starts it by hand: inside the build container, where
 its builds run as root, and on GitHub Actions (`GITHUB_ACTIONS=true`), whose Windows runners always run as
 an administrator.
 
@@ -764,15 +619,16 @@ an administrator.
 | [overpressure/headset.py](../overpressure/headset.py) | `SUPPORTED`, `API` and `RETIRED`, the headset interface's versions; `headset.json` read and checked; `Headset` (`Info`, `commands()`, `steps()`, `dependencies()`, `usb_modes()`, `ram_boot()`, `install_plan()`, `workflows()`, `plan()`, `workflow_problem()`, `after_install()`, `finished_page()`, `backup_set()`, `adopt_backup()`, `settle_files()`, `touches()`), `Command`, `Step`, `Param`, `Workflow`, `BackupSet`, `AfterInstall`, `Action`, the registry |
 | [overpressure/install.py](../overpressure/install.py) | the install engine: `Stage`, `Task`, `Ask`, the `Context` a task gets, the state, the lock, the events, `install`, `upgrade` and `restore` |
 | [overpressure/disclaimer.py](../overpressure/disclaimer.py), [power.py](../overpressure/power.py) | the disclaimer and the gate before a command that touches the headset (`--accept-disclaimer`, `OVERPRESSURE_ACCEPT_DISCLAIMER`); this computer's power: a battery below 30 % refuses those commands (Windows, Linux and macOS readers) |
-| [overpressure/elevated.py](../overpressure/elevated.py) | administrator rights (an elevated token, root outside a container; not on GitHub Actions) refuse every command and the window |
+| [overpressure/elevated.py](../overpressure/elevated.py) | administrator rights (an elevated token, root outside a container; not on GitHub Actions) refuse every command and the app's engine |
 | [overpressure/runner.py](../overpressure/runner.py) | the process a step is on this host (a Linux-root step's in the build container), its display, running and stopping it |
 | [overpressure/__main__.py](../overpressure/__main__.py) | the command line |
 | [overpressure/serve.py](../overpressure/serve.py) | the engine as a server for the app ([The app's server](#the-apps-server)): its requests, the settings, the disclaimer, runs and jobs (downloads, the backup, the logs, steps) with their events, the demo's fakes |
-| [overpressure/window/](../overpressure/window/__init__.py) | the window (CustomTkinter). Models without widgets: `installer.py` (the engine's events as stages and asks; the child and demo engines), `advanced.py` (the steps, their values and command lines, the checks), `headsets.py` (the headset page, its plan probes, `out/window.json`, the demo's second headset). Widgets: `app.py` (the header, the installer view, the panels), `advanced_view.py`; `theme.py` the design tokens and fonts, `kit.py` the components, `logo.py` the logo's renderings (`icons/`) |
+| [overpressure/engines.py](../overpressure/engines.py) | the app's child processes: the install engine (`ChildEngine`), a backup's export, import or check and the logs (`BackupJob`), and the demo's fakes (`DemoEngine`, `DemoBackupJob`) |
+| [overpressure/steps.py](../overpressure/steps.py) | Advanced mode's model: the steps, their values and command lines, a Linux-root step's paths, a step's program and the demo's, the demo's checks |
 | [overpressure/appupdate.py](../overpressure/appupdate.py) | The app's own updates: the newest release on its channel that carries the app |
 | [overpressure/carryover.py](../overpressure/carryover.py) | A newer overpressure's folder takes the owner's data from the one beside it |
 | [overpressure/lp.py](../overpressure/lp.py) | `super`'s logical partitions: the metadata Android's dynamic partitions use |
-| [overpressure/progress.py](../overpressure/progress.py) | The progress lines a child program prints, which the installer and the window show as bars |
+| [overpressure/progress.py](../overpressure/progress.py) | The progress lines a child program prints, which the installer and the app show as bars |
 | [overpressure/version.py](../overpressure/version.py) | This overpressure's version in the tags' spelling, its channel and commit (`--version`) |
 | [overpressure/localconfig.py](../overpressure/localconfig.py) | each headset's settings with its own key prefix, in layers: defaults, the records (`out/records.json`), the owner's (`settings.json`), a developer's `.env` and the environment; the one-time migration of an earlier `.env`; `DeviceSettings`, what every Qualcomm Android headset names |
 | [overpressure/fastboot.py](../overpressure/fastboot.py) | flashing an image sparse above a size, raw below; a restart into the bootloader that returns once its new session is listed; the RAM boot: `fastboot boot` with the headset's checks, never a write |
@@ -805,7 +661,7 @@ and the next normal boot starts whatever the partitions hold, so it is the first
 headset. The image must be an Android boot image; the headset is brought into fastboot if needed and must
 be the only device there; its bootloader must report unlocked; then `fastboot boot` and a bounded wait
 until the image answers. The headset says how each of these looks for it
-([adding-a-headset.md](adding-a-headset.md#ram-boot)), and the window shows the step where it has one.
+([adding-a-headset.md](adding-a-headset.md#ram-boot)), and Advanced mode shows the step where it has one.
 
 A bootloader without `fastboot boot` ("unknown command" after the transfer) ends it as *refused* (exit
 status 3), apart from a failure (1): nothing was written and the headset stays in fastboot. It never falls
@@ -814,7 +670,7 @@ back to flashing.
 ## How a step runs
 
 A step is a command line: a command of the headset (`python -m overpressure --device CODENAME ...`) or a
-script in the headset's folder. A step that works in the window works in a terminal, and the other way
+script in the headset's folder. A step that works in Advanced mode works in a terminal, and the other way
 round.
 
 ## Development
@@ -832,10 +688,10 @@ make format                    # ruff format, ruff check --fix
 
 ruff runs every rule (`select = ["ALL"]`, line length 120). `pyproject.toml` turns off only what conflicts:
 two incompatible docstring rules, the formatter's trailing commas, pytest's assertion style (the tests are
-unittest) and one `with` for several contexts (Python 3.9). Tests need no docstrings or return
+unittest). The target is Python 3.12, the app's. Tests need no docstrings or return
 annotations, and `print` is allowed outside the tests. Any other exception is a `# noqa: RULE` with its
 reason. The headsets' own programs are packages in overpressure/packages, whose builds run their tests.
 
 A headset's folder is outside this repository's Git, and `ruff`/`ty` skip it when run on `.`; name it
-(`uv run ruff check devices/phoenix`, `uv run ty check devices/phoenix`) and run its tests with `python -m
-unittest discover -t . -s devices/phoenix/tests`. `python -m unittest` from the root runs them too.
+(`uv run ruff check devices/phoenix`, `uv run ty check devices/phoenix`) and run its tests with `uv run python -m
+unittest discover -t . -s devices/phoenix/tests`. `uv run python -m unittest` from the root runs them too.

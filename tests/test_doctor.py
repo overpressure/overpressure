@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.metadata
 import io
 import json
 import os
@@ -117,18 +116,9 @@ class DoctorTests(unittest.TestCase):
         # Without pyusb the system's own listing counts EDL devices.
         self.assertEqual(missing["pyusb and libusb-package"].status, doctor.OPTIONAL)
         self.assertIn("brotli (Python)", [c.name for c in doctor.host_checks(FakeHost())])
-        # Without truststore Python's own verifier checks HTTPS (Python 3.9 has no truststore).
+        # Without truststore Python's own verifier checks HTTPS.
         self.assertEqual(missing["truststore (Python)"].status, doctor.OPTIONAL)
         self.assertEqual(checks(modules=("truststore",))["truststore (Python)"].status, doctor.OK)
-
-    def test_the_window_needs_customtkinter_and_the_command_line_does_not(self):
-        with mock.patch("importlib.metadata.version", side_effect=importlib.metadata.PackageNotFoundError):
-            missing = doctor.window_check()
-        self.assertEqual((missing.status, missing.needed_for), (doctor.OPTIONAL, "the window"))
-        self.assertIn("uv sync --extra gui", missing.fix)
-        with mock.patch("importlib.metadata.version", return_value="6.0.0"):
-            self.assertEqual(doctor.window_check(), doctor.Check("CustomTkinter", "the window", doctor.OK, "6.0.0"))
-        self.assertIn("CustomTkinter", [c.name for c in doctor.host_checks(FakeHost())])
 
     def test_the_build_container_checks_the_engine_the_image_and_the_handler(self):
         def found(**kw: object) -> dict[str, doctor.Check]:

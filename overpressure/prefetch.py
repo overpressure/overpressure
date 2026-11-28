@@ -26,7 +26,8 @@ import re
 import tarfile
 import time
 import urllib.request
-from typing import IO, TYPE_CHECKING, Callable
+from collections.abc import Callable
+from typing import IO, TYPE_CHECKING
 
 from . import progress, web
 from .pacman import Database, Download, closure, latest, lock, repositories

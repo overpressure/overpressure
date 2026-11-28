@@ -20,10 +20,13 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING
 
 from . import bootimg, sparse
 from .process import Clock, Timing, until
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 #: A wait for fastboot that ran out. A headset showing its fastboot screen is sometimes not seen by the computer
 #: after the reboot into it (the USB link does not come up); unplugging and plugging the cable in brings it.

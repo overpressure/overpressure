@@ -298,7 +298,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `ncm_checks(host: Host, settings: DeviceSettings) -> list[Check]`: Windows only: the Python with pyusb and libusb-package, and UsbDk behind it.
 - `link_check(host: Host, gadget: usblink.Gadget, needed_for: str = HEADSET, found: Sequence[usblink.Link] | None = None) -> list[Check]`: Linux only, while the headset's own system is plugged in: its USB network link has the headset's lease.
 - `usb_check(host: Host, modes: Sequence[usbaccess.UsbMode], needed_for: str = HEADSET, *, dirs: Sequence[Path] = usbaccess.RULE_DIRS, release: Path = usbaccess.OS_RELEASE, groups: Iterable[str] | None = None) -> list[Check]`: Linux only: check that the installed udev rules let this user open each of the headset's USB @p modes.
-- `window_check() -> Check`: Check CustomTkinter, which the window needs beside Tk (the gui extra).
+- `window_check() -> Check`: Return that no window toolkit is needed: the app draws its own (kept for headset interface 1, unused).
 - `PACKAGE_FIX`: The pinned packages (pyproject.toml) and what works without them.
 - `package_checks(host: Host) -> list[Check]`: Check the pinned Python packages: brotli for the stock OTA, pyusb with libusb for EDL devices, truststore.
 - `host_checks(host: Host) -> list[Check]`: Return the checks every headset's workflow shares.
@@ -659,7 +659,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `completed(self, task: str) -> bool`: Tell whether the task @p task is done or skipped, in this run or an earlier one.
 - `replug(what: str, seconds: float) -> Ask`: Return the ask after a wait for @p what that ran out after @p seconds: plug the headset in again.
 - `link_ask(problem: str) -> Ask`: Return the ask for a USB link that is up without the headset's address (usblink.problem's @p problem).
-- `replug_until(ctx: Context, what: str, seconds: float, operation: Callable[[], T], *, modes: Sequence[usbaccess.UsbMode] = (), link: Callable[[], str] | None = None) -> T`: Wait for @p what as process.until() does; when @p seconds run out, ask for a replug, then wait anew.
+- `replug_until[T](ctx: Context, what: str, seconds: float, operation: Callable[[], T], *, modes: Sequence[usbaccess.UsbMode] = (), link: Callable[[], str] | None = None) -> T`: Wait for @p what as process.until() does; when @p seconds run out, ask for a replug, then wait anew.
 - class `Engine`: Runs a plan: events to a UI, the state file, the lock, the tasks' logs.
   - `plan_event(self) -> dict`: Return the plan as its event.
   - property `state_path(self) -> Path`: Return the state file.
@@ -798,7 +798,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `save_owner_settings(values: Mapping[str, object], root: Path | None = None) -> None`: Set VALUES in the owner's settings file, keeping the rest of it.
 - `record(values: Mapping[str, str], root: Path | None = None) -> None`: Record VALUES by key: an owner setting goes to the owner's settings, the rest to the records.
 - `update(values: Mapping[str, str], path: Path | None = None, example: Path | None = None) -> None`: Record VALUES (record()); given a .env PATH, set KEY=VALUE lines there instead, keeping the rest.
-- `load(cls: type[S] = Settings, path: Path | None = None, environ: Mapping[str, str] | None = None) -> S`: Return the settings of class @p cls: the defaults, the records, the owner's, then .env and the environment.
+- `load[S: "Settings"](cls: type[S] = Settings, path: Path | None = None, environ: Mapping[str, str] | None = None) -> S`: Return the settings of class @p cls: the defaults, the records, the owner's, then .env and the environment.
 - `migrate(env: Path, root: Path | None = None) -> list[str]`: Move what an earlier overpressure kept in the .env ENV into ROOT's records and owner's settings.
 - `retire(root: Path | None = None) -> Path | None`: Migrate the .env an earlier overpressure wrote in ROOT, once, and keep it as .env.old; return that.
 - `take_over(cls: type[Settings], root: Path | None = None) -> list[str]`: Move what an earlier release of the headset CLS kept in the shared backup/ and assets/ into its own folders.
@@ -870,7 +870,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `size: int`
   - `sha256: str`
 - `read_pinned(item: PinnedMember, log: Callable[[str], None] = print) -> bytes`: Return a pinned member's data, read from its zip over HTTP ranges (CRC-32 checked, not yet the hash).
-- `fetch_pinned(item: P, path: Path, log: Callable[[str], None] = print, read: Callable[[P], bytes] | None = None) -> Path`: Put a pinned member at @p path unless it is there already; return the path.
+- `fetch_pinned[P: PinnedMember](item: P, path: Path, log: Callable[[str], None] = print, read: Callable[[P], bytes] | None = None) -> Path`: Put a pinned member at @p path unless it is there already; return the path.
 - `fetch_boot_image(location: str, cache_dir: str | None = None, log: Callable[[str], None] = print, partition: str = "boot") -> bytes`: Return the raw stock boot.img, or another partition's image such as recovery's.
 - `parse_rangeset(text: str) -> list[tuple[int, int]]`: Return a transfer list's range set ("4,0,10,20,30": two ranges) as (first, end) block pairs.
 - `apply_transfer_list(transfer_list: str, new_data: IO[bytes], out: IO[bytes]) -> int`: Rebuild a partition image from a full OTA's transfer list and its decompressed new data.
@@ -1025,7 +1025,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - class `Clock` (@dataclass): The time a wait uses; tests pass a fake one.
   - `monotonic: Callable[[], float] = time.monotonic`
   - `sleep: Callable[[float], None] = time.sleep`
-- `until(what: str, seconds: float, operation: Callable[[], T], clock: Timing, interval: float = 3) -> T`: Return @p operation's result once it returns.
+- `until[T](what: str, seconds: float, operation: Callable[[], T], clock: Timing, interval: float = 3) -> T`: Return @p operation's result once it returns.
 
 ## progress
 

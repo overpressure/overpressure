@@ -282,7 +282,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("scripts/release.py check", workflow)
         self.assertIn("scripts/release.py notes", workflow)
         self.assertIn("check-private.py --files", workflow)
-        self.assertIn("git archive", workflow)
+        self.assertNotIn("git archive", workflow)  # no source zip: the app is the way in
         for private_suffix in (".img", ".tar.zst", ".bin", ".elf", ".mbn"):
             self.assertNotIn(private_suffix, workflow)
 

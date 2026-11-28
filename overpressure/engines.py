@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Unlicense
-"""The installer view's model and engines: the install engine's events as stages, one main button at a time.
+"""The app's child processes: the install engine, a backup's export, import or check, the logs, and the demo's fakes.
 
-The window draws and asks; it does nothing itself. It runs ``python -m overpressure install
---json`` as a child, reads its events (docs/tool.md, "The installer") line by line on a thread
-and answers its asks on the child's stdin, so whatever the window does a terminal does too, and
-the engine alone decides when it is safe to stop. Nothing here needs Tk or CustomTkinter: tests
-feed the model lines, and app.py draws it.
+The app's server (serve.py) runs ``python -m overpressure install --json`` as a child (ChildEngine), reads its
+events (docs/tool.md, "The installer") line by line on a thread and answers its asks on the child's stdin, so
+whatever the app does a terminal does too, and the engine alone decides when it is safe to stop. A backup job
+runs ``python -m overpressure backup`` or ``support-bundle`` the same way. --demo's fakes (DemoEngine,
+DemoBackupJob) send the same lines without touching anything.
 """
 
 from __future__ import annotations
 
-import collections
 import contextlib
 import json
 import os
@@ -19,416 +18,22 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Union
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from overpressure import REPO, progress
 from overpressure.headset import INSTALL
 from overpressure.install import STOPPED_BETWEEN, STOPPED_NOTHING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
 #: Task states as the engine sends them; skipped means its output was already there.
 PENDING, RUNNING, DONE, SKIPPED, FAILED = "pending", "running", "done", "skipped", "failed"
-FINISHED = (DONE, SKIPPED)
-LOG_LINES = 2000  # the details view keeps the last lines only
-#: How the details view tells a task's status change; a task done before this run is "done earlier".
-STATUS_WORDS = {RUNNING: "started", DONE: "done", SKIPPED: "already there, skipped", FAILED: "failed"}
-STOP_GRACE = 5.0  # seconds a stopped engine gets to exit by itself before it is ended
+
 STOPPED = "stopped"
-#: The window's question before it stops the engine, by what runs: the question, then each answer.
-STOP_TITLE = "Stop the installer?"
-STOP_NOW = "It stops now; nothing on the headset changes. Starting again picks up here."
-STOP_AFTER_WRITE = "This step writes to the headset and finishes first; the installer stops right after."
+
 #: An engine's queue item: ("line", text) or ("exit", return code), also a step's program's.
-Item = tuple[str, Union[str, int]]
-
-
-@dataclass
-class Task:
-    """One task of a stage, as the plan names it, and its state as the events say."""
-
-    id: str
-    title: str
-    estimate: str = ""
-    writes: bool = False
-    status: str = PENDING
-    fraction: float | None = None  # the last progress event's fraction; None while unknown
-    progress: str = ""  # the last progress event's text
-    seconds: float | None = None  # what the estimate stands for, its upper end; None without one
-    started: float | None = None  # the model's clock when it began running
-
-
-#: Where a bar that follows the estimate stops and moves to and fro: how long is left stays vague.
-ESTIMATE_CAP = 0.9
-#: What a task without an estimate weighs in the whole run's share: a short one.
-UNESTIMATED = 10.0
-
-
-def bar_state(task: Task, now: float) -> tuple[float | None, str]:
-    """Return how a running task's bar stands: its share (None: to and fro) and the status line under it.
-
-    A task that reports its progress shows it, with the time it has run and, once that says
-    something, what is left; another one follows its estimate up to ESTIMATE_CAP; one without
-    either counts its time.
-    """
-    elapsed = 0.0 if task.started is None else max(now - task.started, 0.0)
-    ran = progress.clock(elapsed)
-    if task.fraction is not None:
-        status = f"{task.fraction:.0%} · {ran}"
-        if 0.05 <= task.fraction < 1 and elapsed >= 20:  # noqa: PLR2004  # too early to say before
-            status += f" · about {progress.duration(elapsed * (1 - task.fraction) / task.fraction)} left"
-        return task.fraction, status
-    if task.seconds:
-        share = elapsed / task.seconds
-        return (share if share < ESTIMATE_CAP else None), f"{ran} of {task.estimate}"
-    return None, ran
-
-
-@dataclass
-class Stage:
-    """One of the plan's stages and its tasks."""
-
-    id: str
-    title: str
-    summary: str = ""
-    tasks: list[Task] = field(default_factory=list)
-    notes: list[tuple[str, str]] = field(default_factory=list)  # (level, text) of its tasks' notes
-
-    @property
-    def status(self) -> str:
-        """Return the stage's state for the stepper: failed, done, running (begun) or pending."""
-        states = [t.status for t in self.tasks]
-        if FAILED in states:
-            return FAILED
-        if states and all(s in FINISHED for s in states):
-            return DONE
-        if any(s != PENDING for s in states):
-            return RUNNING
-        return PENDING
-
-    @property
-    def writes(self) -> bool:
-        """Tell whether a task of the stage writes to the headset."""
-        return any(t.writes for t in self.tasks)
-
-
-def joined(words: list[str]) -> str:
-    """Return WORDS as a list in prose: "a", "a and b", "a, b and c"."""
-    return " and ".join(words) if len(words) < 3 else ", ".join(words[:-1]) + " and " + words[-1]  # noqa: PLR2004  # two need no comma
-
-
-def _seconds(task: dict[str, Any]) -> float | None:
-    """Return the seconds a plan's task is estimated at: the plan's, else read from its estimate's words."""
-    seconds = task.get("seconds")
-    if isinstance(seconds, (int, float)) and seconds > 0:
-        return float(seconds)
-    return progress.estimate_seconds(str(task.get("estimate") or ""))
-
-
-class Model:
-    """The installer's state from the engine's events: no widgets, so tests feed it lines."""
-
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
-        """Start without a plan; @p clock times the running tasks (tests pass their own)."""
-        self.clock = clock
-        self.headset: dict[str, str] = {}
-        self.workflow = INSTALL  # the plan's workflow: install, or another of the headset's
-        self.stages: list[Stage] = []
-        self.current = ""  # the stage the window shows
-        self.ask: dict[str, Any] | None = None  # the ask the engine waits for
-        self.finished: dict[str, Any] | None = None  # the run's end, until the next run starts
-        self.log: collections.deque[str] = collections.deque(maxlen=LOG_LINES)
-        self.running = False  # an engine run is under way
-        self.started = False  # a run has been started in this window
-        self.start_page = False  # the plan probe found a run recorded before: the start page shows its choices
-        self.interrupted = False  # the probe found a task recorded as running: that run ended without its end
-        self.stopping = False  # the window has asked the engine to stop; its finished event ends this
-        self.stop_after_write = False  # the stop waits for a step that writes to the headset
-
-    # -- lookups -----------------------------------------------------------------------
-    def task(self, task_id: str) -> Task | None:
-        """Return the plan's task TASK_ID, or None."""
-        return next((t for s in self.stages for t in s.tasks if t.id == task_id), None)
-
-    def stage_of(self, task_id: str) -> Stage | None:
-        """Return the stage that holds the task TASK_ID, or None."""
-        return next((s for s in self.stages if any(t.id == task_id for t in s.tasks)), None)
-
-    def stage(self) -> Stage | None:
-        """Return the stage the window shows, or None before the plan."""
-        return next((s for s in self.stages if s.id == self.current), self.stages[0] if self.stages else None)
-
-    def view(self) -> str:
-        """Return what the right side shows: ask, start (the start page), done, failed, or stage (also when stopped)."""
-        if self.ask is not None:
-            return "ask"
-        if self.start_page and not self.running:
-            return "start"
-        if self.finished is not None and self.finished.get("status") in (DONE, FAILED):
-            return str(self.finished["status"])
-        return "stage"
-
-    def button(self) -> str:
-        """Return the primary button's label for the stage view, or "" while the engine works."""
-        if self.running:
-            return ""
-        if self.view() == "start":
-            return "Continue where you left off"
-        if self.finished is not None and self.finished.get("status") == STOPPED:
-            return "Continue"
-        if any(t.status == FAILED for s in self.stages for t in s.tasks):
-            return "Retry"
-        return "Start"
-
-    def stop_label(self) -> str:
-        """Return the Stop button's label: Stop while a run goes, Stopping… once asked, "" otherwise."""
-        if not self.running or self.finished is not None:
-            return ""
-        return "Stopping\N{HORIZONTAL ELLIPSIS}" if self.stopping else "Stop"
-
-    # -- the start page --------------------------------------------------------------------
-    def recorded(self) -> bool:
-        """Tell whether a run was recorded before: a task done, skipped or failed, or one that never ended."""
-        return self.interrupted or any(t.status in (*FINISHED, FAILED) for s in self.stages for t in s.tasks)
-
-    def probed(self) -> None:
-        """Take the end of the plan probe (install --plan): the stage it stopped in, and the start page if due.
-
-        A task the state still has as running belongs to a run that ended without its end (the
-        engine was killed): nothing runs it now, so it is pending again.
-        """
-        for stage in self.stages:
-            for task in stage.tasks:
-                if task.status == RUNNING:
-                    task.status, self.interrupted = PENDING, True
-        failed = next((s.id for s in self.stages if s.status == FAILED), "")
-        self.current = failed or next(
-            (s.id for s in self.stages if s.status != DONE), self.stages[-1].id if self.stages else ""
-        )
-        self.start_page = not self.started and self.recorded()
-
-    def overall(self, now: float) -> float:
-        """Return the share of the whole run done: each task weighed by its estimate, a running one by its bar."""
-        total = done = 0.0
-        for stage in self.stages:
-            for task in stage.tasks:
-                weight = task.seconds or UNESTIMATED
-                total += weight
-                if task.status in FINISHED:
-                    done += weight
-                elif task.status == RUNNING:
-                    share, _ = bar_state(task, now)
-                    done += weight * (ESTIMATE_CAP if share is None else share)
-        return done / total if total else 0.0
-
-    def stages_done(self) -> int:
-        """Return how many stages are done."""
-        return sum(stage.status == DONE for stage in self.stages)
-
-    def progress_text(self) -> str:
-        """Return what the start page says was done so far and where it stopped."""
-        done = [s.title for s in self.stages if s.status == DONE]
-        stage = self.stage()
-        text = f"Done so far: {joined(done)}." if done else "Nothing has been finished yet."
-        if stage is None or stage.status == DONE:
-            return text + " Every stage is done; continuing checks that it all is still there."
-        if stage.status == FAILED:
-            return text + f" A step of {stage.title} failed. Continuing tries it again."
-        return text + f" It stopped in {stage.title}."
-
-    def restart_stages(self) -> list[Stage]:
-        """Return the stages the start page offers to start over from: each with something recorded."""
-        return [s for s in self.stages if s.status != PENDING] or self.stages[:1]
-
-    def restart_question(self, stage_id: str) -> tuple[str, str, str]:
-        """Return the confirmation before starting over from STAGE_ID: its title, what is redone, a write's warning.
-
-        The warning ("" for none) names the forgotten stages that write to the headset: done again on
-        a headset that is already prepared, they repeat its backup and its writes.
-        """
-        ids = [s.id for s in self.stages]
-        later = self.stages[ids.index(stage_id) :]
-        forgotten = [s for s in later if s.status != PENDING] or later[:1]
-        names = joined([s.title for s in forgotten])
-        if len(forgotten) == 1:
-            text = f"The installer forgets what was done in {names} and does it again from its start."
-        else:
-            text = f"The installer forgets what was done in {names} and does them again, from {later[0].title} on."
-        writing = [s.title for s in forgotten if s.writes]
-        warning = ""
-        if writing:
-            verb, them = ("writes", "it") if len(writing) == 1 else ("write", "them")
-            warning = (
-                f"{joined(writing)} {verb} to the headset. On a headset that is already prepared, doing {them} "
-                "again repeats its backup and every write to it."
-            )
-        return f"Start over from {later[0].title}?", text, warning
-
-    # -- stopping --------------------------------------------------------------------------
-    def stop_question(self) -> tuple[str, str]:
-        """Return the question before a stop: a step that writes finishes first, anything else stops now."""
-        running = next((t for s in self.stages for t in s.tasks if t.status == RUNNING), None)
-        if running is not None and running.writes and self.ask is None:
-            return STOP_TITLE, STOP_AFTER_WRITE
-        return STOP_TITLE, STOP_NOW
-
-    def request_stop(self) -> None:
-        """Record that the window asks the engine to stop: running, then stopping until its finished event."""
-        if self.running and self.finished is None:
-            self.stop_after_write = self.stop_question()[1] == STOP_AFTER_WRITE
-            self.stopping, self.ask = True, None
-
-    def phase(self) -> str:
-        """Return where a run is: idle, running, stopping or stopped."""
-        if self.stopping:
-            return "stopping"
-        if self.running and self.finished is None:
-            return "running"
-        if self.finished is not None and self.finished.get("status") == STOPPED:
-            return STOPPED
-        return "idle"
-
-    # -- events ------------------------------------------------------------------------
-    def feed(self, line: str) -> dict[str, Any]:
-        """Apply one line of the engine's output and return its event; other text is a log line."""
-        line = line.rstrip("\r\n")
-        try:
-            event = json.loads(line)
-        except ValueError:
-            event = None
-        if not isinstance(event, dict) or not isinstance(event.get("event"), str):
-            event = {"event": "log", "line": line}
-        self.apply(event)
-        return event
-
-    def apply(self, event: dict[str, Any]) -> None:
-        """Apply one event of the protocol."""
-        handler = {
-            "plan": self._plan,
-            "task": self._task,
-            "progress": self._progress,
-            "log": self._log,
-            "note": self._note,
-            "ask": self._ask,
-            "finished": self._finished,
-        }.get(event["event"])
-        if handler is not None:
-            handler(event)
-
-    def _plan(self, event: dict[str, Any]) -> None:
-        # A new run sends the plan again: what was finished stays so (the engine resends it).
-        before = {t.id: t.status for s in self.stages for t in s.tasks}
-        self.headset = {k: str(v) for k, v in (event.get("headset") or {}).items()}
-        self.workflow = str(event.get("workflow") or INSTALL)
-        self.stages = []
-        for raw in event.get("stages", []):
-            tasks = []
-            for t in raw.get("tasks", []):
-                status = str(t.get("status") or before.get(t["id"], PENDING))
-                tasks.append(
-                    Task(
-                        id=str(t["id"]),
-                        title=str(t.get("title", t["id"])),
-                        estimate=str(t.get("estimate") or ""),
-                        writes=bool(t.get("writes")),
-                        seconds=_seconds(t),
-                        status=status if status in FINISHED else PENDING,
-                    )
-                )
-            self.stages.append(
-                Stage(str(raw["id"]), str(raw.get("title", raw["id"])), str(raw.get("summary", "")), tasks)
-            )
-        self.current = next((s.id for s in self.stages if s.status != DONE), self.stages[-1].id if self.stages else "")
-
-    def _task(self, event: dict[str, Any]) -> None:
-        task = self.task(str(event.get("task")))
-        if task is None:
-            return
-        before, task.status = task.status, str(event.get("status", PENDING))
-        words = STATUS_WORDS.get(task.status)
-        if words is not None:
-            earlier = task.status == DONE and before != RUNNING
-            self.log.append(f"{task.title}: {'done earlier' if earlier else words}")
-        if task.status != RUNNING:
-            task.fraction, task.progress, task.started = None, "", None
-        elif before != RUNNING or task.started is None:
-            task.started = self.clock()
-        stage = self.stage_of(task.id)
-        if stage is not None and task.status in (RUNNING, FAILED):
-            self.current = stage.id
-
-    def _progress(self, event: dict[str, Any]) -> None:
-        task = self.task(str(event.get("task")))
-        if task is not None:
-            fraction = event.get("fraction")
-            task.fraction = None if fraction is None else min(max(float(fraction), 0.0), 1.0)
-            task.progress = str(event.get("text") or "")
-
-    def _log(self, event: dict[str, Any]) -> None:
-        task = event.get("task")
-        self.log.append(f"{task}: {event.get('line', '')}" if task else str(event.get("line", "")))
-
-    def _note(self, event: dict[str, Any]) -> None:
-        stage = self.stage_of(str(event.get("task"))) or self.stage()
-        if stage is not None:
-            stage.notes.append((str(event.get("level", "info")), str(event.get("text", ""))))
-        self.log.append(f"Note: {event.get('text', '')}")
-
-    def _ask(self, event: dict[str, Any]) -> None:
-        self.ask = event
-        self.log.append(f"Waiting for you: {event.get('title', '')}")
-
-    def _finished(self, event: dict[str, Any]) -> None:
-        self.finished, self.ask, self.stopping = event, None, False
-        status = event.get("status")
-        if status == DONE:
-            self.log.append("Finished.")
-        elif status == FAILED:
-            self.log.append(f"Failed: {event.get('error', '')}" + (f" {event['where']}" if event.get("where") else ""))
-        else:
-            self.log.append("Stopped." + (f" {event['where']}" if event.get("where") else ""))
-        task = self.task(str(event.get("task")))
-        if task is not None and event.get("status") == FAILED:
-            task.status = FAILED
-
-    # -- the window's side ---------------------------------------------------------------
-    def begin(self, restart: str = "") -> None:
-        """Mark a new run: the last one's end and its notes go.
-
-        A run that continues keeps what is finished; one that starts over from the stage @p restart
-        (install --restart) has everything from that stage on to do again, as the engine forgets it.
-        """
-        self.running, self.started, self.finished, self.ask = True, True, None, None
-        self.start_page = self.stopping = self.stop_after_write = False
-        ids = [s.id for s in self.stages]
-        again = set(ids[ids.index(restart) :]) if restart in ids else set()
-        for stage in self.stages:
-            stage.notes.clear()
-            for task in stage.tasks:
-                if task.status not in FINISHED or stage.id in again:
-                    task.status = PENDING
-
-    def exited(self, code: int) -> None:
-        """Record that the engine has exited; without a finished event that is a failure."""
-        self.running, self.ask, self.stopping = False, None, False
-        if self.finished is None:
-            self.finished = {
-                "event": "finished",
-                "status": FAILED,
-                "error": f"The installer stopped unexpectedly (exit status {code}).",
-                "where": "Nothing more was started. Show details has its last output; Retry starts again.",
-            }
-
-    def answer(self, *, accepted: bool, values: dict[str, str] | None = None) -> str:
-        """Return the answer line to the pending ask and clear it; values only for a form."""
-        if self.ask is None:
-            message = "no ask is pending"
-            raise RuntimeError(message)
-        reply = {"answer": self.ask.get("id"), "accepted": accepted, "values": values or {}}
-        self.ask = None
-        return json.dumps(reply)
+Item = tuple[str, str | int]
 
 
 # -- engines: the child process, or the demo -------------------------------------------------
@@ -787,9 +392,6 @@ class DemoEngine:
         self.done.add(task)
         self._emit("task", stage=stage, task=task, status=DONE)
         return None
-
-
-Engine = Union[ChildEngine, DemoEngine]
 
 
 class BackupJob:

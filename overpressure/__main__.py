@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Unlicense
-"""overpressure's command line: python -m overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...].
+"""overpressure's command line: overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...].
+
+The app's executable runs it with its bundled Python (overpressure doctor); in a development checkout it is
+python -m overpressure.
 
   --version            this overpressure: its version, channel (stable, beta, preview) and commit
   carry-over [FOLDER]  bring the backup, settings and installer records over from the earlier
-                       overpressure folder beside this one (the window asks on its first start)
+                       overpressure folder (the app asks on its first start)
 
   devices              the headsets in devices/
   headset list | releases CODENAME | add CODENAME [--channel stable|beta|preview | --version V | --branch NAME]
   headset update CODENAME
                        the headsets overpressure knows, their releases, one downloaded into devices/ (a branch:
                        a preview of it), its newer release on the channel it came from
-  gui [--advanced] [--demo | --demo-fresh] [--demo-headsets]
-                       the window: the installer, and every step of the headset in its Advanced mode;
-                       it opens on the page that asks which headset, unless --device names one
   serve --json [--demo]
                        the engine as a server for the app: requests, answers and the installer's
                        events as JSON lines (overpressure/serve.py)
   steps                the headset's workflow steps and their command lines
   run STEP [NAME=VALUE...]
-                       run a step as the window does, with parameters
+                       run a step as the app's Advanced mode does, with parameters
   doctor               what this host has and lacks for the headset's workflow, with fixes
   tools [NAME...]      fetch the pinned host tools: platform-tools, edl-ng
   settle               move each headset's backups and private files from the shared backup/ and
@@ -29,7 +29,7 @@
   ram-boot [IMAGE]     boot an image from RAM with fastboot boot (writes nothing), where the
                        headset's bootloader allows it
   install [--workflow KEY] [--json] [--plan] [--restart STAGE]
-                       the installer: the headset's stages in order, resumable (the window's engine)
+                       the installer: the headset's stages in order, resumable (the app's engine)
   upgrade [--json] [--plan] [--restart STAGE]
                        the installer's upgrade: a new system, the headset's data kept
   restore [--json] [--plan] [--restart STAGE]
@@ -37,12 +37,11 @@
   backup export FILE | backup import FILE | backup compact
                        the headset's backup into one checked file, or from one onto this computer
   support-bundle FILE  the installer's logs and the headset's own in one zip for a bug report,
-                       this computer's identifiers masked (the window's Save logs...)
+                       this computer's identifiers masked (the app's Save logs)
   COMMAND [ARGS...]    a command of the headset (listed below once a headset is known)
 
 The headset is --device, else OVERPRESSURE_DEVICE (environment or .env), else the only one in
-devices/; the window asks instead, unless --device names one. "python -m overpressure COMMAND
---help" shows a command's options.
+devices/. "overpressure COMMAND --help" shows a command's options.
 
 A command that touches the headset (the installer, ram-boot, a headset command such as dev install;
 not the builds) first shows the disclaimer and asks y or n; --accept-disclaimer accepts it without
@@ -59,7 +58,7 @@ import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Callable
+from typing import TYPE_CHECKING
 
 from . import (
     backup,
@@ -78,6 +77,9 @@ from . import (
     version,
 )
 from .headset import Headset, Registry, discover, settle
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def select(registry: Registry, codename: str | None) -> Headset | None:
@@ -163,79 +165,8 @@ def _carry_over(_registry: Registry, _headset: Headset | None, args: list[str]) 
     return 0
 
 
-def offer_carry_over() -> bool:
-    """Ask in a small window, before the main one, whether to bring an earlier folder's data over.
-
-    Return whether anything came (the headsets in devices/ are then looked for again).
-    """
-    old = carryover.previous()
-    if old is None:
-        return False
-    import tkinter as tk  # noqa: PLC0415  # only for this question
-    from tkinter import messagebox  # noqa: PLC0415  # only for this question
-
-    root = tk.Tk()
-    root.withdraw()
-    brought: list[str] = []
-    try:
-        if messagebox.askyesno("overpressure: your earlier folder", carryover.question(old), parent=root):
-            brought = carryover.carry(old, headset_files=_headset_files)
-            messagebox.showinfo("overpressure", "Brought over: " + (", ".join(brought) or "nothing"), parent=root)
-        else:
-            carryover.decline(old)
-    except (OSError, ValueError) as exc:
-        messagebox.showerror("overpressure", f"Could not bring everything over: {exc}", parent=root)
-    finally:
-        root.destroy()
-    return bool(brought)
-
-
 def _headset_command(_registry: Registry, _headset: Headset | None, args: list[str]) -> int:
     return catalogue.main(args)
-
-
-GUI_USAGE = """usage: python -m overpressure gui [--advanced] [--demo | --demo-fresh] [--demo-headsets]
-
-  (nothing)       the installer: its stages, one main button each
-  --advanced      open Advanced mode first: every step of the headset, one click each
-  --demo          a fake installer engine, a fake step program and fixed checks: no headset, nothing runs;
-                  its installer starts as if an earlier run had done four stages (the start page)
-  --demo-fresh    the same, with nothing done before
-  --demo-headsets the demo (--demo unless --demo-fresh) with a fake second headset, which has no installer
-
-The window opens on "Which headset do you have?", also with one headset in devices/; only --device skips
-it (OVERPRESSURE_DEVICE does not). The headset chosen last is marked there and kept in out/window.json,
-not in .env; the demo keeps it in the window only. The header's Headsets link comes back to it. The window
-needs CustomTkinter (the gui extra); the command line does everything it does."""
-GUI_FLAGS = ("--advanced", "--demo", "--demo-fresh", "--demo-headsets")
-
-
-def _gui(registry: Registry, headset: Headset | None, args: list[str]) -> int:
-    if args[:1] in (["-h"], ["--help"]):
-        print(GUI_USAGE)
-        return 0
-    if any(a not in GUI_FLAGS for a in args):
-        print(GUI_USAGE, file=sys.stderr)
-        return 2
-    from . import window  # noqa: PLC0415  # only the window needs it
-
-    missing = window.available()
-    if missing:
-        print(f"error: the window needs CustomTkinter and Tk ({missing}): {window.HOW}.", file=sys.stderr)
-        return 1
-    fresh = "--demo-fresh" in args
-    demo = fresh or "--demo" in args or "--demo-headsets" in args
-    if not demo and offer_carry_over():
-        registry = discover()  # the headsets it brought into devices/
-    return window.main(registry, headset, demo=demo, fresh=fresh, advanced="--advanced" in args)
-
-
-def demo_headsets(registry: Registry) -> Registry:
-    """Return REGISTRY with gui --demo-headsets' fake second headset, which exists in that demo only."""
-    from .window.headsets import DemoHeadset  # noqa: PLC0415  # the window's package, only for the demo
-
-    fake = DemoHeadset()
-    return Registry({**registry.headsets, fake.info.codename: fake})
 
 
 def _serve(registry: Registry, _headset: Headset | None, args: list[str]) -> int:
@@ -288,7 +219,6 @@ GENERIC: dict[str, Callable[[Registry, Headset | None, list[str]], int]] = {
     "carry-over": _carry_over,
     "devices": _devices,
     "headset": _headset_command,
-    "gui": _gui,
     "serve": _serve,
     "container": _container,
     "tools": _tools,
@@ -353,8 +283,6 @@ def main(argv: list[str] | None = None) -> int:
     if elevated.elevated():
         text = elevated.message()
         print(f"error: {text}", file=sys.stderr)
-        if "gui" in argv:  # the window may have been started without a terminal
-            elevated.show(text)
         return elevated.REFUSED
     if disclaimer.FLAG in argv:  # anywhere: no command has an option of that name
         argv.remove(disclaimer.FLAG)
@@ -368,11 +296,8 @@ def main(argv: list[str] | None = None) -> int:
         codename, argv = argv[0].split("=", 1)[1], argv[1:]
     registry = discover()
     settle(registry)  # a headset's files from an earlier layout move, once, before anything reads them
-    if argv[:1] == ["gui"] and "--demo-headsets" in argv:
-        registry = demo_headsets(registry)  # before the choice, so the window can ask
     try:
-        # The window asks which headset on its first page: only --device skips it, not .env's choice.
-        headset = None if argv[:1] == ["gui"] and codename is None else select(registry, codename)
+        headset = select(registry, codename)
     except KeyError as exc:
         if not argv or argv[0] not in GENERIC:  # overpressure's own commands work without it (headset add)
             print(f"error: {exc.args[0]}", file=sys.stderr)
@@ -396,12 +321,6 @@ def utf8_output(*streams: object) -> None:
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8", errors="replace")
-
-
-def gui() -> int:
-    """Open the window: the overpressure-gui launcher."""
-    utf8_output()
-    return main(["gui"])
 
 
 if __name__ == "__main__":

@@ -36,12 +36,12 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Callable, NamedTuple
+from typing import IO, TYPE_CHECKING, NamedTuple
 
 from . import CODE, REPO
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 #: The build image: overpressure/builder's release, its tag for people and its digest for the engine.
 IMAGE = (

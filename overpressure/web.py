@@ -6,8 +6,8 @@ fetches a root it lacks the first time it needs one. GitHub's hosts end at roots
 fetched yet (ISRG Root YR under ISRG Root X1, Sectigo's E46 under USERTrust ECC): a download then failed with
 "unable to get issuer certificate" although the browser loaded the same page. truststore verifies with the
 system's own verifier, as pip does: CryptoAPI on Windows, which fetches the missing root; the Security framework
-on macOS; OpenSSL with the system's roots on Linux. Without it (Python 3.9, or a Python without the package)
-the standard library's default context verifies. Every certificate is verified either way.
+on macOS; OpenSSL with the system's roots on Linux. Without it (a Python without the package) the
+standard library's default context verifies. Every certificate is verified either way.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import ssl
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import IO, Callable, TypeVar, cast
+from typing import IO, cast
 
-T = TypeVar("T")
 USER_AGENT = "overpressure"
 #: How long a short outage is tried again before a download fails, and the waits between the tries.
 RETRY_SECONDS = 120
@@ -49,7 +49,7 @@ class DownloadError(OSError):
 def context() -> ssl.SSLContext:
     """Return the TLS context of every request: the system's verifier through truststore, else Python's."""
     try:
-        import truststore  # noqa: PLC0415  # pinned for Python 3.10+; Python 3.9 verifies with the standard library
+        import truststore  # noqa: PLC0415  # pinned; without it the standard library verifies
     except ImportError:
         return ssl.create_default_context()
     return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -120,14 +120,14 @@ class Retry:
 RETRY = Retry()
 
 
-def _retrying(url: str, action: Callable[[], T], retry: Retry) -> T:
+def _retrying[T](url: str, action: Callable[[], T], retry: Retry) -> T:
     """Run @p action, trying a transient failure again (2 s apart at first, up to 30 s) until retry.seconds."""
     end = retry.clock() + retry.seconds
     wait = FIRST_WAIT
     while True:
         try:
             return action()
-        except (OSError, http.client.HTTPException) as exc:  # noqa: PERF203  # a retry loop; urllib's errors are OSErrors
+        except (OSError, http.client.HTTPException) as exc:  # a retry loop; urllib's errors are OSErrors
             why = describe(exc)
             if not transient(exc) or retry.clock() + wait > end:
                 status = exc.code if isinstance(exc, urllib.error.HTTPError) else None

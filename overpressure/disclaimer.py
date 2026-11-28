@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import IO, TYPE_CHECKING, Callable
+from typing import IO, TYPE_CHECKING
 
 from . import power
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping
+    from collections.abc import Callable, MutableMapping
 
 #: The environment variable that says the disclaimer was accepted; the flag sets it.
 ENV = "OVERPRESSURE_ACCEPT_DISCLAIMER"

@@ -22,8 +22,9 @@ import re
 import subprocess
 import sys
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from . import REPO, backup, tools, web
 from .linux import IMAGE_OVERRIDE

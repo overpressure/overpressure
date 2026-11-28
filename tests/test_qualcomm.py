@@ -8,8 +8,9 @@ import json
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, ClassVar
+from typing import ClassVar
 from unittest import mock
 
 from overpressure import process, qualcomm

@@ -14,8 +14,8 @@ uninitialized extents read as zeros. Features that change how data is found and 
         for path, inode in fs.walk("/etc/sensors"):
             ...
 
-Its command line, for the Linux build scripts (scripts/stock-lib.sh), needs only Python 3.9+ and
-this file's package:
+Its command line, for the Linux build scripts (scripts/stock-lib.sh), needs only Python 3.12+ (the build
+container's) and this file's package:
 
     python3 -m overpressure.ext4 cat IMAGE PATH > DEST    a regular file of the image to stdout
 """
@@ -33,8 +33,7 @@ if TYPE_CHECKING:
     import os
     from collections.abc import Iterator
     from types import TracebackType
-
-    from typing_extensions import Self  # typing's from Python 3.11 on
+    from typing import Self  # typing's from Python 3.11 on
 
 MAGIC = 0xEF53
 SUPERBLOCK = 1024

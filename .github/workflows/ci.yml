@@ -44,32 +44,27 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
           [ -z "$id" ] || echo "$MARKER passed before (artifact $id): the checks are skipped"
 
-  # Linux: the oldest and the newest Python an owner's system may bring, since install.sh prefers a
-  # system Python whose Tk draws with Xft (uv's own Python on Linux has a Tk without it).
+  # Linux: the Python the app carries (scripts/bundle-app.py) and the newest, which a development checkout may run.
   host-tests:
     needs: tree
     if: needs.tree.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.13"]
+        python: ["3.12", "3.13"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
           python-version: ${{ matrix.python }}
-      - name: A display for the window's tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb
-      - run: uv sync --locked --extra gui
-      - run: xvfb-run -a uv run python -m unittest
+      - run: uv sync --locked
+      - run: uv run python -m unittest
         env:
           PYTHONIOENCODING: utf-8
 
-  # Windows and macOS: the Python the start scripts install there (Install.cmd, Install.command).
+  # Windows and macOS: the Python the app carries.
   host-tests-windows-macos:
     needs: tree
     if: needs.tree.outputs.passed != 'true' && github.server_url == 'https://github.com'
@@ -88,16 +83,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
           python-version: "3.12"
-      - run: uv sync --locked --extra gui
+      - run: uv sync --locked
       - run: uv run python -m unittest
         env:
           PYTHONIOENCODING: utf-8
 
-  # The start scripts, the owners' way in, up to overpressure itself: the pinned uv, its checksum, Python and
-  # the packages (OVERPRESSURE_START_CHECK: --version instead of the window).
-  start-scripts:
+  # The command line's console twin on Windows (app/src-tauri/cli), whose cli.rs the app shares: on every system,
+  # since the app's own executable runs the command line there.
+  command-line:
     needs: tree
     if: needs.tree.outputs.passed != 'true' && github.server_url == 'https://github.com'
     strategy:
@@ -112,19 +107,15 @@ jobs:
           - os: ${{ vars.WINDOWS_RUNNERS == 'off' && 'windows-latest' || 'none' }}
           - os: ${{ vars.MACOS_RUNNERS == 'off' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: app/src-tauri/cli
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: install.sh
-        if: runner.os != 'Windows'
-        env:
-          OVERPRESSURE_START_CHECK: "1"
-        run: sh install.sh | tee start.txt && grep -q '^overpressure ' start.txt
-      - name: Install.cmd
-        if: runner.os == 'Windows'
-        shell: cmd
-        env:
-          OVERPRESSURE_START_CHECK: "1"
-        run: call Install.cmd > start.txt 2>&1 & type start.txt & findstr /b /c:"overpressure " start.txt
+      - run: cargo fmt --check # the toolchain of app/src-tauri/rust-toolchain.toml
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
 
   lint:
     needs: tree
@@ -134,7 +125,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
       - run: uv sync --locked
       - name: Formatting
         run: uv run ruff format --check .
@@ -201,7 +192,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
-          version: "0.13.4" # the start scripts' (install.sh, Install.cmd)
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
       - run: uv sync --locked
       - name: Which state
         id: ref
@@ -241,7 +232,7 @@ jobs:
 
   # The marker that this tree passed, for the runs after this one.
   passed:
-    needs: [tree, host-tests, host-tests-windows-macos, start-scripts, lint, shell, repository, headsets]
+    needs: [tree, host-tests, host-tests-windows-macos, command-line, lint, shell, repository, headsets]
     if: ${{ !cancelled() && !failure() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -256,7 +247,7 @@ jobs:
   # everything) or a skipped matrix (whose checks then never report under their own names) cannot merge a
   # change; this job can: every job passed, or was skipped because this very tree passed before.
   ci:
-    needs: [tree, host-tests, host-tests-windows-macos, start-scripts, lint, shell, repository, headsets, passed]
+    needs: [tree, host-tests, host-tests-windows-macos, command-line, lint, shell, repository, headsets, passed]
     if: always()
     runs-on: ubuntu-latest
     steps:

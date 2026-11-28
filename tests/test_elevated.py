@@ -65,34 +65,28 @@ class ElevatedTests(unittest.TestCase):
         self.assertFalse(self.posix(0))
 
     def test_the_message_says_how_to_start_instead(self) -> None:
-        self.assertIn("Install.cmd", elevated.message("win32"))
+        self.assertIn("not with Run as administrator", elevated.message("win32"))
         self.assertIn("without sudo", elevated.message("linux"))
         for platform in ("win32", "linux", "darwin"):
             self.assertIn("administrator rights", elevated.message(platform))
 
 
 class MainRefusesTests(unittest.TestCase):
-    def run_main(self, argv: list[str]) -> tuple[int, str, mock.Mock]:
+    def run_main(self, argv: list[str]) -> tuple[int, str]:
         stderr = io.StringIO()
         with (
             mock.patch.object(elevated, "elevated", return_value=True),
-            mock.patch.object(elevated, "show") as show,
             mock.patch.object(cli, "discover") as discover,
             contextlib.redirect_stderr(stderr),
         ):
             status = cli.main(argv)
         discover.assert_not_called()  # refused before anything else runs
-        return status, stderr.getvalue(), show
+        return status, stderr.getvalue()
 
     def test_a_command_is_refused_with_the_message(self) -> None:
-        status, err, show = self.run_main(["--accept-disclaimer", "devices"])
+        status, err = self.run_main(["--accept-disclaimer", "devices"])
         self.assertEqual(status, elevated.REFUSED)
         self.assertIn("error: overpressure does not run with administrator rights", err)
-        show.assert_not_called()
-
-    def test_the_window_shows_it_in_a_dialog_too(self) -> None:
-        _, _, show = self.run_main(["gui"])
-        show.assert_called_once_with(elevated.message())
 
 
 if __name__ == "__main__":
