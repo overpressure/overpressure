@@ -45,6 +45,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`process`](#process) | bounded waits and running tools |
 | [`progress`](#progress) | progress lines |
 | [`qualcomm`](#qualcomm) | Qualcomm: SoC ID, EDL, partition maps, verified writes |
+| [`roles`](#roles) | the building blocks of a headset's workflows, since 1.16 |
 | [`runner`](#runner) | a step's command line |
 | [`ssh`](#ssh) | SSH with the project's key |
 | [`stage1`](#stage1) | an Alpine stage 1 in a stock boot image |
@@ -964,6 +965,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `started(self, previous_boot: str = "") -> str`: Return what started after a reboot of an installed headset.
   - `wipe_data(self) -> None`: Wipe the data partitions (Profile.wipe_parts), then clear misc's recovery request (a restore's data part).
   - `maintenance_running(self) -> bool`: Tell whether this computer's maintenance stage 1 answers now, started from recovery and authenticated.
+- class `InRun[S: DeviceSettings](Modes[S])`: A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
+  - `ctx: install.Context`
+  - `WAITS: ClassVar[dict[str, str]]`: The client's waits in the owner's words.
+  - `link_problem(self) -> str`: Return why the headset's USB link is up without its address, and the fix; empty when it is not.
+  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Wait as install.replug_until does: a replug asked for when it runs out.
+  - `learn_fastboot_serial(self, serial: str) -> None`: Take the one device in fastboot as the headset, and record its serial.
 
 ## ota
 
@@ -1234,6 +1241,70 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `storage_sectors(output: str) -> dict[int, int]`: Return each LUN's size in sectors as the loader reports it (getstorageinfo) in edl-ng's debug output.
 - `check_storage(backup: dict[int, int], device: dict[int, int]) -> None`: Refuse a device whose LUNs differ from the backup's in number or size (since interface 1.10).
 - `write_back(plan: Sequence[Write], program: str | Path, loader: str | Path, work: Path, runner: Callable[[list[str | Path], float], object]) -> None`: Write @p plan through edl-ng (write-sector), each write read back into @p work and compared before the next.
+- `edl_serial(output: str) -> str`: Return the serial number edl-ng reports when it connects, or empty.
+- `edl_luns(output: str) -> list[int]`: Return the LUNs edl-ng's printgpt shows, the firmware LUNs first and LUN 0 (userdata's) last.
+
+## roles
+
+`overpressure.api.v1.roles`: the building blocks of a headset's workflows, since 1.16 ([source](../overpressure/roles.py)).
+
+- `NOTHING_CHANGED = "Nothing was changed on your headset."`: What a failure in a task that changes nothing says, unless it says more itself.
+- `AGAIN = "Start the installer again to go on where it stopped."`
+- `UNCHANGED = NOTHING_CHANGED + " " + AGAIN`
+- `CHECK_WHERE`: Where a check that failed leaves the headset.
+- `PLUG_IN_SECONDS = 600`: How long the owner has to plug in and allow USB debugging, and to set the maker's system up again.
+- `SETUP_SECONDS = 1800`
+- `EDL_WHERE`: Where a failure over EDL leaves the headset, in the stock system's words (a headset words its own).
+- `STALE_EDL_WHERE`
+- `LINK_LOST_WHERE`
+- `OWNER_KEY = "owner-key.pub"`: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
+- `computer_problems(found: Sequence[Check]) -> str`: Return the doctor's failed checks as one message with their fixes.
+- `newer(output: Path, *inputs: Path) -> bool`: Tell whether @p output is there and not older than any of @p inputs that are there (folders: their files).
+- class `Roles[S: DeviceSettings]`: The tasks a headset's plan shares; the headset's plan derives from it and names what is its own.
+  - `settings_class: type[S]`: The headset's settings class (its .env keys), its USB modes and its maker's system's adb mode.
+  - `usb_modes: Sequence[UsbMode] = ()`
+  - `adb_mode: UsbMode | None = None`
+  - `PROVIDED: ClassVar[set[str]] = {".env"}`: What the installer finds out and writes itself, so the doctor's check of it does not count; what the installer does not need of the doctor's checks.
+  - `NOT_INSTALLED: ClassVar[set[str]] = {doctor.BUILDS}`
+  - `PLUG_IN: ClassVar[Ask | None] = None`: The ask find waits on, and the maker's system's name in its words.
+  - `STOCK: ClassVar[str] = "the stock system"`
+  - `EDL_WHERE: ClassVar[str] = EDL_WHERE`: What a failure over EDL says of where the headset is (EDL_WHERE and the others), in the headset's words.
+  - `STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE`
+  - `LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE`
+  - `newer = staticmethod(newer)`
+  - `client(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for a task's @p ctx: its waits ask for a replug (InRun).
+  - `link(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for one command over its link, without a task's waits.
+  - `before_edl(self, ctx: Context, settings: S) -> None`: Wait until the maker's system may leave for EDL mode (a headset's own: its MCU, say).
+  - `saved_identity(self, ctx: Context) -> dict`: Return the headset's saved identity record (its probe's), which a backup's manifest names.
+  - `backup_there(self, ctx: Context) -> bool`: Tell whether the settings name a complete backup of this headset.
+  - `capture_backup(self, ctx: Context, settings: S, folder: Path, luns: list[int], *, resume: bool = False) -> None`: Read every partition but userdata of @p luns into @p folder; @p resume goes on.
+  - `verify_backup(self, ctx: Context, folder: Path) -> None`: Check every file of the backup in @p folder against its manifest.
+  - `step_values(self, ctx: Context, key: str) -> dict[str, str]`: Return the values of the headset's step @p key as this run sets them (its parameters' defaults else).
+  - `argv(self, ctx: Context, key: str) -> list[str]`: Return the headset's step @p key as this host runs it.
+  - `command(self, *words: str | Path) -> list[str]`: Return a command of the headset's command line (one that is no step of the window).
+  - `step_task(self, key: str, title: str, estimate: str, *, done: Callable[[Context], bool] | None = None, where: str = "", parts: tuple = ()) -> Task`: Return a task that runs the headset's step @p key (it writes to the headset when the step does).
+  - `run_step(self, ctx: Context, key: str) -> None`: Run the headset's step @p key.
+  - `out(self, *parts: str) -> Path`: Return a path under the data root's out/.
+  - static `tools_there(_ctx: Context) -> bool`: Tell whether this host's pinned tools are fetched.
+  - `check_computer(self, ctx: Context) -> None`: Run the doctor's checks; what the installer does not provide itself and fails stops the run.
+  - `find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False) -> None`: Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
+  - static `consented(ctx: Context, later: Sequence[str]) -> bool`: Tell whether the consent is needed no more: every write it covers is done.
+  - `prepared(self, ctx: Context) -> bool`: Tell whether the headset was prepared before this run: this computer's maintenance system answers on it.
+  - `flashed(self, ctx: Context) -> bool`: Tell whether the flash is done: the headset was prepared and recovery holds this run's maintenance image.
+  - `flash_task(self, title: str, where: str) -> Task`: Return the task that writes this version's maintenance system to recovery and starts it (the flash step).
+  - `connect_task(self, where: str) -> Task`: Return the task that logs in to the maintenance system the flash started, here; it only reads.
+  - static `wifi(ctx: Context) -> None`: Ask for Wi-Fi now, so the owner can leave during the install: the answer in memory, a skip in the state.
+  - `ssh_key(self, ctx: Context) -> None`: Ask for the owner's own SSH public key: a file the settings name, which the install adds to its keys.
+  - `wifi_profile(self, ctx: Context) -> None`: Write the Wi-Fi profile to the installed system over SSH: the keyfile on stdin, never in an argv.
+  - `check_part_task(self, part: str, title: str, estimate: str) -> Task`: Return one row of the check workflow's checklist: the check step's @p part.
+  - `check_part(self, ctx: Context, part: str) -> None`: Run the check step's @p part as the installer's check; show the warnings its result records.
+  - `acceptance_checks(self, ctx: Context) -> None`: Run the check step whole as the installer's check; show the warnings its result records.
+  - static `warnings(run: Path) -> list[str]`: Return the warnings a check run's result.json records.
+  - `enter_edl(self, ctx: Context, settings: S) -> None`: Bring the headset from the stock system to EDL, unless it is the one EDL device already.
+  - `free_edl(self, ctx: Context, settings: S) -> None`: Free the EDL device's loader, restart into the stock system and enter EDL mode afresh; nothing is written.
+  - `backup(self, ctx: Context) -> None`: EDL, its partition table for the LUNs and the serial, then a full backup without userdata, verified.
+  - `backup_folder(self, ctx: Context) -> bool`: Choose the backup's folder: this headset's unfinished one goes on (True), any other stays as it is.
+  - `unfinished_here(self, ctx: Context) -> bool`: Tell whether .env's backup folder holds this headset's unfinished backup, which can go on.
 
 ## runner
 

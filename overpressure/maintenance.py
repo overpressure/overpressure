@@ -26,9 +26,9 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, TypeVar, cast
+from typing import IO, TYPE_CHECKING, ClassVar, TypeVar, cast
 
-from . import CODE, android, backup, contract, power, prefetch, process, progress, ssh, usbaccess, web
+from . import CODE, android, backup, contract, install, power, prefetch, process, progress, ssh, usbaccess, web
 from .fastboot import NOT_IN_FASTBOOT
 
 if TYPE_CHECKING:
@@ -994,3 +994,34 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         except subprocess.TimeoutExpired:
             return False
         return output.strip().splitlines()[-1:] == ["ready"]
+
+
+class InRun[S: DeviceSettings](Modes[S]):
+    """A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
+
+    A stop ends its waits, one that runs out asks for a replug (install.replug_until), and a fastboot serial it
+    learns is recorded as the unlock records it. Mixed in before the headset's own class: class AskingDev(InRun,
+    Dev). The headset's class names its USB modes and may name why its USB link is up without its address.
+    """
+
+    ctx: install.Context
+    #: The client's waits in the owner's words.
+    WAITS: ClassVar[dict[str, str]] = {
+        "fastboot": "fastboot mode",
+        "NCM gadget": "the maintenance system",
+        "stage-1 SSH": "the maintenance system",
+    }
+
+    def link_problem(self) -> str:
+        """Return why the headset's USB link is up without its address, and the fix; empty when it is not."""
+        return ""
+
+    def until(self, name: str, seconds: float, operation: Callable[[], T]) -> T:
+        """Wait as install.replug_until does: a replug asked for when it runs out."""
+        what = self.WAITS.get(name, name)
+        return install.replug_until(self.ctx, what, seconds, operation, modes=self.usb_modes, link=self.link_problem)
+
+    def learn_fastboot_serial(self, serial: str) -> None:
+        """Take the one device in fastboot as the headset, and record its serial."""
+        self.s.fastboot_serial = serial
+        self.ctx.set_setting(self.s.key("fastboot_serial"), serial)

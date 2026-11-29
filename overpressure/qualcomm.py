@@ -1003,3 +1003,15 @@ def write_back(
         done += write.size
     zeros.unlink(missing_ok=True)
     progress.say("written and read back", 1.0)
+
+
+def edl_serial(output: str) -> str:
+    """Return the serial number edl-ng reports when it connects, or empty."""
+    found = re.search(HANDSHAKE_SERIAL + r"(\S+)", output)
+    return found.group(1) if found else ""
+
+
+def edl_luns(output: str) -> list[int]:
+    """Return the LUNs edl-ng's printgpt shows, the firmware LUNs first and LUN 0 (userdata's) last."""
+    luns = sorted({int(n) for n in re.findall(r"---\s*(?:GPT Header|Partitions)\s+LUN\s+(\d+)\s*---", output)})
+    return [n for n in luns if n] + [n for n in luns if not n]
