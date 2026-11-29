@@ -1,0 +1,520 @@
+# SPDX-License-Identifier: Unlicense
+"""The executor's building blocks for a headset's workflows (since 1.16): the tasks every headset's plan shares.
+
+A headset's plan (Headset.plan) derives from Roles and lists its stages: its own tasks (its unlock, its probe) beside
+these, like a playbook beside the roles it uses. Roles runs the headset's steps (step_task), checks this computer
+(check_computer), finds the headset in its maker's system (find), asks for Wi-Fi and the owner's SSH key and writes
+the Wi-Fi profile, writes and starts the maintenance system with the done checks that let a run whose progress is
+gone go on (prepared, flashed), and runs the installed system's checks (check_part). What is the headset's own comes
+through hooks: client (its maintenance client in this task), step_values, and the texts below.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sys
+import uuid
+from typing import TYPE_CHECKING, ClassVar
+
+from . import REPO, android, doctor, qualcomm, runner, ssh, tools, usbaccess, wifi
+from . import backup as backups
+from .install import Ask, Context, Failed, Task
+from .process import until
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from pathlib import Path
+
+    from .doctor import Check
+    from .headset import Headset, Step
+    from .localconfig import DeviceSettings
+    from .maintenance import Maintenance
+    from .usbaccess import UsbMode
+
+#: What a failure in a task that changes nothing says, unless it says more itself.
+NOTHING_CHANGED = "Nothing was changed on your headset."
+AGAIN = "Start the installer again to go on where it stopped."
+UNCHANGED = NOTHING_CHANGED + " " + AGAIN
+#: Where a check that failed leaves the headset.
+CHECK_WHERE = (
+    "Nothing was changed: the system stays installed. Save logs has what the checks found; you can run them "
+    "again any time."
+)
+#: How long the owner has to plug in and allow USB debugging, and to set the maker's system up again.
+PLUG_IN_SECONDS = 600
+SETUP_SECONDS = 1800
+#: Where a failure over EDL leaves the headset, in the stock system's words (a headset words its own).
+EDL_WHERE = (
+    "Your headset may be in EDL mode (its screen stays dark); nothing was written to it. Keep the cable in and start "
+    "the installer again: it goes on from there."
+)
+STALE_EDL_WHERE = (
+    "Nothing was written to your headset. Restart it (hold the power button until it starts again), then start the "
+    "installer again."
+)
+LINK_LOST_WHERE = (
+    "The USB link to the headset dropped during the backup; nothing was written to it. Restart it, plug it in "
+    "directly (no hub), then start the installer again: the backup goes on where it stopped."
+)
+#: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
+OWNER_KEY = "owner-key.pub"
+
+
+def computer_problems(found: Sequence[Check]) -> str:
+    """Return the doctor's failed checks as one message with their fixes."""
+    lines = ["This computer needs a few things first:"]
+    for check in found:
+        lines.append(f"- {check.name} ({check.needed_for}): {check.detail}")
+        if check.fix:
+            lines.append(f"  How: {check.fix}")
+    return "\n".join(lines)
+
+
+def newer(output: Path, *inputs: Path) -> bool:
+    """Tell whether @p output is there and not older than any of @p inputs that are there (folders: their files)."""
+    if not output.is_file():
+        return False
+    files = [f for p in inputs for f in ([p] if p.is_file() else p.rglob("*") if p.is_dir() else []) if f.is_file()]
+    return all(output.stat().st_mtime >= f.stat().st_mtime for f in files)
+
+
+class Roles[S: DeviceSettings]:
+    """The tasks a headset's plan shares; the headset's plan derives from it and names what is its own."""
+
+    #: The headset's settings class (its .env keys), its USB modes and its maker's system's adb mode.
+    settings_class: type[S]
+    usb_modes: Sequence[UsbMode] = ()
+    adb_mode: UsbMode | None = None
+    #: What the installer finds out and writes itself, so the doctor's check of it does not count; what the
+    #: installer does not need of the doctor's checks.
+    PROVIDED: ClassVar[set[str]] = {".env"}
+    NOT_INSTALLED: ClassVar[set[str]] = {doctor.BUILDS}
+    #: The ask find waits on, and the maker's system's name in its words.
+    PLUG_IN: ClassVar[Ask | None] = None
+    STOCK: ClassVar[str] = "the stock system"
+    #: What a failure over EDL says of where the headset is (EDL_WHERE and the others), in the headset's words.
+    EDL_WHERE: ClassVar[str] = EDL_WHERE
+    STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE
+    LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE
+
+    newer = staticmethod(newer)
+
+    def __init__(  # noqa: PLR0913  # the headset, where things live, and the host's hooks keyword-only for tests
+        self,
+        headset: Headset,
+        *,
+        root: Path = REPO,
+        work: Path,
+        computer: Callable[[], list[Check]] | None = None,
+        edl_count: Callable[[], int] = qualcomm.edl_devices,
+        edl_denied: Callable[[], bool] | None = None,
+    ) -> None:
+        """Run @p headset's workflows from @p root (its out/), with this computer's files for it in @p work.
+
+        @p edl_count counts the EDL devices; @p edl_denied tells whether this user may not open one (tests; Linux's
+        device files otherwise).
+        """
+        self.headset = headset
+        self.root = root
+        self.work = work
+        self.computer = computer or (lambda: doctor.run(headset))
+        self.steps: dict[str, Step] = {step.key: step for step in headset.steps()}
+        self._prepared: bool | None = None  #: this run's answer of prepared(), asked once
+        self._flashed: bool | None = None  #: this run's answer of flashed(), asked once
+        self.edl_count = edl_count
+        self.edl_denied = edl_denied
+        self.usb_reader: Callable[[], bool] | None = None  #: tests: what reads the EDL device's pipe
+        self.stale_reader: Callable[[], int] | None = None  #: tests: what reads a broken session's leftovers
+
+    # -- what a headset provides ----------------------------------------------------------------
+    def client(self, ctx: Context) -> Maintenance:
+        """Return the headset's maintenance client for a task's @p ctx: its waits ask for a replug (InRun)."""
+        raise NotImplementedError
+
+    def link(self, ctx: Context) -> Maintenance:
+        """Return the headset's maintenance client for one command over its link, without a task's waits."""
+        return self.client(ctx)
+
+    def before_edl(self, ctx: Context, settings: S) -> None:
+        """Wait until the maker's system may leave for EDL mode (a headset's own: its MCU, say)."""
+
+    def saved_identity(self, ctx: Context) -> dict:
+        """Return the headset's saved identity record (its probe's), which a backup's manifest names."""
+        raise NotImplementedError
+
+    def backup_there(self, ctx: Context) -> bool:
+        """Tell whether the settings name a complete backup of this headset."""
+        raise NotImplementedError
+
+    def capture_backup(self, ctx: Context, settings: S, folder: Path, luns: list[int], *, resume: bool = False) -> None:
+        """Read every partition but userdata of @p luns into @p folder; @p resume goes on."""
+        raise NotImplementedError
+
+    def verify_backup(self, ctx: Context, folder: Path) -> None:
+        """Check every file of the backup in @p folder against its manifest."""
+        raise NotImplementedError
+
+    def step_values(self, ctx: Context, key: str) -> dict[str, str]:  # noqa: ARG002  # a headset's own may use them
+        """Return the values of the headset's step @p key as this run sets them (its parameters' defaults else)."""
+        return {}
+
+    # -- the headset's steps ----------------------------------------------------------------------
+    def argv(self, ctx: Context, key: str) -> list[str]:
+        """Return the headset's step @p key as this host runs it."""
+        return runner.process(self.headset, self.steps[key], self.step_values(ctx, key))
+
+    def command(self, *words: str | Path) -> list[str]:
+        """Return a command of the headset's command line (one that is no step of the window)."""
+        return [sys.executable, "-m", "overpressure", "--device", self.headset.info.codename, *map(str, words)]
+
+    def step_task(  # noqa: PLR0913  # the step, its words, and what the task adds keyword-only
+        self,
+        key: str,
+        title: str,
+        estimate: str,
+        *,
+        done: Callable[[Context], bool] | None = None,
+        where: str = "",
+        parts: tuple = (),
+    ) -> Task:
+        """Return a task that runs the headset's step @p key (it writes to the headset when the step does)."""
+
+        def run(ctx: Context) -> None:
+            self.run_step(ctx, key)
+
+        return Task(key, title, run, estimate, self.steps[key].writes, done, where, parts)
+
+    def run_step(self, ctx: Context, key: str) -> None:
+        """Run the headset's step @p key."""
+        ctx.run(self.argv(ctx, key))
+
+    def out(self, *parts: str) -> Path:
+        """Return a path under the data root's out/."""
+        return self.root.joinpath("out", *parts)
+
+    # -- this computer ------------------------------------------------------------------------------
+    @staticmethod
+    def tools_there(_ctx: Context) -> bool:
+        """Tell whether this host's pinned tools are fetched."""
+        return all(tools.installed(tool) for tool in tools.ARCHIVE_TOOLS.values())
+
+    def check_computer(self, ctx: Context) -> None:
+        """Run the doctor's checks; what the installer does not provide itself and fails stops the run."""
+        found = [c for c in self.computer() if c.name not in self.PROVIDED and c.needed_for not in self.NOT_INSTALLED]
+        for check in found:
+            ctx.log(f"{check.status}: {check.name} ({check.needed_for}): {check.detail}")
+            if check.status == doctor.WARNING:
+                ctx.note(f"{check.name}: {check.detail}" + (f" ({check.fix})" if check.fix else ""), "warning")
+        problems = doctor.failed(found)
+        if problems:
+            raise Failed(computer_problems(problems), UNCHANGED)
+
+    # -- the headset in its maker's system -------------------------------------------------------
+    def find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False) -> None:  # noqa: C901  # one wait, what it tells
+        """Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
+
+        With @p instruct the ask is an instruction the run waits out by itself (a reset, the maker's setup): the
+        headset answering adb is its end, within SETUP_SECONDS.
+        """
+        ask = ask or self.PLUG_IN
+        if ask is None:
+            msg = "the headset's plan names no PLUG_IN ask"
+            raise RuntimeError(msg)
+        if not instruct:
+            ctx.ask(ask)
+        settings = ctx.settings(self.settings_class)
+        adb = settings.tool("adb")
+        told: set[str] = set()
+        denial = usbaccess.Denial(ctx.clock)
+        mode = self.adb_mode
+
+        def one() -> str:
+            output = ctx.output([adb, "devices"], 30, check=False)
+            blocked = usbaccess.unusable(output, mode) if mode is not None else False
+            if mode is not None:
+                denial.see(blocked, lambda: usbaccess.message(mode, self.usb_modes))
+            if blocked:
+                msg = "the headset is there, but not usable yet"  # udev grants it a moment late
+                raise RuntimeError(msg)
+            rows = android.device_rows(output)
+            ready = [serial for serial, state in rows.items() if state == "device"]
+            if len(rows) > 1:
+                problem = "More than one Android device is connected: unplug the others."
+            elif rows and not ready:
+                problem = "Put the headset on and accept the USB debugging prompt."
+            elif not ready:
+                problem = "No headset on USB yet: check the cable and USB debugging."
+            else:
+                return ready[0]
+            if problem not in told:
+                told.add(problem)
+                ctx.note(problem, "warning")
+            raise RuntimeError(problem)
+
+        try:
+            if instruct:
+                serial = ctx.instruct_until(ask, "the headset on USB", SETUP_SECONDS, one)
+            else:
+                serial = until("the headset on USB", PLUG_IN_SECONDS, one, ctx.clock)
+        except usbaccess.NoAccessError as exc:
+            raise Failed(str(exc), UNCHANGED) from exc
+        except RuntimeError as exc:
+            raise Failed(str(exc).split(": ", 1)[-1], UNCHANGED) from exc
+        ctx.set_setting(settings.key("adb_serial"), serial)
+
+    @staticmethod
+    def consented(ctx: Context, later: Sequence[str]) -> bool:
+        """Tell whether the consent is needed no more: every write it covers is done."""
+        return all(ctx.completed(task) for task in later)
+
+    # -- the maintenance system --------------------------------------------------------------------
+    def prepared(self, ctx: Context) -> bool:
+        """Tell whether the headset was prepared before this run: this computer's maintenance system answers on it.
+
+        It was found, checked, backed up, unlocked and given that maintenance system then, by this computer: a run
+        whose progress is gone (a new release of the headset's tooling starts over) goes on with the install instead
+        of waiting for the maker's system, which may be gone. Asked once per run: without the maintenance system it
+        takes up to 10 s, and what this run flashes is checked by its own tasks.
+        """
+        if self._prepared is None:
+            self._prepared = self.client(ctx).maintenance_running() is True
+            if self._prepared:
+                ctx.log("this computer's maintenance system answers: the headset is prepared already")
+        return self._prepared
+
+    def flashed(self, ctx: Context) -> bool:
+        """Tell whether the flash is done: the headset was prepared and recovery holds this run's maintenance image.
+
+        The image tasks make the images anew when the install starts over, so an earlier maintenance system is
+        flashed again (the install refuses to go on from it). Asked once, when the flash comes up, after them.
+        """
+        if self._flashed is None:
+            self._flashed = self.prepared(ctx) and self.client(ctx).holds_dev_image() is True
+            if self.prepared(ctx) and not self._flashed:
+                ctx.log("recovery holds an earlier maintenance system: this one is flashed")
+        return self._flashed
+
+    def flash_task(self, title: str, where: str) -> Task:
+        """Return the task that writes this version's maintenance system to recovery and starts it (the flash step).
+
+        The way into fastboot runs here, where a wait that runs out asks for a replug and waits again; the step
+        then finds the headset there and only writes.
+        """
+
+        def run(ctx: Context) -> None:
+            self.client(ctx).to_fastboot()
+            self.run_step(ctx, "flash")
+
+        return Task("flash", title, run, "about 3 min", self.steps["flash"].writes, done=self.flashed, where=where)
+
+    def connect_task(self, where: str) -> Task:
+        """Return the task that logs in to the maintenance system the flash started, here; it only reads."""
+
+        def run(ctx: Context) -> None:
+            self.client(ctx).connect()
+
+        # Skipped only with the flash: a flash in this run restarts the headset, whose new system this logs in to.
+        return Task(
+            "maintenance", "Connect to the maintenance system", run, "about 1 min", done=self.flashed, where=where
+        )
+
+    # -- the owner's network and key ---------------------------------------------------------------
+    @staticmethod
+    def wifi(ctx: Context) -> None:
+        """Ask for Wi-Fi now, so the owner can leave during the install: the answer in memory, a skip in the state."""
+        wifi.remember(ctx)
+
+    def ssh_key(self, ctx: Context) -> None:
+        """Ask for the owner's own SSH public key: a file the settings name, which the install adds to its keys."""
+        settings = ctx.settings(self.settings_class)
+        if settings.ssh_public_key:
+            ctx.note(f"Your SSH key comes from {settings.path('ssh_public_key')} (Settings).")
+            return
+        line = ssh.ask_public_key(ctx)
+        if not line:
+            ctx.note("No SSH key of yours: this computer's own key logs in to the headset.")
+            return
+        path = self.work / OWNER_KEY
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(line.encode() + b"\n")
+        shown = path.relative_to(REPO).as_posix() if path.is_relative_to(REPO) else str(path)
+        ctx.set_setting(settings.key("ssh_public_key"), shown)
+        ctx.note("The install adds your SSH key to the headset; upgrades keep it.")
+
+    def wifi_profile(self, ctx: Context) -> None:
+        """Write the Wi-Fi profile to the installed system over SSH: the keyfile on stdin, never in an argv."""
+        # Skipped in an earlier run: not asked twice; after a restart a network's password is gone: asked again.
+        ssid, password = wifi.held(ctx)
+        if not ssid:
+            ctx.note("No Wi-Fi set up: join a network in the headset's settings.")
+            return
+        ctx.run(self.link(ctx).ssh_argv(wifi.COMMAND), stdin=wifi.keyfile(ssid, password, str(uuid.uuid4())))
+        ctx.note("The headset joins your Wi-Fi network when it is in range.")
+
+    # -- the installed system's checks ---------------------------------------------------------------
+    def check_part_task(self, part: str, title: str, estimate: str) -> Task:
+        """Return one row of the check workflow's checklist: the check step's @p part.
+
+        Its warnings show under its row; a failed check stops the checklist there and changes nothing.
+        """
+        return Task(f"check-{part}", title, lambda ctx: self.check_part(ctx, part), estimate, where=CHECK_WHERE)
+
+    def check_part(self, ctx: Context, part: str) -> None:
+        """Run the check step's @p part as the installer's check; show the warnings its result records."""
+        ctx.run([*self.argv(ctx, "check"), "--installer", "--part", part])
+        runs = sorted(p for p in self.work.glob(f"check-*-{part}") if (p / "result.json").is_file())
+        for warning in self.warnings(runs[-1]) if runs else ():
+            ctx.note(warning, "warning")
+
+    def acceptance_checks(self, ctx: Context) -> None:
+        """Run the check step whole as the installer's check; show the warnings its result records."""
+        ctx.run([*self.argv(ctx, "check"), "--installer"])
+        runs = sorted(p for p in self.work.glob("check-*") if (p / "result.json").is_file())
+        for warning in self.warnings(runs[-1]) if runs else ():
+            ctx.note(warning, "warning")
+
+    @staticmethod
+    def warnings(run: Path) -> list[str]:
+        """Return the warnings a check run's result.json records."""
+        try:
+            result = json.loads((run / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [str(w) for w in result.get("warnings") or []]
+
+    # -- the backup over EDL (Qualcomm) ---------------------------------------------------------------
+    def enter_edl(self, ctx: Context, settings: S) -> None:
+        """Bring the headset from the stock system to EDL, unless it is the one EDL device already."""
+        if self.edl_count() != 1:
+            self.before_edl(ctx, settings)
+        try:
+            qualcomm.enter_edl(
+                settings.tool("adb"),
+                settings.adb_serial,
+                lambda argv, timeout=60: ctx.output(argv, timeout),
+                ctx.clock,
+                edl_count=self.edl_count,
+                modes=self.usb_modes,
+                denied=self.edl_denied,
+            )
+        except usbaccess.NoAccessError as exc:
+            raise Failed(str(exc), self.EDL_WHERE) from exc
+
+    def free_edl(self, ctx: Context, settings: S) -> None:
+        """Free the EDL device's loader, restart into the stock system and enter EDL mode afresh; nothing is written.
+
+        What the loader still sends is read first, then it restarts normally (qualcomm.unstick, overpressure 1.12;
+        before, the restart alone): a restart into a fresh EDL session is left undone after a session. A device
+        that takes no restart (no loader runs: its greeting has passed) needs the power button.
+        """
+        program, loader = settings.edl_program(), settings.path("loader")
+        unstick = getattr(qualcomm, "unstick", None)
+        try:
+            if unstick is None:
+                ctx.output(qualcomm.reboot_argv(program, loader), 60)
+            else:
+                read = {"read": self.stale_reader} if self.stale_reader is not None else {}
+                unstick(program, loader, ctx.output, ctx.clock, **read)
+        except RuntimeError as exc:
+            raise Failed(qualcomm.NO_ANSWER, self.STALE_EDL_WHERE) from exc
+        qualcomm.drain_until_gone(ctx.clock, reader=self.usb_reader)  # Linux: read its last message
+
+        def gone() -> None:
+            if self.edl_count():
+                msg = "the headset is still in EDL mode"
+                raise RuntimeError(msg)
+
+        until("the headset to leave EDL mode", qualcomm.RESTART_SECONDS, gone, ctx.clock)
+        android.wait_booted(
+            settings.tool("adb"),
+            settings.adb_serial,
+            lambda argv, timeout=60: ctx.output(argv, timeout, check=False),
+            ctx.clock,
+            system=self.STOCK,
+        )
+        self.enter_edl(ctx, settings)
+
+    def backup(self, ctx: Context) -> None:
+        """EDL, its partition table for the LUNs and the serial, then a full backup without userdata, verified."""
+        resume = self.backup_folder(ctx)
+        settings = ctx.settings(self.settings_class)
+        ctx.progress(None, "Starting EDL mode")
+        self.enter_edl(ctx, settings)
+        ctx.progress(None, "Reading the partition table")
+        printgpt = qualcomm.edl_ng(settings.edl_program(), settings.path("loader"), "printgpt")
+        table = ctx.output(printgpt, 180, check=False)
+        if not qualcomm.serial_shown(table):
+            # An earlier session's loader still runs (a resumed backup), or one broke mid-transfer and still sends
+            # the rest (a lost link, or no mode found at all): it is freed, the stock system starts, and EDL mode is
+            # entered
+            # afresh from there, where the first session names the serial.
+            ctx.progress(None, f"Freeing EDL mode and entering it again through {self.STOCK}")
+            self.free_edl(ctx, settings)
+            ctx.progress(None, "Reading the partition table")
+            table = ctx.output(printgpt, 180, check=False)
+        if qualcomm.unanswered(table):
+            raise Failed(qualcomm.NO_ANSWER, self.STALE_EDL_WHERE)
+        serial, luns = qualcomm.edl_serial(table), qualcomm.edl_luns(table)
+        if not serial or not luns:
+            last = next((line.strip() for line in reversed(table.splitlines()) if line.strip()), "")
+            msg = "EDL did not show the headset's serial number and partition table" + (f": {last}" if last else ".")
+            raise Failed(msg)
+        if settings.edl_serial and settings.edl_serial != serial:
+            msg = f"The headset in EDL mode is not the one {settings.key('edl_serial')} in .env names."
+            raise Failed(msg)
+        ctx.set_setting(settings.key("edl_serial"), serial)
+        folder = settings.path("backup")
+        try:
+            self.capture_backup(ctx, settings, folder, luns, resume=resume)
+        except Failed as exc:
+            if qualcomm.unanswered(str(exc)):
+                raise Failed(qualcomm.NO_ANSWER, self.STALE_EDL_WHERE) from exc
+            if qualcomm.link_lost(str(exc)):
+                raise Failed(qualcomm.LINK_LOST, self.LINK_LOST_WHERE) from exc
+            raise
+        ctx.progress(None, "Checking the backup")
+        self.verify_backup(ctx, folder)
+        # Back to the stock system: the engineering bootloader's step enters EDL afresh from there (adb reboot edl). A
+        # restart into EDL from this session's loader is not carried out after a whole backup.
+        ctx.progress(None, "Restarting the headset into the stock system")
+        ctx.output(qualcomm.reboot_argv(settings.edl_program(), settings.path("loader")), 60, check=False)
+        # Linux: the loader restarts only once its last message is read (Windows' driver reads it itself).
+        qualcomm.drain_until_gone(ctx.clock, reader=self.usb_reader)
+        android.wait_booted(
+            settings.tool("adb"),
+            settings.adb_serial,
+            lambda argv, timeout=60: ctx.output(argv, timeout, check=False),
+            ctx.clock,
+            system=self.STOCK,
+        )
+        ctx.note(
+            f"Your backup is in {folder}: it is your way back to {self.STOCK}. Keep a copy somewhere safe: "
+            f"{backups.HOW_TO_EXPORT}."
+        )
+
+    def backup_folder(self, ctx: Context) -> bool:
+        """Choose the backup's folder: this headset's unfinished one goes on (True), any other stays as it is."""
+        settings = ctx.settings(self.settings_class)
+        if not settings.path("backup").exists() or self.backup_there(ctx):
+            return False
+        if self.unfinished_here(ctx):
+            ctx.note(f"{settings.path('backup')} holds this headset's unfinished backup: it goes on from there.")
+            return True
+        # Beside the backup there: a headset's backups share its own folder (backup/phoenix/).
+        new = settings.path("backup").with_name("stock-" + dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S"))
+        folder = new.relative_to(REPO).as_posix() if new.is_relative_to(REPO) else str(new)
+        ctx.note(
+            f"{settings.path('backup')} holds another or an unfinished backup: it stays, this one goes to {folder}."
+        )
+        ctx.set_setting(settings.key("backup"), folder)
+        return False
+
+    def unfinished_here(self, ctx: Context) -> bool:
+        """Tell whether .env's backup folder holds this headset's unfinished backup, which can go on."""
+        settings = ctx.settings(self.settings_class)
+        try:
+            identity = self.saved_identity(ctx)
+        except (OSError, ValueError, KeyError):
+            return False
+        return qualcomm.unfinished(settings.path("backup")) == identity
