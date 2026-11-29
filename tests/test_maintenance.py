@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING
 from unittest import mock
 
-from overpressure import CODE, edl, localconfig, maintenance, prefetch, progress, usbaccess
+from overpressure import CODE, localconfig, maintenance, prefetch, progress, usbaccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -71,7 +71,7 @@ class Clock:
         self.now += seconds
 
 
-class Fake(edl.QualcommHeadset[localconfig.DeviceSettings], maintenance.Maintenance[localconfig.DeviceSettings]):
+class Fake(maintenance.QualcommMaintenance[localconfig.DeviceSettings]):
     """A headset as a headset's class makes one (its adb and EDL steps and the maintenance client).
 
     Its commands answer from a table (the longest part of the command that matches; a callable answers when called),
@@ -587,6 +587,33 @@ class ModesTests(HeadsetFixture):
         fake.adb_rows = ["ADB1"]
         fake.to_edl()
         self.assertTrue(fake.left_stock)  # only once the headset allows it
+        self.assertTrue(any(c.endswith("-s ADB1 reboot edl") for c in fake.commands))
+        self.assertFalse(any("--reboot-argument=edl" in c for c in fake.commands))
+
+    def test_after_a_stale_sessions_restart_our_own_system_takes_it_back_to_edl(self):
+        # free_edl's normal restart starts the installed system, not the maker's: the way back is through it.
+        fake = self.fake()
+
+        def restart() -> str:
+            fake.edl_devices = 1
+            return ""
+
+        fake.table = {f"echo {maintenance.REACHED}": maintenance.REACHED, "--reboot-argument=edl": restart}
+        fake.again_in_edl()
+        self.assertEqual(fake.edl_devices, 1)
+        self.assertEqual(sum("--reboot-argument=edl" in c for c in fake.commands), 1)
+        self.assertFalse(any("getprop" in c for c in fake.commands))  # no wait for the maker's system
+
+    def test_after_a_stale_sessions_restart_the_makers_system_takes_it_back_to_edl(self):
+        fake = self.fake()
+
+        def restart() -> str:
+            fake.edl_devices = 1
+            return ""
+
+        fake.table = {"reboot edl": restart}
+        fake.adb_rows = ["ADB1"]
+        fake.again_in_edl()
         self.assertTrue(any(c.endswith("-s ADB1 reboot edl") for c in fake.commands))
         self.assertFalse(any("--reboot-argument=edl" in c for c in fake.commands))
 

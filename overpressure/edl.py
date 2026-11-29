@@ -174,9 +174,9 @@ class QualcommHeadset[S: DeviceSettings]:
 
         What the loader still sends is read first, then it restarts normally (qualcomm.unstick, overpressure 1.12;
         before, the restart alone): its restart into a fresh EDL session is acknowledged but left undone after a
-        session. What starts takes it to EDL mode again (again_in_edl: the maker's system through adb; a development
-        loop's also our own systems), where the first session names the serial. A device that takes no restart (no
-        loader runs: its greeting has passed) needs the power button.
+        session. What starts takes it to EDL mode again (again_in_edl: the maker's system through adb;
+        maintenance.QualcommMaintenance's also our own systems), where the first session names the serial. A device
+        that takes no restart (no loader runs: its greeting has passed) needs the power button.
         """
         program, loader = self.s.edl_program(), self.s.path("loader")
 

@@ -35,6 +35,7 @@ from . import (
     backup,
     bootimg,
     contract,
+    edl,
     install,
     power,
     prefetch,
@@ -1308,6 +1309,19 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             f"{self.profile.stock} is starting with fresh data: its first-time setup follows on the headset "
             "(adb stays off until developer mode is enabled again)"
         )
+
+
+class QualcommMaintenance[S: DeviceSettings](edl.QualcommHeadset[S], Maintenance[S]):
+    """A Qualcomm headset's maintenance client: its adb and EDL steps (edl.QualcommHeadset) with its own systems.
+
+    A headset's development class derives from this, not from the two in either order: after a stale EDL session's
+    restart, EDL mode is entered again from whatever starts, the maker's system or our own (Maintenance's), where the
+    adb and EDL steps alone know only the maker's; and Maintenance's placeholders for those steps stay behind them.
+    """
+
+    def again_in_edl(self) -> None:
+        """Enter EDL mode again after free_edl's normal restart, from the stock system or our own (Maintenance's)."""
+        Maintenance.again_in_edl(self)
 
 
 class InRun[S: DeviceSettings](Modes[S]):
