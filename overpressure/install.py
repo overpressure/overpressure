@@ -105,6 +105,8 @@ class Field:
     #: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept
     #: protected) or ssh_public_key (the key's line); empty: none.
     setting: str = ""
+    #: A yes or no, shown as a checkbox (since 1.16): its answer is "1" when ticked, else "". Always optional.
+    choice: bool = False
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,14 @@ class Ask:
             "title": self.title,
             "text": self.text,
             "fields": [
-                {"name": f.name, "label": f.label, "secret": f.secret, "optional": f.optional, "setting": f.setting}
+                {
+                    "name": f.name,
+                    "label": f.label,
+                    "secret": f.secret,
+                    "optional": f.optional or f.choice,
+                    "setting": f.setting,
+                    "choice": f.choice,
+                }
                 for f in self.fields
             ],
             "accept": self.accept or ("Done" if self.kind == "action" else "Continue"),
@@ -449,6 +458,11 @@ class TextUI:
                 return {"accepted": self.read("").strip().lower() not in ("q", "quit"), "values": {}}
             values = {}
             for item in ask.fields:
+                if item.choice:  # a checkbox: yes or no
+                    self.out.write(f"{item.label} (yes/no, default no): ")
+                    self.out.flush()
+                    values[item.name] = "1" if self.read("").strip().lower() in ("y", "yes") else ""
+                    continue
                 self.out.write(f"{item.label}{' (optional)' if item.optional else ''}: ")
                 self.out.flush()
                 values[item.name] = (self.secret if item.secret else self.read)("")
@@ -694,7 +708,7 @@ class Context:
             for item in ask.fields:
                 if item.secret and values[item.name]:
                     self.engine.secrets.add(values[item.name])
-            missing = [f.label for f in ask.fields if not f.optional and not values[f.name].strip()]
+            missing = [f.label for f in ask.fields if not (f.optional or f.choice) and not values[f.name].strip()]
             self.engine.write_log(self.task, f"ask {ask.id}: accepted")
             if not missing:
                 return values

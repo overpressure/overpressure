@@ -95,6 +95,12 @@ class DevCommands:
             help="one part of an installed system's restore, the headset in the maintenance system (recovery: or in "
             "fastboot)",
         )
+        restore.add_argument(
+            "--debug-start",
+            action="store_true",
+            help="the stock system's first start with USB debugging on, where the headset has one (its boot image "
+            "goes back with the restore's last step)",
+        )
         restore_part = sub.add_parser("restore-partition")
         restore_part.add_argument("partition", choices=RESTORABLE)
         restore_part.add_argument("--no-reboot", action="store_true")
@@ -111,7 +117,7 @@ class DevCommands:
         if args.command == "install":
             dev.install(format_data=args.format_data, boot=args.boot, packages=args.packages)
         elif args.command == "restore":
-            dev.restore(installed=args.installed, only=args.only)
+            dev.restore(installed=args.installed, only=args.only, debug_start=args.debug_start)
         elif args.command == "restore-partition":
             dev.restore_partition(args.partition, reboot=not args.no_reboot)
         elif args.command == "ssh":

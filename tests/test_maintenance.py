@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -727,6 +728,38 @@ class FlashTests(HeadsetFixture):
         )
 
 
+class DebugStartTests(HeadsetFixture):
+    """The restore's debug start: the stock system's first start with the headset's own boot image for it."""
+
+    def test_the_system_part_writes_the_debug_start_s_boot_image_and_a_headset_without_one_writes_nothing(self):
+        images = {"super": b"stock super".ljust(8192, b"\0")}
+        self.backup(**images)
+        debug = self.root / "debug-boot.img"
+        debug.write_bytes(b"debug start boot")
+        fake = self.fake(
+            PROVEN
+            | {
+                "cat /proc/cmdline": "console=x overpressure.part=recovery",
+                "fake-install write super": f"written super {sha(images['super'])}",
+                "fake-install write boot": f"written boot {sha(debug.read_bytes())}",
+            }
+        )
+        made = []
+        fake.first_start_boot = lambda stock: made.append(stock) or debug
+        fake.restore(installed=True, only="system", debug_start=True)
+        self.assertEqual([p.name for p in made], ["boot.bin"])  # made from the backup's own boot image
+        boot = next(c for c in fake.commands if "fake-install write boot" in c)
+        self.assertIn(f"--sha256 {sha(debug.read_bytes())}", boot)
+        # A headset with no debug start of its own: refused before anything is written.
+        fake = self.fake(PROVEN | {"cat /proc/cmdline": "console=x overpressure.part=recovery"})
+        with self.assertRaisesRegex(ValueError, "no debug start"):
+            fake.restore(installed=True, only="system", debug_start=True)
+        self.assertFalse([c for c in fake.commands if "fake-install write" in c])
+        # Only an installed system's restore has one.
+        with self.assertRaisesRegex(ValueError, "--installed"):
+            fake.restore(debug_start=True)
+
+
 class InstallTests(HeadsetFixture):
     """The install from the maintenance system: boot, super, the data partition, the keys, the stock files."""
 
@@ -987,12 +1020,22 @@ class InstallTests(HeadsetFixture):
             stdin = kwargs["stdin"]
             assert isinstance(stdin, io.BufferedIOBase | io.RawIOBase | io.IOBase)
             streamed.append((argv, stdin.read()))
-            for line in (">> the build", ">> writing the system to /dev/sdx", f"built super 4096 {build}"):
+            on_line(">> the build")
+            # The build takes minutes once everything is sent: by then the sender has begun its part.
+            deadline = time.monotonic() + 10
+            while maintenance.BUILD not in begun_parts() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            for line in (">> writing the system to /dev/sdx", f"built super 4096 {build}"):
                 on_line(line)
             return ""
 
         fake.ssh = ssh
         out = io.StringIO()
+
+        def begun_parts() -> list[int]:
+            lines = out.getvalue().splitlines()
+            return [found[0] + 1 for found in map(progress.parse_part, lines) if found is not None]
+
         with (
             mock.patch.object(maintenance.process, "run_streamed", run_streamed),
             mock.patch.object(Fake, "build_tree", lambda _self, target, *_, **__: target.write(b"tree")),
@@ -1001,8 +1044,7 @@ class InstallTests(HeadsetFixture):
             built = fake.build_on_headset()
         self.assertEqual(built, {"bytes": 4096, "build": build})
         # Its parts: the send, the build once everything is sent, then the system's write onto super.
-        begun = [found[0] + 1 for found in map(progress.parse_part, out.getvalue().splitlines()) if found is not None]
-        self.assertEqual(begun, [maintenance.SEND, maintenance.BUILD, maintenance.WRITE])
+        self.assertEqual(begun_parts(), [maintenance.SEND, maintenance.BUILD, maintenance.WRITE])
         ((argv, tree),) = streamed
         self.assertEqual(tree, b"tree")
         # The headset downloads through this PC: a SOCKS proxy on its loopback.

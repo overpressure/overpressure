@@ -409,6 +409,15 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         """Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset)."""
         raise NotImplementedError
 
+    def first_start_boot(self, stock: Path) -> Path:
+        """Return the boot image of the stock system's debug start after a restore, made from its own @p stock one.
+
+        Since 1.16: the stock system's first start with USB debugging on, so that a restore goes on without the
+        owner (restore --debug-start); the restore's last step writes @p stock back. None by default: ValueError.
+        """
+        msg = f"{self.profile.stock} has no debug start here ({stock.name} stays)"
+        raise ValueError(msg)
+
     def enter_edl(self) -> None:
         """Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset)."""
         raise NotImplementedError
@@ -1149,17 +1158,20 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             return
         self.connect()
 
-    def restore(self, *, installed: bool = False, only: str | None = None) -> None:
+    def restore(self, *, installed: bool = False, only: str | None = None, debug_start: bool = False) -> None:
         """Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
 
         With the system installed (dev install, as this computer's record says or @p installed tells
         for a headset another computer installed), the stock system's system, recovery and data come back too;
-        @p only: one part of that (restore_installed).
+        @p only: one part of that, @p debug_start: its first start a debug start (restore_installed).
         """
         self.s.require("adb_serial", "fastboot_serial")
         if installed or only or (self.work / INSTALLED).exists():
-            self.restore_installed(only)
+            self.restore_installed(only, debug_start=debug_start)
             return
+        if debug_start:
+            msg = "a debug start is a restore of an installed system's (--installed)"
+            raise ValueError(msg)
         stock, expected = self.stock_boot()
         if backup.digest(stock) != expected:
             msg = f"{stock} differs from the backup manifest"
@@ -1168,7 +1180,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         (self.work / "state.json").unlink(missing_ok=True)
         print(f"{self.profile.stock}: {self.wait_stock()}")
 
-    def restore_installed(self, only: str | None = None) -> None:
+    def restore_installed(self, only: str | None = None, *, debug_start: bool = False) -> None:
         """Bring back the stock system as the backup has it, from the maintenance stage 1.
 
         Super and boot are written back (checked against the manifest, read back), userdata and
@@ -1176,7 +1188,9 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         first-time setup), misc cleared; then stock recovery goes back through fastboot, and PICO
         OS starts. @p only: one of those parts (RESTORE_PARTS), from where the installer's earlier
         tasks left the headset: system and data in a running maintenance stage 1, recovery from it
-        or from fastboot.
+        or from fastboot. @p debug_start (since 1.16): boot gets the headset's debug start instead
+        (first_start_boot), whose USB debugging the restore's last step leaves the stock system by, writing the
+        backup's boot back.
         """
         parts = RESTORE_PARTS if only is None else (only,)
         images = {}
@@ -1191,9 +1205,11 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             # maintenance stage 1 or fastboot (connect alone waits for a stage 1 that may not run).
             self.recovery()
         if "system" in parts:
+            # Made before anything is written: a debug start this headset cannot make changes nothing.
+            boot = self.first_start_boot(images["boot"]) if debug_start else images["boot"]
             self.check_battery()
             self.write_partition("super", images["super"], 3600)
-            self.write_partition("boot", images["boot"], 300)
+            self.write_partition("boot", boot, 300)
         if "data" in parts:
             self.wipe_data()
         if "recovery" not in parts:
@@ -1203,7 +1219,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         (self.work / "state.json").unlink(missing_ok=True)
         print(
             f"{self.profile.stock} is starting with fresh data: its first-time setup follows on the headset "
-            "(adb stays off until developer mode is enabled again)"
+            "(adb stays off until developer mode is enabled again, or the restore's debug start has it on)"
         )
 
 

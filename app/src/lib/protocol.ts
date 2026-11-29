@@ -243,6 +243,8 @@ export interface AskField {
   value?: string;
   /** A secret the owner keeps: left empty, the start fills it in. */
   saved?: boolean;
+  /** A yes or no, a checkbox: "1" ticked, "" not (always optional). */
+  choice?: boolean;
 }
 
 /** A run's event: install --json's events with the run's id, then exited. */
