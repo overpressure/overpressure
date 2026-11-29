@@ -24,7 +24,10 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`compress`](#compress) | the compressions images use |
 | [`contract`](#contract) | the headset runtime's contract on the PC's side, since 1.8 |
 | [`cpio`](#cpio) | cpio archives (ramdisks) |
+| [`devcli`](#devcli) | a headset's development loop on the command line, since 1.16 |
+| [`devicecli`](#devicecli) | a Qualcomm Android headset's device commands, since 1.16 |
 | [`doctor`](#doctor) | dependency checks |
+| [`edl`](#edl) | a Qualcomm Android headset's adb and EDL steps, since 1.16 |
 | [`evidence`](#evidence) | runs on the headset that record every step |
 | [`ext4`](#ext4) | ext4 images, read without mounting |
 | [`fastboot`](#fastboot) | flashing through fastboot, the RAM boot |
@@ -265,6 +268,53 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `to_cpio(self) -> bytes`: Serialise as a newc cpio archive (parents always precede children).
 - `read_cpio(data: bytes) -> list[tuple[str, Node]]`: Parse a (possibly concatenated) newc cpio archive into (path, Node) entries.
 
+## devcli
+
+`overpressure.api.v1.devcli`: a headset's development loop on the command line, since 1.16 ([source](../overpressure/devcli.py)).
+
+- `DESCRIPTION = __doc__`: The command line's help: this module's own words.
+- class `DevCommands`: The development loop's command line: the generic commands, and a headset's own.
+  - `prog = "overpressure dev"`
+  - `description = DESCRIPTION`
+  - `PLAIN: tuple[str, ...]`: The commands that take no arguments and are the client's method of that name (dashes: underscores).
+  - `make(self) -> Maintenance`: Return the headset's maintenance client, with its settings.
+  - `default_system(self) -> Path`: Return the system image install takes without one named.
+  - `add_own(self, sub: argparse._SubParsersAction) -> None`: Add the headset's own commands to @p sub.
+  - `before_headset(self, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands that needs no headset; None when it is none.
+  - `run_own(self, dev: Maintenance, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands; None when it is none.
+  - `parser(self) -> argparse.ArgumentParser`: Return the command line's parser.
+  - `dispatch(self, dev: Maintenance, args: argparse.Namespace) -> int`: Run one command on @p dev; return its exit status.
+  - `main(self, argv: list[str] | None = None) -> int`: Run the command line; errors end in a message and exit code 1.
+
+## devicecli
+
+`overpressure.api.v1.devicecli`: a Qualcomm Android headset's device commands, since 1.16 ([source](../overpressure/devicecli.py)).
+
+- `CLOCK: process.Timing = process.Clock()`: The time the bootloader's waits use; tests replace it.
+- `confirm(args: argparse.Namespace, identity: dict) -> None`: Refuse to execute unless --confirm-device names the identity's serial.
+- `restart_bootloader(fastboot: str, serial: str) -> None`: Restart the headset into its bootloader and wait for its new session (macOS: Fastboot.restart_bootloader).
+- `unlock_step(fastboot: str, serial: str, command: list[str]) -> None`: Run one fastboot command of an unlock; a flashing command refused as done already counts.
+- `run_dump(command: list[str], timeout: int = 60) -> str`: Run an EDL dump as android.run does, the partition it reads shown as it goes (qualcomm.DumpProgress).
+- `restore_all(args: argparse.Namespace, manifest: dict) -> None`: Write the whole verified backup back over EDL, each write read back (qualcomm.write_back); preview by default.
+- `DESCRIPTION = __doc__`: The command line's help: this module's own words.
+- class `DeviceCommands`: The device command line: the generic commands, and a headset's own (add_own, run_own).
+  - `prog = "overpressure device"`
+  - `description = DESCRIPTION`
+  - `MODEL_PROPERTIES: ClassVar[dict[str, str]] = {}`: The properties the probe reads besides the fingerprint and the OEM state, by the identity's key.
+  - `IDENTITY: ClassVar[Path] = Path("backup/device.json")`: Where the probe saves the identity by default.
+  - `STAGE_PARTITIONS = r"(?:abl|devinfo)(?:_[ab])?"`: The partitions stage and restore-abl may write over EDL (regular expressions).
+  - `RESTORE_PARTITIONS = r"abl(?:_[ab])?"`
+  - `WITH_IDENTITY: ClassVar[tuple[str, ...]] = ("backup", "stage", "restore-abl", "restore-all")`: The commands that read the saved identity and the backup (the headset's own may add to them).
+  - `settings(self) -> DeviceSettings`: Return the headset's settings (its tools).
+  - `read_identity(self, path: Path) -> dict`: Read the saved identity and refuse another headset (the headset's own checks).
+  - `add_own(self, sub: argparse._SubParsersAction) -> None`: Add the headset's own commands to @p sub.
+  - `run_own(self, args: argparse.Namespace, identity: dict | None) -> bool`: Run one of the headset's own commands; tell whether it was one (@p identity: read for WITH_IDENTITY).
+  - `parser(self) -> argparse.ArgumentParser`: Return the device command line's parser.
+  - static `add_identity(p: argparse.ArgumentParser) -> None`: Add what a command that reads the saved identity and the backup takes.
+  - `default_tools(self, args: argparse.Namespace) -> None`: Fill an --adb or --fastboot not given with the settings' tool, as the installer runs it.
+  - `dispatch(self, args: argparse.Namespace) -> None`: Run one device command; previews unless --execute.
+  - `main(self, argv: list[str] | None = None) -> int`: Run the device command line; errors end in a message and exit code 1.
+
 ## doctor
 
 `overpressure.api.v1.doctor`: dependency checks ([source](../overpressure/doctor.py)).
@@ -316,6 +366,36 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `run(headset: Headset | None = None, host: Host | None = None) -> list[Check]`: Run every check: the host's, then the headset's.
 - `failed(checks: Iterable[Check]) -> list[Check]`: Return the checks of what is needed and missing.
 - `report(checks: Sequence[Check]) -> str`: Return the checks grouped by what they are needed for, the fixes below each missing one.
+
+## edl
+
+`overpressure.api.v1.edl`: a Qualcomm Android headset's adb and EDL steps, since 1.16 ([source](../overpressure/edl.py)).
+
+- `ADB_LIST_SECONDS = 5`: How long a just-started adb server may list no device before none counts (adb_devices).
+- class `QualcommHeadset[S: DeviceSettings]`: Waits and adb/EDL steps of a Qualcomm Android headset; the headset's class names its modes and words.
+  - `usb_modes: ClassVar[Sequence[UsbMode]] = ()`: Its USB modes, and the ones adb and fastboot use (a tool that meets one this user may not open says how).
+  - `adb_mode: ClassVar[UsbMode | None] = None`
+  - `fastboot_mode: ClassVar[UsbMode | None] = None`
+  - `STOCK: ClassVar[str] = "the stock system"`: Its maker's system in words, and the way out of a stale EDL session.
+  - `EDL_RESTART: ClassVar[str]`
+  - `tool_modes(self) -> dict[str, UsbMode]`: Return the USB mode each tool opens, as usbaccess.guard takes them.
+  - `before_leaving_stock(self) -> None`: Wait until the maker's system may be left (a headset's own: its MCU, say).
+  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Retry @p operation until it succeeds, for at most @p seconds.
+  - `wait_stock(self, seconds: float = 300) -> str`: Wait until the maker's system has finished booting; return its build fingerprint.
+  - `enter_edl(self) -> None`: Bring the headset from the maker's system to EDL, unless it is the one EDL device already.
+  - `edl(self, *words: str | Path, log: str, timeout: float = 600) -> str`: Run edl-ng with the headset's loader; its output goes to @p log.log in the evidence folder.
+  - `reset_to_stock(self, log: str) -> str`: Reset from EDL (edl-ng's plain reset mode), then wait for the maker's system.
+  - `release_adb(self) -> None`: Stop the adb server (not on Windows), so that fastboot reaches the headset.
+  - `drain(self) -> None`: After a power command, read the headset's USB pipe until it leaves (qualcomm.drain_until_gone).
+  - `check_edl_serial(self, output: str) -> None`: edl-ng reports the device serial when it connects: only the configured headset may be written.
+  - `identify(self) -> None`: Identify the EDL device in a read-only session before anything is written: only the configured headset.
+  - `free_edl(self, log: str) -> None`: Free the EDL device's loader and enter EDL mode afresh from what starts; nothing is written to storage.
+  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart: from the maker's system, through adb (enter_edl).
+  - `identity_chip(self) -> int | None`: Return the SoC ID the headset's identity record holds, None without a readable one.
+  - `adb_devices(self) -> list[str]`: Return the serials adb lists ready ("device"), oldest first as adb lists them.
+  - `stock_booted(self) -> str`: Return the maker's system's build fingerprint once it has booted on this headset; raise while not (one look).
+  - `stock_partition(self, name: str) -> tuple[Path, dict]`: Return a partition's image in the backup and its manifest entry.
+  - `stock_boot(self) -> tuple[Path, dict]`: Return the stock boot image of the backup and its manifest entry.
 
 ## evidence
 
@@ -913,6 +993,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `MIN_WRITE_PERCENT = 20`
 - `MAINTENANCE_IMAGE = "dev-recovery.img"`: The maintenance image a headset's image step makes in its work folder, and its record (recovery_sha256).
 - `MAINTENANCE_RECORD = "dev-image.json"`
+- `BOOT_PARTITIONS = ("boot", "recovery")`: Boot images written through fastboot: the maintenance image to recovery, stock boot back.
+- `RESTORABLE = ("boot", "recovery", "misc")`: Partitions written back from the backup through fastboot.
+- `RESTORE_PARTS = ("system", "data", "recovery")`: The parts of an installed system's restore, in order, and the backup's images each writes.
+- `RESTORE_IMAGES: dict[str, tuple[str, ...]]`
+- `EDL_SECONDS = 90.0`: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
+- `EDL_NOT_REACHED`
 - `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
 - class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems (since 1.16): what overpressure's runtime holds as its values.
   - `stock: str`: its maker's system in words ("PICO OS")
@@ -936,8 +1022,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
   - `s: S`
   - `clock: Timing`
-  - `usb_modes: Sequence[UsbMode] = ()`: Its USB modes (usbaccess), and the one of its bootloader.
-  - `fastboot_mode: UsbMode | None = None`
+  - `usb_modes: ClassVar[Sequence[UsbMode]] = ()`: Its USB modes (usbaccess), and the one of its bootloader.
+  - `fastboot_mode: ClassVar[UsbMode | None] = None`
   - `profile: Profile`
   - `run(self, argv: list, timeout: float = 60, *, stdin: int | IO[bytes] | None = None, check: bool = True) -> str`: Run @p argv; return its output (the headset's class does).
   - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Retry @p operation until it returns, for up to @p seconds (the headset's class does).
@@ -968,6 +1054,17 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `build_source(self, name: str) -> Path`: Return where the build tree's NAME is here: the headset's in its folder, overpressure's in CODE.
   - `prefetch_cache(self) -> Path`: Return this computer's copy of the headset's downloads (prefetch), laid out as its build folder.
   - `owner_key(self) -> tuple[Path | None, str]`: Return the owner's own public key file (None: none), and the settings key that names it.
+  - `stage1_image(self) -> Path`: Return the headset's stage-1 image (overpressure's runtime on its stock kernel): what image() starts from.
+  - `with_kernel(self, recovery: bytes, stock_path: Path) -> bytes`: Return the maintenance image @p recovery with the headset's own kernel for it; as it is by default.
+  - `kernel_record(self) -> dict[str, str]`: Return what the maintenance image's record says of its kernel (with_kernel's).
+  - `stock_recovery(self) -> tuple[Path, bytes]`: Return the stock recovery partition's image from the backup, checked against its manifest.
+  - `authorize_fastboot(self) -> None`: Send the bootloader's per-session authorization for a write, where the headset's needs one.
+  - `stock_partition(self, name: str) -> tuple[Path, dict]`: Return a partition's image in the backup and its manifest entry.
+  - `stock_boot(self) -> tuple[Path, dict]`: Return the stock boot image of the backup and its manifest entry.
+  - `wait_stock(self, seconds: float = 300) -> str`: Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset).
+  - `enter_edl(self) -> None`: Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset).
+  - `edl_count(self) -> int`: Return how many EDL devices are on USB (edl.QualcommHeadset's).
+  - `image(self) -> None`: Build the maintenance image for recovery (dev-recovery.img) and the test boot image in the work folder.
   - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
   - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
   - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
@@ -1000,6 +1097,15 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `started(self, previous_boot: str = "") -> str`: Return what started after a reboot of an installed headset.
   - `wipe_data(self) -> None`: Wipe the data partitions (Profile.wipe_parts), then clear misc's recovery request (a restore's data part).
   - `maintenance_running(self) -> bool`: Tell whether this computer's maintenance stage 1 answers now, started from recovery and authenticated.
+  - `to_edl(self) -> None`: From the stock system (ADB, as enter_edl) or our own (SSH) into EDL mode, as the one EDL device there.
+  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own systems (to_edl).
+  - `check_boot_partition(self, image: Path, name: str = "boot") -> None`: Run the acceptance runner's checks before it writes a boot image.
+  - `flash_boot(self, image: Path, name: str = "boot") -> None`: Write a boot image to boot or recovery, then start that partition's image.
+  - `restore_partition(self, name: str, *, reboot: bool = True) -> None`: Write a partition back from the backup through fastboot.
+  - `flash(self) -> None`: Write the dev image to recovery, where it starts as the maintenance stage 1.
+  - `reboot(self) -> None`: Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
+  - `restore(self, *, installed: bool = False, only: str | None = None) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
+  - `restore_installed(self, only: str | None = None) -> None`: Bring back the stock system as the backup has it, from the maintenance stage 1.
 - class `InRun[S: DeviceSettings](Modes[S])`: A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
   - `ctx: install.Context`
   - `WAITS: ClassVar[dict[str, str]]`: The client's waits in the owner's words.
@@ -1292,6 +1398,10 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `EDL_WHERE`: Where a failure over EDL leaves the headset, in the stock system's words (a headset words its own).
 - `STALE_EDL_WHERE`
 - `LINK_LOST_WHERE`
+- `STOCK_RAN = "pico-os"`: What the restore's maintenance task remembers of where it found the headset: the stock system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL); and what the stock bootloader's first write records.
+- `STOCK_STUCK = "pico-os-stuck"`
+- `EDL_ONLY = "edl"`
+- `BOOTLOADER_WRITTEN = "written"`
 - `OWNER_KEY = "owner-key.pub"`: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
 - `computer_problems(found: Sequence[Check]) -> str`: Return the doctor's failed checks as one message with their fixes.
 - `newer(output: Path, *inputs: Path) -> bool`: Tell whether @p output is there and not older than any of @p inputs that are there (folders: their files).
@@ -1306,6 +1416,14 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `EDL_WHERE: ClassVar[str] = EDL_WHERE`: What a failure over EDL says of where the headset is (EDL_WHERE and the others), in the headset's words.
   - `STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE`
   - `LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE`
+  - `RESTORE_PLUG_IN: ClassVar[Ask | None] = None`: The restore's ask to plug in, what it tells of a headset an install left early, one that cannot start the stock system and one in EDL mode only; the ask to enter EDL mode by hand; how long it waits for each.
+  - `STOPPED_EARLY: ClassVar[str]`
+  - `STUCK: ClassVar[str]`
+  - `EDL_RESTORE: ClassVar[str]`
+  - `EDL_BY_HAND: ClassVar[Ask | None] = None`
+  - `LEAVE_FASTBOOT_SECONDS: ClassVar[float] = 30`
+  - `BACK_IN_FASTBOOT_SECONDS: ClassVar[float] = 120`
+  - `EDL_SECONDS: ClassVar[float] = 180`
   - `newer = staticmethod(newer)`
   - `client(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for a task's @p ctx: its waits ask for a replug (InRun).
   - `link(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for one command over its link, without a task's waits.
@@ -1340,6 +1458,14 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `backup(self, ctx: Context) -> None`: EDL, its partition table for the LUNs and the serial, then a full backup without userdata, verified.
   - `backup_folder(self, ctx: Context) -> bool`: Choose the backup's folder: this headset's unfinished one goes on (True), any other stays as it is.
   - `unfinished_here(self, ctx: Context) -> bool`: Tell whether .env's backup folder holds this headset's unfinished backup, which can go on.
+  - `stock_running(self, ctx: Context) -> bool`: Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already.
+  - `restore_maintenance(self, ctx: Context) -> None`: Start the maintenance system from wherever the headset is, for the restore's writes (dev recovery).
+  - `back_in_fastboot(self, ctx: Context, dev: Maintenance) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
+  - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
+  - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote the maintenance system, and none finished.
+  - `maintenance_done(self, ctx: Context) -> bool`: Tell whether the restore needs no maintenance system (done, or the stock system is there) or one runs.
+  - `restore_part(self, part: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART).
+  - static `restore_written(part: str) -> Callable[[Context], bool]`: Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL).
 
 ## runner
 
@@ -1387,6 +1513,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `kernel_cmdline(stock: bootimg.BootImage, cmdline_append: Iterable[str]) -> list[str]`: Return the stock kernel arguments with @p cmdline_append added (each once).
 - `assemble(stock: bootimg.BootImage, ramdisk: bytes, cmdline_append: Iterable[str]) -> bytes`: Return the stock boot image with the new ramdisk and the kernel arguments appended.
 - `add_overlay(tree: cpio.Tree, root: str | os.PathLike[str]) -> None`: Add a directory's files to the tree.
+- `prepare_image(source: Path, folder: Path, run_id: str, public_key: bytes, *, connect_timeout: int = 210, test_timeout: int = 900) -> dict`: Write the test boot image: the stage-1 image with this run's key, ID and device deadlines.
 
 ## storage
 
