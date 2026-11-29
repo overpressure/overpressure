@@ -233,6 +233,21 @@ class BarePayloadTests(unittest.TestCase):
             self.assertEqual(ota.fetch_boot_image(str(path), log=log, partition="recovery"), b"recovery")
 
 
+class ZipImageTests(unittest.TestCase):
+    def test_either_image_out_of_an_ota_zip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            zip_path = Path(temp) / "ota.zip"
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.writestr("boot.img", b"ANDROID!boot")
+                zf.writestr("recovery.img", b"ANDROID!recovery")
+
+            def log(_line: str) -> None:
+                return None
+
+            self.assertEqual(ota.fetch_boot_image(str(zip_path), log=log), b"ANDROID!boot")
+            self.assertEqual(ota.fetch_boot_image(str(zip_path), log=log, partition="recovery"), b"ANDROID!recovery")
+
+
 class ExtractTests(unittest.TestCase):
     def test_copied_members_land_with_a_manifest_and_are_kept(self):
         with tempfile.TemporaryDirectory() as temp:

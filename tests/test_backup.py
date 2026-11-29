@@ -51,6 +51,15 @@ class BackupTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             backup.save_new(self.root / "record.json", {"a": 2})
 
+    def test_a_manifest_cannot_name_a_file_outside_its_backup(self):
+        # boot.bin matches its digest: only where it lies is wrong.
+        folder = self.root / "lun4"
+        (folder / "manifest.json").write_text(
+            json.dumps({"schema": 1, "files": {"../boot.bin": backup.digest(self.root / "boot.bin")}})
+        )
+        with self.assertRaisesRegex(ValueError, r"integrity check failed: \.\./boot\.bin"):
+            backup.verified_backup(folder)
+
 
 if __name__ == "__main__":
     unittest.main()

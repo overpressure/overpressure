@@ -5,14 +5,70 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from overpressure import headset as headsets
 from overpressure import localconfig, look
+from overpressure.headset import Found
+from overpressure.maintenance import INSTALLED
 from overpressure.usbaccess import UsbMode
 
 EDL = UsbMode("EDL", "05c6", "9008")
 FASTBOOT = UsbMode("fastboot", "18d1", "d00d")
+ADB = UsbMode("Maker OS with USB debugging", "1234", "0001")
+MAKER_OFF = UsbMode("Maker OS without USB debugging", "1234", "0002")
+MODES = (ADB, FASTBOOT, EDL)
+
+
+def ids(mode: UsbMode) -> tuple[int, int]:
+    """Return @p mode's vendor and product as numbers."""
+    return int(mode.vendor, 16), int(mode.product, 16)
+
+
+@dataclass
+class Maker(look.Look):
+    """A headset's look whose maker's system and bootloader answer as told; what the look asked is kept in order."""
+
+    STOCK_WITHOUT_DEBUGGING = MAKER_OFF
+    TURN_ON_DEBUGGING = "Turn on USB debugging in Maker OS's settings, then look again."
+    STOCK = "Maker OS"
+
+    maker: Found | None = None
+    loader: Found | None = None
+    asked: list[str] = field(default_factory=list)
+
+    def maker_system(self) -> Found | None:
+        """Return the maker's system as told."""
+        self.asked.append("maker")
+        return self.maker
+
+    def bootloader(self) -> Found | None:
+        """Return the bootloader as told."""
+        self.asked.append("bootloader")
+        return self.loader
+
+
+class Fakes:
+    """The SSH answer, the bus's devices and the SSH port; what ran and how often the listing was read are kept."""
+
+    def __init__(self) -> None:
+        self.answer = ""
+        self.bus: dict[tuple[int, int], int] = {}
+        self.port = False
+        self.ran: list[list[str]] = []
+        self.listings = 0
+
+    def run(self, argv: list, _timeout: float = 0, **_kw: object) -> str:
+        self.ran.append([str(w) for w in argv])
+        return self.answer
+
+    def count(self, vendor: int, product: int) -> int | None:
+        return self.bus.get((vendor, product), 0)
+
+    def listed(self) -> list[tuple[int, int]]:
+        self.listings += 1
+        return [key for key, n in self.bus.items() for _ in range(n)]
 
 
 class LookTests(unittest.TestCase):
@@ -22,7 +78,7 @@ class LookTests(unittest.TestCase):
         self.work = Path(temp.name)
 
     def at(self, answer: str = "", *, port: bool = True, on_bus: tuple[UsbMode, ...] = ()) -> look.Look:
-        ids = {(int(m.vendor, 16), int(m.product, 16)) for m in on_bus}
+        found = {ids(m) for m in on_bus}
         return look.Look(
             localconfig.DeviceSettings(),
             self.work,
@@ -30,7 +86,7 @@ class LookTests(unittest.TestCase):
             "fake",
             runner=lambda *_a, **_k: answer,
             port_open=lambda *_: port,
-            bus=lambda vendor, product: int((vendor, product) in ids),
+            bus=lambda vendor, product: int((vendor, product) in found),
             listing=None,
         )
 
@@ -57,6 +113,106 @@ class LookTests(unittest.TestCase):
         self.assertEqual((found.state, found.workflows), (headsets.EDL, ("restore",)))
         self.assertEqual(self.at(port=False).found((FASTBOOT,), EDL).state, headsets.ABSENT)
         self.assertEqual(self.at(port=False, on_bus=(FASTBOOT,)).found((FASTBOOT,), EDL).state, headsets.UNKNOWN)
+
+
+class OrderTests(unittest.TestCase):
+    """The look's order: the bus first, then the bootloader, the maker's system and our own as the bus says."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = Path(temp.name)
+        self.fakes = Fakes()
+        self.look = Maker(
+            localconfig.DeviceSettings(),
+            self.work,
+            self.work / "install",
+            "fake",
+            runner=self.fakes.run,
+            port_open=self.port,
+            bus=self.fakes.count,
+            listing=self.fakes.listed,
+        )
+
+    def port(self, _host: str, _port: int, _seconds: float) -> bool:
+        self.look.asked.append("ssh")
+        return self.fakes.port
+
+    def found(self) -> Found:
+        return self.look.found(MODES, EDL)
+
+    def test_edl_mode_is_seen_on_the_bus_alone(self):
+        self.fakes.bus[ids(EDL)] = 1
+        found = self.found()
+        self.assertEqual((found.state, found.workflows, found.note), (headsets.EDL, ("restore",), look.EDL_WAY_OUT))
+        self.assertEqual((self.fakes.ran, self.look.asked), ([], []))  # no loader, no tool: the bus only
+
+    def test_where_the_bus_cannot_be_read_edl_mode_is_seen_in_the_systems_own_listing(self):
+        self.look.bus = lambda _vendor, _product: None
+        self.fakes.bus[ids(EDL)] = 1
+        found = self.found()
+        self.assertEqual((found.state, found.workflows), (headsets.EDL, ("restore",)))
+        self.assertEqual((self.fakes.ran, self.look.asked), ([], []))
+        del self.fakes.bus[ids(EDL)]
+        self.found()
+        self.assertEqual(self.fakes.listings, 2)  # once a look, for every mode it counts
+
+    def test_the_maker_system_without_usb_debugging_says_how_to_turn_it_on(self):
+        self.fakes.bus[ids(MAKER_OFF)] = 1
+        found = self.found()
+        self.assertEqual((found.state, found.system, found.workflows), (headsets.MAKER, "Maker OS", ("install",)))
+        self.assertEqual(found.note, Maker.TURN_ON_DEBUGGING)
+
+    def test_a_maker_system_that_answers_ends_the_look_before_ssh(self):
+        self.look.maker = Found(headsets.MAKER, "Maker OS", "1.0", workflows=("install",))
+        self.fakes.port = True
+        self.assertEqual(self.found(), self.look.maker)
+        self.assertEqual(self.look.asked, ["maker"])  # adb answered: no wait on SSH
+
+    def test_the_bootloader_is_asked_only_when_the_bus_holds_it_and_then_first(self):
+        self.look.loader = Found(headsets.BOOTLOADER, "Bootloader", workflows=("install", "restore"))
+        self.assertEqual(self.found(), Found(headsets.ABSENT))
+        self.assertEqual(self.look.asked, ["maker", "ssh"])
+        self.look.asked.clear()
+        self.fakes.bus[ids(FASTBOOT)] = 1
+        self.fakes.port = True
+        self.assertEqual(self.found(), self.look.loader)
+        self.assertEqual(self.look.asked, ["bootloader"])  # the bus said fastboot: no SSH wait
+
+    def test_where_the_bus_cannot_be_read_the_bootloader_is_asked_last(self):
+        self.look.bus = lambda _vendor, _product: None
+        self.look.listing = None  # no listing either
+        self.look.loader = Found(headsets.BOOTLOADER, "Bootloader", workflows=("install", "restore"))
+        self.assertEqual(self.found(), self.look.loader)
+        self.assertEqual(self.look.asked, ["maker", "ssh", "bootloader"])
+
+    def test_a_headset_on_usb_that_answers_nothing_is_unknown(self):
+        self.fakes.bus[ids(ADB)] = 1
+        found = self.found()
+        self.assertEqual((found.state, found.note), (headsets.UNKNOWN, look.NOT_ANSWERING))
+
+    def test_what_ssh_prints_before_the_answer_is_not_the_headsets(self):
+        self.fakes.port = True
+        self.fakes.answer = f"Warning: Permanently added the host.\r\n{look.ANSWERED}\nsystemd\nboot\n80\n"
+        (self.work / INSTALLED).write_text("{}", encoding="utf-8")
+        found = self.found()
+        self.assertEqual((found.state, found.system), (headsets.OVERPRESSURE, "overpressure"))
+        self.assertEqual(found.workflows, ("upgrade", "check", "restore"))
+        self.assertEqual(
+            found.facts, (("Running", "Installed system"), ("Battery", "80 %"), ("Installed by", "This computer"))
+        )
+
+    def test_a_system_this_computer_has_no_key_for_offers_only_the_way_back(self):
+        self.fakes.port = True
+        found = self.found()
+        self.assertEqual((found.state, found.workflows, found.note), (headsets.OVERPRESSURE, ("restore",), look.NO_KEY))
+        # What OpenSSH prints for a missing or refused key is no answer of the headset's.
+        self.fakes.answer = (
+            "Warning: Identity file id_ed25519 not accessible: No such file or directory.\r\n"
+            "root@192.0.2.1: Permission denied (publickey)."
+        )
+        found = self.found()
+        self.assertEqual((found.workflows, found.note, found.facts), (("restore",), look.NO_KEY, ()))
 
 
 if __name__ == "__main__":
