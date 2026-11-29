@@ -501,7 +501,7 @@ class Roles[S: DeviceSettings]:
         if self.unfinished_here(ctx):
             ctx.note(f"{settings.path('backup')} holds this headset's unfinished backup: it goes on from there.")
             return True
-        # Beside the backup there: a headset's backups share its own folder (backup/phoenix/).
+        # Beside the backup there: a headset's backups share its own folder (backup/CODENAME/).
         new = settings.path("backup").with_name("stock-" + dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S"))
         folder = new.relative_to(REPO).as_posix() if new.is_relative_to(REPO) else str(new)
         ctx.note(

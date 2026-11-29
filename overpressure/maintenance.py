@@ -28,7 +28,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, ClassVar, TypeVar, cast
 
-from . import CODE, android, backup, contract, install, power, prefetch, process, progress, ssh, usbaccess, web
+from . import (
+    CODE,
+    android,
+    avb,
+    backup,
+    bootimg,
+    contract,
+    install,
+    power,
+    prefetch,
+    process,
+    progress,
+    ssh,
+    stage1,
+    usbaccess,
+    web,
+)
 from .fastboot import NOT_IN_FASTBOOT
 
 if TYPE_CHECKING:
@@ -337,7 +353,77 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         own = self.s.path("ssh_public_key") if self.s.ssh_public_key else None
         return own, self.s.key("ssh_public_key")
 
+    def stage1_image(self) -> Path:
+        """Return the headset's stage-1 image (overpressure's runtime on its stock kernel): what image() starts from."""
+        raise NotImplementedError
+
+    def with_kernel(self, recovery: bytes, stock_path: Path) -> bytes:  # noqa: ARG002  # a headset's own uses it
+        """Return the maintenance image @p recovery with the headset's own kernel for it; as it is by default.
+
+        @p stock_path is the stock recovery partition's image in the backup.
+        """
+        return recovery
+
+    def kernel_record(self) -> dict[str, str]:
+        """Return what the maintenance image's record says of its kernel (with_kernel's)."""
+        return {}
+
+    def stock_recovery(self) -> tuple[Path, bytes]:
+        """Return the stock recovery partition's image from the backup, checked against its manifest."""
+        folder = self.s.path("backup")
+        if not (folder / "manifest.json").is_file():
+            msg = backup.missing(folder, "the boot images are made from it")
+            raise ValueError(msg)
+        return backup.verified_partition(folder, "recovery")
+
     # -- the executor ----------------------------------------------------------------------------
+    def image(self) -> None:
+        """Build the maintenance image for recovery (dev-recovery.img) and the test boot image in the work folder."""
+        source = self.stage1_image()
+        if not source.exists():
+            msg = f"missing {source}: build the headset's stage-1 image first"
+            raise ValueError(msg)
+        key = self.work / "id_ed25519"
+        if not key.exists():
+            self.run([self.s.ssh_keygen, "-q", "-t", "ed25519", "-N", "", "-f", key])
+        # Long deadlines: the dev image waits for the next attempt instead of rebooting.
+        info = stage1.prepare_image(
+            source,
+            self.work,
+            self.profile.run_id,
+            key.with_name("id_ed25519.pub").read_bytes(),
+            connect_timeout=600,
+            test_timeout=3600,
+        )
+        (self.work / "test-boot.img").replace(self.work / "dev-boot.img")
+        # The same image for recovery, marked so stage 1 can tell which partition started it.
+        # Booting recovery, the ABL loads the device-tree overlay from the image itself
+        # (recovery_dtbo); without one it falls back to fastboot. It comes from the headset's own stock
+        # recovery in its EDL backup (as stage 1's boot image), the whole partition with its AVB footer,
+        # so it stays private like the rest of out/dev.
+        stock_path, stock = self.stock_recovery()
+        dtbo = bootimg.parse(stock).recovery_dtbo
+        if not dtbo:
+            msg = "the stock recovery image has no recovery_dtbo"
+            raise RuntimeError(msg)
+        boot = bootimg.parse((self.work / "dev-boot.img").read_bytes())
+        recovery = boot.with_cmdline(f"{boot.full_cmdline} {PART_MARK}recovery")
+        recovery.recovery_dtbo = dtbo
+        recovery = recovery.pack()
+        if bootimg.parse(recovery).recovery_dtbo != dtbo:
+            msg = "the recovery image failed validation"
+            raise RuntimeError(msg)
+        # recovery is a chained AVB partition: the whole partition, with stock's vbmeta behind it.
+        recovery = avb.with_stock_vbmeta(stock, recovery)
+        # The headset's kernel for its maintenance system, where it has one of its own (with_kernel).
+        recovery = self.with_kernel(recovery, stock_path)
+        (self.work / "dev-recovery.img").write_bytes(recovery)
+        info["recovery_sha256"] = hashlib.sha256(recovery).hexdigest()
+        info.update(self.kernel_record())
+        (self.work / "dev-image.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+        print(f"out/dev/dev-boot.img {info['boot_sha256']}")
+        print(f"out/dev/dev-recovery.img {info['recovery_sha256']}")
+
     def ssh_argv(self, command: str) -> list:
         """Return the ssh command line that runs @p command on the headset.
 
@@ -780,7 +866,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
     ) -> None:
         """Install from the maintenance stage 1, then start the installed system.
 
-        The boot image with Valve's kernel goes to boot, the system image to super, and userdata is
+        The installed system's boot image goes to boot, the system image to super, and userdata is
         formatted if it holds no data yet (or when asked); the enrolled keys and the install ID go
         onto it. @p boot replaces the boot image. @p on_headset: the headset builds the system
         image itself (build_on_headset), its installed system when it runs and keeps its data, else
