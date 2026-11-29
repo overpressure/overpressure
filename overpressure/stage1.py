@@ -223,6 +223,8 @@ def build_rootfs(  # noqa: PLR0913  # the build's inputs, its options keyword-on
     if takes_runtime(spec):
         log(f">> overpressure's runtime ({RUNTIME})")
         add_overlay(tree, RUNTIME)
+        tree.add_symlink("srv/www/report", "/run/overpressure/report")  # the probe's report, browsable over httpd
+        tree.add_file("etc/motd", b"")  # the login banner is overpressure-info's (profile.d)
     log(f">> overlay ({spec.overlay})")
     add_overlay(tree, spec.overlay)
     for target, source in spec.files.items():

@@ -52,7 +52,7 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_IP`, `OP_HOST_IP`, `OP_PREFIX` | `172.16.42.1`, `172.16.42.2`, `24` | the USB link's addresses (overridden by `overpressure.ip=` and `overpressure.host_ip=`) |
 | `OP_USB_MANUFACTURER`, `OP_USB_PRODUCT` | `overpressure`, `overpressure Linux` | the gadget's strings, which the PC's tooling finds the headset by |
 | `OP_REBOOT` | `reboot` | the reboot program; takes `bootloader`, `recovery`, `poweroff` or nothing |
-| `OP_PROBE` | `true` | the hardware probe the maintenance system runs after the USB setup (`--boot`) |
+| `OP_PROBE` | `overpressure-probe` | the hardware probe the maintenance system runs after the USB setup (`--boot`) |
 | `OP_DATA_PART`, `OP_DATA_LABEL`, `OP_DATA_MARKER` | `userdata`, `overpressure-data`, `.overpressure-initialized` | the installed system's data partition, its ext4 label, the marker of its first boot |
 | `OP_IMAGE_PREFIX` | `overpressure` | the image's name (`PREFIX` in the headset's `userspace/build.sh`): `PREFIX-system.img`, and the build folder `var/tmp/PREFIX-build` |
 | `OP_HEADSET_DIR` | none | the headset's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
@@ -68,8 +68,22 @@ the headset belongs to the installed system or the stock system.
 
 The stage-1 build puts [overpressure/runtime/](../overpressure/runtime/) into the ramdisk under the headset's
 overlay, and the headset's files replace the runtime's where both have one. The headset's overlay holds
-at least `etc/overpressure/headset`. It also holds its probe, its status page (`/srv/www`) and its own login
-profile. The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
+at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
+
+- the status page on port 80 (`/srv/www`): the state (`/cgi-bin/status`), the logs (`/cgi-bin/log?boot`, `dmesg`,
+  `services`, `pstore`), the hardware report (`/report/`, `/cgi-bin/report`), a new probe (`POST /cgi-bin/probe`) and
+  the restarts (`POST /cgi-bin/reboot`, `target=android`, `bootloader` or `recovery`, through `OP_REBOOT`); its
+  headline and buttons name the headset (`/cgi-bin/headset`: `OP_USB_PRODUCT`, `OP_STOCK`, `OP_IP`);
+- `overpressure-info`, the state in short and the login banner, and the login profile: the prompt (`OP_IMAGE_PREFIX`)
+  and the aliases `fastboot-mode` and `android` for `OP_REBOOT`;
+- `overpressure-probe`, the default `OP_PROBE`: a read-only inventory from procfs, sysfs and the device tree into
+  `/run/overpressure/report/` and `report.tar.gz` (no debugfs GPIO or clock dumps, PCIe reads or DSP mixer
+  controls, which crash Qualcomm devices);
+- the QEMU self-test (`/usr/libexec/overpressure/selftest`, `overpressure.selftest=1`), which
+  [tests/qemu/](../tests/qemu/) runs on a mainline arm64 kernel configured like a stock Android one (no devtmpfs,
+  a configfs gadget), with `dummy_hcd` so that the VM is the PC too: `bash tests/qemu/build-test-kernel.sh` in the
+  build container, then `tests/qemu/run-selftest.sh [RAMDISK.cpio.gz]` on Linux with qemu-system-aarch64, PASS or
+  FAIL. The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
 others above): it writes `boot` and `super` from the PC's stream or the data partition, each read back, formats the
 data partition, writes the SSH keys and the install ID, the stock system's files, builds the system there, wipes
 the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
@@ -225,7 +239,7 @@ makes both read-only again.
 | `overpressure.modules` | `1` | load the stock ramdisk's modules |
 | `overpressure.devtmpfs` | `1` | mount devtmpfs where the kernel has it |
 | `overpressure.probe`, `overpressure.probe_delay` | `1`, `15` | run `OP_PROBE --boot`, that many seconds after the USB setup |
-| `overpressure.selftest` | `0` | the QEMU self-test (the headset's `/usr/libexec/overpressure/selftest`) |
+| `overpressure.selftest` | `0` | the QEMU self-test (`/usr/libexec/overpressure/selftest`, [tests/qemu/](../tests/qemu/)) |
 | `overpressure.root` | | `installed`: the installed system (its storage policy's exceptions) |
 | `overpressure.failover` | `recovery` | where a failed start of the installed system reboots to; `reboot`: plainly |
 | `overpressure.emergency_delay` | `30` | seconds emergency and rescue mode wait before the bootloader |
