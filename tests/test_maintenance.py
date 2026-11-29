@@ -1000,6 +1000,12 @@ class InstallTests(HeadsetFixture):
         self.assertFalse([n for n in names if ".git" in n or "__pycache__" in n or ".ruff_cache" in n])
         script = (CODE / "overpressure/build/build-on-headset.sh").read_text(encoding="utf-8")
         self.assertIn('packages="--packages /build/src/packages"', script)
+        # The packages pin before the system's write too: a headset's before_build fetches from it (the PICO 4's
+        # fan), and the write stopped on its unset commit on the headset.
+        self.assertLess(
+            script.index("repository=$(field repository) commit=$(field commit)"),
+            script.index('if [ -n "$system" ]; then'),
+        )
         with self.assertRaisesRegex(ValueError, "no checkout of overpressure/packages"):
             fake.install(packages=self.root / "nothing")
         self.assertFalse(self.writes(fake))
