@@ -67,6 +67,8 @@ export interface HeadsetEntry {
   channel: string;
   /** The branch a preview is of (main, or a developer's); "" for a release. */
   branch: string;
+  /** The downloaded support's commit, short; "" when unknown. */
+  commit?: string;
   pinned: boolean;
   refused: string;
   workflows: Workflow[];
@@ -248,7 +250,7 @@ export interface AskField {
 }
 
 /** A run's event: install --json's events with the run's id, then exited. */
-export type RunEvent = { run: string } & (
+export type RunEvent = { run: string; time?: number } & (
   | { event: "plan"; headset: { codename: string; name: string }; workflow: string; stages: PlanStage[] }
   | { event: "task"; stage: string; task: string; status: TaskStatus }
   | {

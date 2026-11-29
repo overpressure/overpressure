@@ -331,9 +331,9 @@ class JsonUI:
             self.stop()
 
     def emit(self, event: dict) -> None:
-        """Write @p event as one line; a closed stdout stops the run."""
+        """Write @p event as one line with its time (seconds, since 1.16); a closed stdout stops the run."""
         try:
-            self.out.write(json.dumps(event) + "\n")
+            self.out.write(json.dumps({**event, "time": round(time.time(), 3)}) + "\n")
             self.out.flush()
         except (OSError, ValueError):
             self._closed()

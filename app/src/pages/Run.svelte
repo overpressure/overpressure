@@ -7,7 +7,7 @@
      or why it failed and what to do (Retry, Import backup), or that it stopped; Save logs on each. The log is
      folded away at the bottom. -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import Icon from "../components/Icon.svelte";
   import ProgressDialog from "../components/ProgressDialog.svelte";
   import Spinner from "../components/Spinner.svelte";
@@ -18,7 +18,7 @@
   import type { JobState } from "../lib/job";
   import { chooseLogsFile, type JobWords } from "../lib/logs";
   import type { FinishedPage } from "../lib/protocol";
-  import type { RunState } from "../lib/run";
+  import { elapsed, type RunState } from "../lib/run";
   import { duration, overall, runLeft, stageFraction, stageStatus } from "../lib/run";
 
   const run = $derived(app.run as RunState);
@@ -35,6 +35,11 @@
   );
   const percent = $derived(Math.min(outcome === "done" ? 100 : 99, Math.round(now.fraction * 100)));
   const left = $derived(duration(runLeft(run)));
+  // The run's own clock: how long it has been going, each second while it runs.
+  let nowMs = $state(Date.now());
+  const ticker = setInterval(() => (nowMs = Date.now()), 1000);
+  onDestroy(() => clearInterval(ticker));
+  const took = $derived(run.started === null ? "" : elapsed(nowMs - run.started));
   const running = $derived(now.task?.status === "running" ? now.task : undefined);
   const headline = $derived(
     run.ask || run.instruct ? "Waiting for you" : (running?.title ?? stage?.title ?? "Starting"),
@@ -191,6 +196,7 @@
       />
       <div class="facts">
         <span class="percent">{percent}%</span>
+        {#if took}<span class="took" data-tip="How long this run has been going">{took}</span>{/if}
         {#if left}<span>{left} left</span>{/if}
         <span class="connected"><Icon name="plug" size={14} /> Keep the {run.headset || "headset"} connected</span>
       </div>
@@ -418,6 +424,10 @@
 
   .stop {
     flex-shrink: 0;
+  }
+
+  .took {
+    font-variant-numeric: tabular-nums;
   }
 
   .facts {

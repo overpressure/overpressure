@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from dataclasses import dataclass, field
@@ -106,6 +107,29 @@ class LookTests(unittest.TestCase):
         assert found is not None
         self.assertEqual((found.workflows, found.note), (("restore",), look.NO_KEY))
         self.assertIsNone(self.at(port=False).own_system())
+
+    def test_the_installed_system_names_the_commit_it_was_built_from_beside_the_support_here(self):
+        built = "b1e3c14d2c54aa"
+        answer = f"{look.ANSWERED}\nsystemd\nboot\n55\ncommit={built}"
+        folder = self.work / "devices" / "fake"
+        folder.mkdir(parents=True)
+        for here, fact in (
+            (built + "00", "b1e3c14 (this support's)"),
+            ("7b04b579a79c1f", "b1e3c14 (the support here: 7b04b57)"),
+        ):
+            (folder / "headset.json").write_text(json.dumps({"codename": "fake", "commit": here}))
+            seen = self.at(answer)
+            seen.devices = self.work / "devices"
+            found = seen.own_system()
+            assert found is not None
+            self.assertIn(("Built from", fact), found.facts)
+        # Without the support's record: the commit alone; the maintenance system names none.
+        found = self.at(answer).own_system()
+        assert found is not None
+        self.assertIn(("Built from", "b1e3c14"), found.facts)
+        found = self.at(f"{look.ANSWERED}\noverpressure-init\nrecovery\n80\ncommit={built}").own_system()
+        assert found is not None
+        self.assertNotIn("Built from", dict(found.facts))
         self.assertIn("overpressure.part=recovery", look.OWN_SYSTEM)
 
     def test_edl_mode_and_nothing_at_all(self):
