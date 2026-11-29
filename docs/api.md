@@ -957,7 +957,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
 - `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (the maintenance system), and its battery.
 - `OWN_SYSTEM`
-- `BUILT = "commit="`: The installed image's record of the headset's tree it was built from (build-userspace.sh's version file).
+- `BUILT = "commit="`: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 - `NOT_ANSWERING`
 - `NO_KEY`
 - `EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."`
@@ -974,7 +974,6 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `backup_there: Callable[[], bool] = lambda: True`: whether this computer has the headset's backup (Restore)
   - `clock: Timing = time`
   - `host: str = "172.16.42.1"`: our own system's address on the USB link
-  - `devices: Path = REPO / "devices"`: where this computer's headset support lies (the downloaded headset.json)
   - `STOCK_WITHOUT_DEBUGGING: ClassVar[UsbMode | None] = None`: The maker's system with USB debugging off (its setup), and what to do then; None: it shows no such mode.
   - `TURN_ON_DEBUGGING: ClassVar[str] = ""`
   - `STOCK: ClassVar[str] = "the stock system"`
@@ -984,7 +983,6 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found`: Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...).
   - `count(self, mode: UsbMode) -> int | None`: Return how many devices of @p mode are on USB: the bus, else this system's own listing; None: neither.
   - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or the maintenance one.
-  - `built_from(self, commit: str) -> str`: Return the installed system's tree commit, short, beside the support this computer has (headset.json).
   - `adb_rows(self, adb: str) -> dict[str, str]`: Return adb's devices by serial with their state (device, unauthorized, recovery, sideload, ...).
 
 ## lp

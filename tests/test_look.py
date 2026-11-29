@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-import json
 import tempfile
 import unittest
 from dataclasses import dataclass, field
 from pathlib import Path
+from unittest import mock
 
 from overpressure import headset as headsets
 from overpressure import localconfig, look
@@ -108,29 +108,23 @@ class LookTests(unittest.TestCase):
         self.assertEqual((found.workflows, found.note), (("restore",), look.NO_KEY))
         self.assertIsNone(self.at(port=False).own_system())
 
-    def test_the_installed_system_names_the_commit_it_was_built_from_beside_the_support_here(self):
-        built = "b1e3c14d2c54aa"
-        answer = f"{look.ANSWERED}\nsystemd\nboot\n55\ncommit={built}"
-        folder = self.work / "devices" / "fake"
-        folder.mkdir(parents=True)
-        for here, fact in (
-            (built + "00", "b1e3c14 (this support's)"),
-            ("7b04b579a79c1f", "b1e3c14 (the support here: 7b04b57)"),
+    def test_a_branchs_install_shows_its_commit_beside_the_branch_name(self):
+        answer = f"{look.ANSWERED}\nsystemd\nboot\n55\ncommit=b1e3c14d2c54aa"
+        for release, version in (
+            ("feat/phoenix-next da27a276abae1923", "feat/phoenix-next b1e3c14"),  # as the hero shows the support's
+            ("2026.11.0b1 e2faacb67981b872", "2026.11.0b1"),  # a release's version says enough
         ):
-            (folder / "headset.json").write_text(json.dumps({"codename": "fake", "commit": here}))
-            seen = self.at(answer)
-            seen.devices = self.work / "devices"
-            found = seen.own_system()
+            with mock.patch.object(look.install, "installed_release", return_value=release):
+                found = self.at(answer).own_system()
             assert found is not None
-            self.assertIn(("Built from", fact), found.facts)
-        # Without the support's record: the commit alone; the maintenance system names none.
-        found = self.at(answer).own_system()
+            self.assertEqual(found.version, version)
+            self.assertNotIn("Built from", dict(found.facts))  # no fact of its own
+        # The maintenance system was built from nothing of the kind.
+        with mock.patch.object(look.install, "installed_release", return_value="feat/phoenix-next da27a276"):
+            maintenance = f"{look.ANSWERED}\noverpressure-init\nrecovery\n80\ncommit=b1e3c14"
+            found = self.at(maintenance).own_system()
         assert found is not None
-        self.assertIn(("Built from", "b1e3c14"), found.facts)
-        found = self.at(f"{look.ANSWERED}\noverpressure-init\nrecovery\n80\ncommit={built}").own_system()
-        assert found is not None
-        self.assertNotIn("Built from", dict(found.facts))
-        self.assertIn("overpressure.part=recovery", look.OWN_SYSTEM)
+        self.assertEqual(found.version, "feat/phoenix-next")
 
     def test_edl_mode_and_nothing_at_all(self):
         found = self.at(on_bus=(EDL,)).found((FASTBOOT,), EDL)

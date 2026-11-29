@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar
 
-from . import REPO, install, ssh
+from . import catalogue, install, ssh
 from . import headset as headsets
 from .headset import Found
 from .maintenance import INSTALLED, PART_MARK
@@ -43,7 +43,7 @@ OWN_SYSTEM = (
     f"echo {ANSWERED}; cat /proc/1/comm; grep -qw {PART_MARK}recovery /proc/cmdline && echo recovery || echo boot; "
     "cat /sys/class/power_supply/battery/capacity; grep -h '^commit=' /usr/share/*/version 2>/dev/null | head -n 1"
 )
-#: The installed image's record of the headset's tree it was built from (build-userspace.sh's version file).
+#: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 BUILT = "commit="
 NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; if it stays so, restart it."
 NO_KEY = "This computer did not install the system on it and has no key for it."
@@ -75,7 +75,6 @@ class Look:
     backup_there: Callable[[], bool] = lambda: True  #: whether this computer has the headset's backup (Restore)
     clock: Timing = time
     host: str = "172.16.42.1"  #: our own system's address on the USB link
-    devices: Path = REPO / "devices"  #: where this computer's headset support lies (the downloaded headset.json)
     _listed: list[tuple[int, int]] | None = field(default=None, init=False, repr=False)
 
     #: The maker's system with USB debugging off (its setup), and what to do then; None: it shows no such mode.
@@ -159,18 +158,11 @@ class Look:
             facts.insert(0, ("Running", "Maintenance system"))
             workflows = ("install", "restore")
         built = next((line.removeprefix(BUILT) for line in lines[2:] if line.startswith(BUILT)), "")
-        if lines[0] == "systemd" and built:
-            facts.append(("Built from", self.built_from(built)))
+        if lines[0] == "systemd" and built and version and catalogue.version_key(version) is None:
+            version = f"{version} {built[:7]}"  # a branch's install: its commit, as the support's shows it
         if ours:
             facts.append(("Installed by", "This computer"))
         return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows)
-
-    def built_from(self, commit: str) -> str:
-        """Return the installed system's tree commit, short, beside the support this computer has (headset.json)."""
-        here = str(headsets.manifest(self.devices / self.codename).get("commit") or "")
-        if not here or here.startswith(commit) or commit.startswith(here):
-            return commit[:7] + (" (this support's)" if here else "")
-        return f"{commit[:7]} (the support here: {here[:7]})"
 
     def adb_rows(self, adb: str) -> dict[str, str]:
         """Return adb's devices by serial with their state (device, unauthorized, recovery, sideload, ...)."""

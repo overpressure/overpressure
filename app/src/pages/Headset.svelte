@@ -133,11 +133,10 @@
       <span data-tip={headset.soc || undefined}>{shortSoc(headset.soc)}</span>
       {#if headset.year}<span>{headset.year}</span>{/if}
       <span data-tip={headset.downloaded || undefined}
-        >{shortVersion(headset.downloaded)}{headset.channel ? ` (${channelName(headset.channel)})` : ""}</span
+        >{shortVersion(headset.downloaded)}{headset.branch && headset.commit ? ` ${headset.commit}` : ""}{headset.channel
+          ? ` (${channelName(headset.channel)})`
+          : ""}</span
       >
-      {#if headset.branch && headset.commit}<code class="commit" data-tip="The commit of the branch downloaded here"
-          >{headset.commit}</code
-        >{/if}
     </p>
   </div>
   <div class="hero-actions">
@@ -311,11 +310,6 @@
   .facts span + span::before {
     content: "·";
     margin: 0 6px;
-  }
-
-  .facts .commit {
-    margin-left: 6px;
-    font-size: 11px;
   }
 
   .hero-actions {
