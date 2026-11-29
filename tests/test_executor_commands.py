@@ -36,7 +36,12 @@ class DevCommandsTests(unittest.TestCase):
         self.assertEqual(commands.main(["recovery"]), 0)
         commands.client.recovery.assert_called_once_with()
         self.assertEqual(commands.main(["install"]), 0)
-        commands.client.install.assert_called_once_with(format_data=False, boot=None, packages=None)
+        commands.client.install.assert_called_once_with(
+            format_data=False, boot=None, packages=None, send_downloads=True
+        )
+        commands.client.install.reset_mock()
+        self.assertEqual(commands.main(["install", "--download-on-headset"]), 0)
+        self.assertFalse(commands.client.install.call_args.kwargs["send_downloads"])
         self.assertEqual(commands.main(["restore", "--only", "data"]), 0)
         commands.client.restore.assert_called_once_with(installed=False, only="data", debug_start=False)
         commands.client.normal.side_effect = RuntimeError("no headset")

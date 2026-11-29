@@ -577,16 +577,16 @@ class Server:
     def early_answers(self, headset: Headset, workflow: str, given: object) -> dict[str, dict]:
         """Return the owner's answers to WORKFLOW's questions for the engine: a field left as kept (null) filled in.
 
-        An action the latest look shows done (the headset plugged in) was not asked: it is answered here, so the
-        engine does not ask it either. A consent or a form never is.
+        An action without an answer was not shown (the look found it done: the headset plugged in), as the app
+        starts only once each it shows is answered: it is answered here, so the engine does not ask it either. The
+        look is not asked again: it may have gone stale on the way to the start. A consent or a form never is.
         """
         given = given if isinstance(given, dict) else {}
-        shown = {ask.id for ask in headset.questions(workflow, self.looked(headset))}
         early: dict[str, dict] = {}
         for ask in headset.questions(workflow):
             answer = given.get(ask.id)
             if not isinstance(answer, dict):
-                if ask.kind == "action" and ask.id not in shown:
+                if ask.kind == "action":
                     early[ask.id] = {"answer": ask.id, "accepted": True, "values": {}}
                 continue
             raw = answer.get("values") if isinstance(answer.get("values"), dict) else {}
