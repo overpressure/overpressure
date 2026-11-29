@@ -106,6 +106,8 @@ EDL_NOT_REACHED = (
 )
 #: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
 LINK_RETRY_SECONDS = 60
+#: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
+SYSTEM_PART = "super"
 #: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts).
 SEND, BUILD, WRITE, START = 1, 2, 3, 4
 
@@ -115,13 +117,13 @@ class Profile:
     """A headset's names and paths for its own systems (since 1.16): what overpressure's runtime holds as its values."""
 
     stock: str  #: its maker's system in words ("PICO OS")
-    image_prefix: str  #: PREFIX in its userspace/build.sh: PREFIX-system.img, PREFIX-userspace.manifest.json
+    image_prefix: str  #: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
     headset_dir: str  #: its folder in the build tree, as the build reads it ("devices/phoenix")
     build_tree: tuple[str, ...]  #: what its build reads: overpressure's paths, then its own under headset_dir
     host: str = "172.16.42.1"  #: its address on the USB link (OP_IP)
     installer: str = "overpressure-install"  #: the maintenance system's writer
     reboot: str = "reboot"  #: the maintenance system's restart program (OP_REBOOT)
-    session_unit: str = ""  #: the installed system's session, stopped while it builds
+    session_unit: str = ""  #: unused since 1.16: the build runs in the maintenance system only
     data_part: str = "userdata"
     data_label: str = "overpressure-data"
     wipe_parts: tuple[str, ...] = ("userdata", "metadata")  #: what the way back wipes
@@ -631,60 +633,24 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         if not reading.split()[:1] or not reading.split()[0].isdigit():
             print("warning: the battery's charge is unknown; keep the headset connected", flush=True)
 
-    @staticmethod
-    def image_record(image: Path) -> dict | None:
-        """Return what build-system-image.sh recorded of @p image (IMAGE.json), when only its compressed copy is kept.
-
-        Its size, hash and first MiB's hash: what write_partition needs of the image itself.
-        """
-        record, compressed = image.with_name(image.name + ".json"), image.with_name(image.name + ".zst")
-        if image.is_file() or not (record.is_file() and compressed.is_file()):
-            return None
-        try:
-            data = json.loads(record.read_text(encoding="utf-8"))
-            return {k: data[k] for k in ("bytes", "sha256", "prefix_bytes", "prefix_sha256")}
-        except (OSError, ValueError, KeyError) as exc:
-            msg = f"{record} is not build-system-image.sh's record: build the system image again"
-            raise ValueError(msg) from exc
-
-    @classmethod
-    def image_there(cls, image: Path) -> bool:
-        """Tell whether @p image can be written: the image itself, or its compressed copy and record."""
-        return image.is_file() or cls.image_record(image) is not None
-
-    @staticmethod
-    def stream_size(image: Path) -> int:
-        """Return the bytes write_partition sends for @p image: its compressed copy's, when the build made one."""
-        compressed = image.with_name(image.name + ".zst")
-        return (compressed if compressed.is_file() else image).stat().st_size
-
     def write_partition(
         self,
         name: str,
         image: Path,
         timeout: int,
         meter: progress.Meter | None = None,
-        *,
-        from_data: dict | None = None,
     ) -> None:
-        """Stream an image to boot or super through the maintenance stage 1 (the installer).
+        """Stream an image (the installed system's boot image) to its partition through the maintenance stage 1.
 
         The backup's partition size bounds it; the installer checks the stream and reads it back.
         @p meter counts the bytes sent (an image the partition holds already counts at once);
-        without one, the image's own meter prints the progress lines. @p from_data: the image is
-        on the data partition (its record, with its path there: build_on_headset), and stage 1
-        writes it from there.
+        without one, the image's own meter prints the progress lines.
         """
         size = self.partition_size(name)
-        recorded = from_data or self.image_record(image)
-        if recorded is None:
-            digest = backup.digest(image)
-            with image.open("rb") as head:
-                prefix = head.read(PREFIX_BYTES)
-            prefix_bytes, prefix_sha = len(prefix), hashlib.sha256(prefix).hexdigest()
-        else:
-            digest = {"size": recorded["bytes"], "sha256": recorded["sha256"]}
-            prefix_bytes, prefix_sha = recorded["prefix_bytes"], recorded["prefix_sha256"]
+        digest = backup.digest(image)
+        with image.open("rb") as head:
+            prefix = head.read(PREFIX_BYTES)
+        prefix_bytes, prefix_sha = len(prefix), hashlib.sha256(prefix).hexdigest()
         # An update rewrites only what changed: the partition may hold the image already. Its first
         # MiB tells a different image at once (the file system's superblock is in it); only a
         # match is worth hashing the whole image on the headset.
@@ -693,34 +659,17 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             held = self.ssh(f"{self.profile.installer} hash {name} {digest['size']}", timeout).split()
             if held[:1] == [digest["sha256"]]:
                 print(f"{name} holds {image.name} already", flush=True)
-                if meter is not None and from_data is None:
-                    meter.add(self.stream_size(image))
+                if meter is not None:
+                    meter.add(digest["size"])
                 return
-        if from_data is not None:
-            print(f"writing {from_data['path']} from the data partition to {name}", flush=True)
-            progress.say(f"writing {name} from the data partition")  # the headset tells nothing until it is done
-            output = self.ssh(
-                f"{self.profile.installer} write {name} --size {size} --bytes {digest['size']}"
-                f" --sha256 {digest['sha256']} --zstd --from-data {from_data['path']}",
-                timeout,
-            )
-            if output.splitlines()[-1:] != [f"written {name} {digest['sha256']}"]:
-                msg = f"the headset did not confirm {name}"
-                raise RuntimeError(msg)
-            return
-        # The system image goes compressed when its build made a copy of exactly this image.
-        compressed = image.with_name(image.name + ".zst")
-        record = image.with_name(image.name + ".zst.sha256")
-        zstd = compressed.is_file() and record.is_file() and record.read_text().split()[:1] == [digest["sha256"]]
-        source = compressed if zstd else image
-        print(f"writing {source.name} ({source.stat().st_size >> 20} MiB) to {name}", flush=True)
+        print(f"writing {image.name} ({digest['size'] >> 20} MiB) to {name}", flush=True)
         meter = meter or progress.Meter(
-            source.stat().st_size, lambda done, total: f"writing {name}: {progress.mib(done, total)}"
+            digest["size"], lambda done, total: f"writing {name}: {progress.mib(done, total)}"
         )
-        with source.open("rb") as stream, progress.feed(stream, meter) as pipe:
+        with image.open("rb") as stream, progress.feed(stream, meter) as pipe:
             output = self.ssh(
                 f"{self.profile.installer} write {name} --size {size} --bytes {digest['size']}"
-                f" --sha256 {digest['sha256']}" + (" --zstd" if zstd else ""),
+                f" --sha256 {digest['sha256']}",
                 timeout,
                 stdin=pipe,
             )
@@ -756,27 +705,12 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             for path in prefetched:
                 tar.add(cache / prefetch.local(path), arcname=f"prefetch/{path}")
 
-    def prefetched(self, *, stage1: bool, cache: Path | None = None) -> list[str]:
-        """Return this PC's downloads for the headset (prefetch_cache) its build folder lacks.
+    def prefetched(self, cache: Path | None = None) -> list[str]:
+        """Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
 
-        The installed system's build folder says what it holds (an upgrade sends what changed); the maintenance
-        stage 1's lies on the data partition, which only its build mounts: all of them go.
+        The build lies on the data partition, which only the maintenance system's build mounts.
         """
-        cache = cache or self.prefetch_cache()
-        listed = prefetch.manifest(cache)
-        if not listed or stage1:
-            return listed
-        folders = " ".join(sorted({path.rsplit("/", 1)[0] for path in listed}))
-        found = self.ssh(
-            f"cd /data/{self.profile.build_dir} 2>/dev/null && "
-            f"find {folders} -maxdepth 1 -type f -printf '%s %p\\n' 2>/dev/null; true",
-            120,
-        )
-        held: dict[str, str] = {}
-        for line in found.splitlines():
-            size, _, path = line.partition(" ")
-            held[path] = size
-        return [path for path in listed if held.get(path) != str((cache / prefetch.local(path)).stat().st_size)]
+        return prefetch.manifest(cache or self.prefetch_cache())
 
     @contextlib.contextmanager
     def tree_stream(
@@ -807,70 +741,58 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             yield source
         thread.join(10)
 
-    def build_on_headset(self, *, stage1: bool, packages: Path | None = None) -> dict:
-        """Build the system on the headset itself.
+    def build_on_headset(self, packages: Path | None = None) -> dict:
+        """Build the system on the headset itself, from the maintenance stage 1, and put it in super.
 
         The build tree goes over SSH, and overpressure's build/build-on-headset.sh runs it with the headset's
-        folder on the data partition, in a build host of Holo's rootfs: from the installed system (its session
-        stops for it), or with @p stage1 from the maintenance stage 1 through the installer build
-        (the first install). Everything it downloads comes through this PC's connection, a SOCKS
-        proxy on the headset's loopback (ssh -R). Returns the system image's record, with the
-        image's path on the data partition, for the maintenance stage 1's write.
+        folder on the data partition, in a build host of Holo's rootfs (the installer build). Everything it
+        downloads comes through this PC's connection, a SOCKS proxy on the headset's loopback (ssh -R). Then the
+        installer makes the system's file system on super straight from the build's image root
+        (build-system-image.sh), and checks it there. Returns what super holds: its file system's bytes and the
+        build's identity (its manifest's SHA-256).
         """
         epoch, commit = self.build_epoch(), self.build_commit()
         proxy = f"socks5h://127.0.0.1:{PROXY_PORT}"
-        if stage1:
-            size = self.partition_size(self.profile.data_part)
-            command = (
-                f"{self.profile.installer} build --size {size} --epoch {epoch} --commit {commit} --proxy {proxy}"
-                f" --now {int(time.time())}"
-            )
-            read = f"{self.profile.installer} build-file --size {size} "
-        else:
-            base = f"/data/{self.profile.build_dir}"
-            command = (
-                f"systemctl stop {self.profile.session_unit}; rm -rf {base}/src && mkdir -p {base}/src && "
-                f"tar -xzf - -C {base}/src && SOURCE_DATE_EPOCH={epoch} OVERPRESSURE_COMMIT={commit} "
-                f"ALL_PROXY={proxy} sh {base}/src/overpressure/build/build-on-headset.sh {base} "
-                f"{base}/src/{self.profile.headset_dir}"
-            )
-            read = f"cat {base}/"
+        size = self.partition_size(self.profile.data_part)
+        command = (
+            f"{self.profile.installer} build --size {size} --system-size {self.partition_size(SYSTEM_PART)}"
+            f" --epoch {epoch} --commit {commit} --proxy {proxy} --now {int(time.time())}"
+        )
         argv = self.ssh_argv(command)
         argv[-2:-2] = ["-o", "ExitOnForwardFailure=yes", "-R", f"127.0.0.1:{PROXY_PORT}"]
         progress.begin(SEND, "sending the build and the downloads to the headset")
-        prefetched = self.prefetched(stage1=stage1)
+        prefetched = self.prefetched()
         print("building the system on the headset", flush=True)
         started = time.monotonic()
+        lines: list[str] = []
+
+        def line(text: str) -> None:
+            print(text, flush=True)
+            lines.append(text)
+            if text.startswith(">> writing the system to "):  # build-on-headset.sh --system
+                progress.begin(WRITE, f"writing the system to {SYSTEM_PART}")  # the headset tells nothing until done
+
         with self.tree_stream(packages, prefetched) as tree:
-            process.run_streamed(argv, BUILD_SECONDS, lambda line: print(line, flush=True), stdin=tree)
+            process.run_streamed(argv, BUILD_SECONDS, line, stdin=tree)
         print(f"built on the headset in {time.monotonic() - started:.0f} s", flush=True)
-        record = json.loads(self.ssh(f"{read}out/{self.profile.image_prefix}-system.img.json", 30))
-        record["path"] = f"{self.profile.build_dir}/out/{self.profile.image_prefix}-system.img.zst"
+        done = (lines[-1:] or [""])[0].split()
+        if done[:2] != ["built", SYSTEM_PART] or len(done) != 4:  # noqa: PLR2004  # built PART BYTES BUILD_ID
+            msg = f"the headset did not confirm {SYSTEM_PART}"
+            raise RuntimeError(msg)
         # The installed system's checks find the build by its manifest (out/*/PREFIX-userspace.manifest.json).
-        manifest = self.out / "headset" / f"{self.profile.image_prefix}-userspace.manifest.json"
+        name = f"{self.profile.image_prefix}-userspace.manifest.json"
+        manifest = self.out / "headset" / name
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(
-            self.ssh(f"{read}out/{self.profile.image_prefix}-userspace.manifest.json", 30) + "\n", encoding="utf-8"
+            self.ssh(f"{self.profile.installer} build-file --size {size} out/{name}", 30) + "\n", encoding="utf-8"
         )
-        return record
+        return {"bytes": int(done[2]), "build": done[3]}
 
-    def install_inputs(
-        self, system: Path, boot: Path, *, on_headset: bool, format_data: bool, packages: Path | None = None
-    ) -> dict | None:
-        """Check the install's images; with @p on_headset, the record of what the installed system built.
-
-        The installed system builds when it runs and its data stays (its fan runs there); otherwise
-        the maintenance stage 1 builds after formatting (install), and this returns None.
-        """
-        needed = [(boot, "overpressure dev boot-image")]
-        if not on_headset:
-            needed.append((system, "the System image for super step"))
-        for path, hint in needed:
-            if not self.image_there(path):
-                msg = f"missing {path}: run {hint}"
-                raise ValueError(msg)
-        if not on_headset:
-            return None
+    def install_inputs(self, boot: Path) -> None:
+        """Check what the install needs from this PC before anything is written: the boot image, the downloads."""
+        if not boot.is_file():
+            msg = f"missing {boot}: run overpressure dev boot-image"
+            raise ValueError(msg)
         # The headset downloads through this PC: a PC without the internet stops here, before anything is written.
         missing = unreachable(self.profile.download_hosts)
         if missing:
@@ -879,9 +801,6 @@ class Maintenance[S: DeviceSettings](Modes[S]):
                 "this computer's internet connection. Connect it and start again; nothing was written"
             )
             raise RuntimeError(msg)
-        if format_data or not self.installed_running():
-            return None
-        return self.build_on_headset(stage1=False, packages=packages)
 
     def format_userdata(self, *, always: bool) -> None:
         """Format userdata from the maintenance stage 1 when it holds no data yet, or @p always."""
@@ -896,74 +815,51 @@ class Maintenance[S: DeviceSettings](Modes[S]):
 
     def install(
         self,
-        system: Path,
         *,
         format_data: bool = False,
         boot: Path | None = None,
-        on_headset: bool = False,
         packages: Path | None = None,
     ) -> None:
         """Install from the maintenance stage 1, then start the installed system.
 
-        The installed system's boot image goes to boot, the system image to super, and userdata is
-        formatted if it holds no data yet (or when asked); the enrolled keys and the install ID go
-        onto it. @p boot replaces the boot image. @p on_headset: the headset builds the system
-        image itself (build_on_headset), its installed system when it runs and keeps its data, else
-        the maintenance stage 1 after formatting, and stage 1 writes it from the data partition; @p packages, a
-        checkout of overpressure/packages, gives that build its changed recipes.
+        The headset builds its system itself on its data partition (formatted first if it holds no data yet,
+        or when asked) and its file system goes straight into super (build_on_headset); the installed system's
+        boot image goes to boot, and the enrolled keys, the install ID and the stock system's files onto the data
+        partition. @p boot replaces the boot image; @p packages, a checkout of overpressure/packages, gives the
+        build its changed recipes.
         """
-        if packages is not None and not on_headset:
-            msg = "--packages goes with --on-headset: the build container takes it from build-userspace.sh"
-            raise ValueError(msg)
         if packages is not None and not (packages / "headsets" / self.profile.codename / "layers").is_file():
             msg = f"{packages} is no checkout of overpressure/packages"
             raise ValueError(msg)
         boot = boot or self.work.parent / "kernel/valve-boot.img"
         # The stock system's files first, before a build or a write: a backup they cannot be read from changes nothing.
         stock = self.prepare_stock()
-        built = self.install_inputs(system, boot, on_headset=on_headset, format_data=format_data, packages=packages)
-        if built is not None:  # built by the installed system: into the maintenance system, which writes it
-            progress.begin(WRITE, "into the maintenance system")
+        self.install_inputs(boot)
         # A repeat after an install that got as far as starting the system: back into stage 1 first.
         if self.in_fastboot():
             print("the headset is in fastboot: into the maintenance system to repeat the install", flush=True)
             self.recovery()
         elif self.installed_running():
-            print("the installed system runs: into the maintenance system to repeat the install", flush=True)
+            print("the installed system runs: into the maintenance system to install", flush=True)
             self.recovery()
         if self.connect() != "recovery":
             msg = "install runs from the maintenance stage 1 in recovery (overpressure dev recovery)"
             raise RuntimeError(msg)
         self.check_before_install()
         self.check_battery()
+        # The build lives on the data partition: formatted first when it holds no data (or when asked).
+        self.format_userdata(always=format_data)
         # From here on the stock system is gone until a restore writes it back.
+        built = self.build_on_headset(packages=packages)
         (self.work / INSTALLED).write_text(
-            json.dumps(
-                {
-                    "system": str(system),
-                    "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-                }
-            )
+            json.dumps({"build": built["build"], "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")})
             + "\n",
             encoding="utf-8",
         )
-        if on_headset and built is None:
-            # The build lives on the data partition: formatted first, then built there by stage 1.
-            self.format_userdata(always=format_data)
-            format_data = False
-            built = self.build_on_headset(stage1=True, packages=packages)
-        # The writes on one meter: boot, then super (but one the headset writes from its data partition).
-        progress.begin(WRITE, "writing the system to the headset")
-        sizes = {"boot": self.stream_size(boot), "super": 0 if built else self.stream_size(system)}
-        current = {"name": "boot"}
-        meter = progress.Meter(
-            sum(sizes.values()), lambda done, total: f"writing {current['name']}: {progress.mib(done, total)}"
-        )
-        for name, image, timeout in (("boot", boot, 120), ("super", system, 1800)):
-            current["name"] = name
-            self.write_partition(name, image, timeout, meter, from_data=built if name == "super" else None)
+        progress.begin(WRITE, "writing the boot image")
+        meter = progress.Meter(boot.stat().st_size, lambda done, total: f"writing boot: {progress.mib(done, total)}")
+        self.write_partition("boot", boot, 120, meter)
         progress.begin(START, "the data partition")
-        self.format_userdata(always=format_data)
         progress.say("adding this computer's key", 0.1)
         self.write_keys()
         progress.say(f"{self.profile.stock}'s files from the backup", 0.2)

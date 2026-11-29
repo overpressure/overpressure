@@ -82,39 +82,32 @@ def validate_report(data: bytes, run_id: str) -> None:
                 require(run_id.encode() in payload, "HTTP report is from a different boot")
 
 
-def manifest_archive_sha256(archive: Path, prefix: str) -> str | None:
-    """Return the archive's SHA-256 its build's manifest records, None without a manifest."""
+def build_id(manifest: Path) -> str | None:
+    """Return a build's identity: its manifest's SHA-256 (the image's usr/share/PREFIX/userspace-build.sha256).
+
+    None without the manifest.
+    """
     try:
-        manifest = json.loads(archive.with_name(f"{prefix}-userspace.manifest.json").read_text(encoding="utf-8"))
-        return str(manifest["archive"]["sha256"])
-    except (OSError, ValueError, KeyError, TypeError):
+        return hashlib.sha256(manifest.read_bytes()).hexdigest()
+    except OSError:
         return None
 
 
-def userspace_state(archive: Path, prefix: str) -> dict:
-    """Return the archive's identity and the features its manifest says it contains.
-
-    The archive itself is checked against the manifest while it is there; build-system-image.sh
-    removes it once the system image is built, and the manifest stays.
-    """
-    manifest = json.loads(archive.with_name(f"{prefix}-userspace.manifest.json").read_text(encoding="utf-8"))
-    digest = manifest.get("archive", {}).get("sha256")
-    if archive.is_file():
-        require(
-            hashlib.sha256(archive.read_bytes()).hexdigest() == digest, "Userspace archive does not match its manifest"
-        )
-    packages = manifest.get("packages", {})
+def userspace_state(manifest: Path) -> dict:
+    """Return a build's identity and the features its manifest says the image contains."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    packages = data.get("packages", {})
     # The stock system's files are on the headset (its install writes them): the image links to them. An image
     # from before carried them itself, or went without.
-    linked = bool(manifest.get("stock_links"))
+    linked = bool(data.get("stock_links"))
     return {
-        "archive": str(archive.resolve()),
-        "sha256": digest,
-        "bytes": manifest.get("archive", {}).get("bytes"),
+        "manifest": str(manifest.resolve()),
+        "build": build_id(manifest),
+        "installed_bytes": data.get("installed_bytes"),
         "packages": len(packages),
         "systemd": packages.get("systemd"),
-        "gpu_firmware": linked or bool(manifest.get("gpu_firmware")),
-        "sensor_data": linked or bool(manifest.get("sensor_data")),
+        "gpu_firmware": linked or bool(data.get("gpu_firmware")),
+        "sensor_data": linked or bool(data.get("sensor_data")),
         "steamvr": "deckard-steamvr-rel" in packages,
     }
 

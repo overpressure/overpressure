@@ -54,10 +54,10 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_REBOOT` | `reboot` | the reboot program; takes `bootloader`, `recovery`, `poweroff` or nothing |
 | `OP_PROBE` | `overpressure-probe` | the hardware probe the maintenance system runs after the USB setup (`--boot`) |
 | `OP_DATA_PART`, `OP_DATA_LABEL`, `OP_DATA_MARKER` | `userdata`, `overpressure-data`, `.overpressure-initialized` | the installed system's data partition, its ext4 label, the marker of its first boot |
-| `OP_IMAGE_PREFIX` | `overpressure` | the image's name (`PREFIX` in the headset's `userspace/build.sh`): `PREFIX-system.img`, and the build folder `var/tmp/PREFIX-build` |
+| `OP_IMAGE_PREFIX` | `overpressure` | the image's name (`PREFIX` in the headset's `userspace/build.sh`): the system's label `PREFIX-system`, and the build folder `var/tmp/PREFIX-build` |
 | `OP_HEADSET_DIR` | none | the headset's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
 | `OP_VENDOR_DIR` | `var/lib/PREFIX-stock` | where the stock system's files the installed system needs go on the data partition |
-| `OP_WRITE_PARTS`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `userdata metadata`, `misc` | what `overpressure-install` may write, what the way back wipes, and the bootloader message's partition |
+| `OP_WRITE_PARTS`, `OP_SYSTEM_PART`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `super`, `userdata metadata`, `misc` | what `overpressure-install` may write, where the build makes the system's file system (one of them), what the way back wipes, and the bootloader message's partition |
 
 ## The maintenance system
 
@@ -84,8 +84,9 @@ at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
   a configfs gadget), with `dummy_hcd` so that the VM is the PC too: `bash tests/qemu/build-test-kernel.sh` in the
   build container, then `tests/qemu/run-selftest.sh [RAMDISK.cpio.gz]` on Linux with qemu-system-aarch64, PASS or
   FAIL. The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
-others above): it writes `boot` and `super` from the PC's stream or the data partition, each read back, formats the
-data partition, writes the SSH keys and the install ID, the stock system's files, builds the system there, wipes
+others above): it writes an image from the PC's stream (`boot`), read back, formats the data partition, writes
+the SSH keys and the install ID, the stock system's files, builds the system there and makes its file system
+straight on `OP_SYSTEM_PART` from the build's image root, checked by `e2fsck` from the partition, wipes
 the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
 `pico4-install`). The PC's side is [overpressure/maintenance.py](../overpressure/maintenance.py).
 
@@ -141,7 +142,7 @@ The installed system's image takes `overpressure-base`.
 
 ### How it starts
 
-The kernel mounts the system image from `super` read-only and starts
+The kernel mounts the system from `super` read-only and starts
 [preinit](https://github.com/overpressure/packages/blob/main/common/overpressure-base/preinit):
 `root=PARTLABEL=super ro init=/usr/libexec/overpressure/preinit overpressure.root=installed`. preinit runs these
 steps, and any failure reboots into `recovery` (`OP_REBOOT recovery`), or plainly with

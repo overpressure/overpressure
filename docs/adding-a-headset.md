@@ -93,8 +93,8 @@ before it merges, once overpressure's has. The workflows' pins agree: uv is the 
 setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../tests/test_workflows.py)).
 
 A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts, which
-overpressure runs with its folder (since 1.16: a step with `builder=True`, the build on the headset, the kernel step
-through `kernelpin.STEP`, the weekly `upgrade-check.sh`): its `userspace/build.sh` gives its prefix (`PREFIX`,
+overpressure runs with its folder (since 1.16: the build on the headset, which puts its file system straight into
+`super`, the kernel step through `kernelpin.STEP`, the weekly `upgrade-check.sh`): its `userspace/build.sh` gives its prefix (`PREFIX`,
 `SUPER_MIB`), the units and ELF dependencies it leaves out and its adaptation hooks (`headset_snapshot`,
 `headset_files`, `headset_system`, `headset_session`), its `userspace/build-on-headset-hook.sh` what runs beside the
 build on the headset (`before_build`, `after_build`; an older headset's `scripts/build-on-headset-hook.sh` counts too),
@@ -263,18 +263,6 @@ class Example(Headset):
                 ("build", "--firmware", "{firmware}"),
                 "The stage-1 boot image.",
                 (Param("firmware", "Firmware", "1.0", "choice", ("1.0", "1.1")),),
-            ),
-            Step(
-                "userspace",
-                "Userspace",
-                "Image",
-                ("build-userspace.sh", "{build_root}", "{output}"),
-                params=(
-                    Param("build_root", "Build folder", "/var/tmp/example-build", "path"),
-                    Param("output", "Output folder", "out/userspace", "path"),
-                ),
-                builder=True,
-                linux_root=True,
             ),
             Step("flash", "Flash", "Headset", ("dev", "flash"), "Writes the boot image.", writes=True),
         )

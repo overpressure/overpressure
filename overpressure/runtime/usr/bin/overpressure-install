@@ -3,13 +3,10 @@
 # Install the Linux system on the headset, from the maintenance system in recovery: the device side of
 # overpressure's install (overpressure/maintenance.py is the PC's). The only partitions it writes:
 #
-#   overpressure-install write NAME --size BYTES --bytes N --sha256 HEX [--zstd] [--from-data PATH] < IMAGE
-#       write an image to the start of NAME, one of OP_WRITE_PARTS (boot: the installed boot image, super:
-#       the system image). The partition must be BYTES large (the PC passes the backup's size), the image
-#       at most that; the written bytes are read back and must have the SHA-256 HEX.
-#       --zstd: the stream is zstd-compressed; N and HEX are the image's, decompressed.
-#       --from-data: the image is PATH on the data partition (mounted read-only), where the
-#       headset built it, instead of standard input.
+#   overpressure-install write NAME --size BYTES --bytes N --sha256 HEX < IMAGE
+#       write an image to the start of NAME, one of OP_WRITE_PARTS (boot: the installed boot image). The
+#       partition must be BYTES large (the PC passes the backup's size), the image at most that; the written
+#       bytes are read back and must have the SHA-256 HEX.
 #   overpressure-install format-data --size BYTES
 #       a new ext4 file system OP_DATA_LABEL on OP_DATA_PART (BYTES as the backup has it)
 #   overpressure-install keys --size BYTES --id ID < AUTHORIZED_KEYS
@@ -21,13 +18,16 @@
 #       SHA256SUMS; the new copy replaces the old one only when complete
 #   overpressure-install stock-hash --size BYTES
 #       the SHA-256 of that copy's manifest.json, "none" without one (read-only)
-#   overpressure-install build --size BYTES --epoch SECONDS --commit COMMIT [--proxy URL] [--now SECONDS] < TREE.tar.gz
-#       build the system image on the data partition, in var/tmp/OP_IMAGE_PREFIX-build: the build tree (the
-#       PC sends it: overpressure's files and the headset's at OP_HEADSET_DIR) with overpressure's
-#       build/build-on-headset.sh, downloading through URL (socks5h://127.0.0.1:PORT, the PC's connection over
-#       ssh -R) when given; --now sets the clock (the PC's), which HTTPS needs
-#   overpressure-install build-file --size BYTES out/PREFIX-system.img.json|out/PREFIX-userspace.manifest.json
-#       that build's record or manifest (read-only)
+#   overpressure-install build --size BYTES [--system-size BYTES] --epoch SECONDS --commit COMMIT [--proxy URL]
+#                              [--now SECONDS] < TREE.tar.gz
+#       build the system on the data partition, in var/tmp/OP_IMAGE_PREFIX-build: the build tree (the PC sends
+#       it: overpressure's files and the headset's at OP_HEADSET_DIR) with overpressure's build/build-on-headset.sh,
+#       downloading through URL (socks5h://127.0.0.1:PORT, the PC's connection over ssh -R) when given; --now sets
+#       the clock (the PC's), which HTTPS needs. With --system-size, then the system's file system straight onto
+#       OP_SYSTEM_PART (that size, as the backup has it), from the build's image root (build-system-image.sh), and
+#       checked by e2fsck from the partition itself: "built OP_SYSTEM_PART BYTES BUILD_ID".
+#   overpressure-install build-file --size BYTES out/PREFIX-userspace.manifest.json
+#       that build's manifest (read-only)
 #   overpressure-install wipe NAME --size BYTES
 #       zero the first 64 MiB of NAME, one of OP_WIPE_PARTS, the way back to the stock system: its fstab
 #       formats them anew on its next boot
@@ -48,6 +48,7 @@ OP_IMAGE_PREFIX=${OP_IMAGE_PREFIX:-overpressure}
 OP_HEADSET_DIR=${OP_HEADSET_DIR:-}
 OP_VENDOR_DIR=${OP_VENDOR_DIR:-var/lib/$OP_IMAGE_PREFIX-stock}
 OP_WRITE_PARTS=${OP_WRITE_PARTS:-boot super}
+OP_SYSTEM_PART=${OP_SYSTEM_PART:-super}
 OP_WIPE_PARTS=${OP_WIPE_PARTS:-userdata metadata}
 OP_MISC_PART=${OP_MISC_PART:-misc}
 ME=${0##*/}
@@ -120,13 +121,8 @@ read_part() {
 	dd if="$1" bs=4M iflag=count_bytes count="$2" 2>/dev/null
 }
 
-# stream ZSTD: standard input as the image, decompressed when ZSTD is 1.
-stream() {
-	if [ "$1" = 1 ]; then zstd -dcq; else cat; fi
-}
-
 write() {
-	local name=$1 size="" bytes="" sha="" zstd=0 from="" dev back src=$STATE/data-src
+	local name=$1 size="" bytes="" sha="" dev back
 	shift
 	one_of "$name" "$OP_WRITE_PARTS" || die "write refuses $name ($OP_WRITE_PARTS only)"
 	while [ $# -gt 0 ]; do
@@ -134,34 +130,23 @@ write() {
 		--size) size=$2; shift ;;
 		--bytes) bytes=$2; shift ;;
 		--sha256) sha=$2; shift ;;
-		--zstd) zstd=1 ;;
-		--from-data) from=$2; shift ;;
 		*) die "unknown option $1" ;;
 		esac
 		shift
 	done
 	[ -n "$size" ] && [ -n "$bytes" ] && [ ${#sha} = 64 ] || die "write needs --size, --bytes and --sha256"
 	[ "$bytes" -gt 0 ] && [ "$bytes" -le "$size" ] || die "the image ($bytes bytes) does not fit $name"
-	[ "$zstd" = 0 ] || command -v zstd >/dev/null || die "zstd missing from this image (rebuild the maintenance system)"
 	dev=$(partition "$name" "$size")
 	mkdir -p "$STATE"
-	if [ -n "$from" ]; then
-		case "$from" in /* | *..*) die "--from-data takes a path inside the data partition" ;; esac
-		data_ro "$src" || die "mounting $OP_DATA_PART read-only failed"
-		[ -f "$src/$from" ] || { umount "$src"; die "no $from on the data partition"; }
-		exec < "$src/$from"
-	fi
 	writable "$dev"
 	log "install: writing $bytes bytes to $name ($dev)"
 	# Straight into dd in 4 MiB blocks: a hash of the stream beside it (tee) held the write to
 	# 25 MB/s, below the USB link. The readback below checks what was written, and with it the
 	# stream: a stream that differs from the image cannot read back with the image's hash.
-	stream "$zstd" | dd of="$dev" bs=4M iflag=count_bytes,fullblock count="$bytes" conv=fsync 2> "$STATE/dd.log"
+	dd of="$dev" bs=4M iflag=count_bytes,fullblock count="$bytes" conv=fsync 2> "$STATE/dd.log"
 	local rc=$?
 	sync
 	readonly_again "$dev"
-	# The image is this shell's standard input: closed first, or the mount stays busy.
-	[ -z "$from" ] || { exec < /dev/null; umount "$src" || log "install: could not unmount $src"; }
 	[ $rc = 0 ] || die "writing $name failed ($(tail -n 2 "$STATE/dd.log" | tr '\n' ' '))"
 	echo 3 > /proc/sys/vm/drop_caches
 	back=$(read_part "$dev" "$bytes" | sha256)
@@ -287,10 +272,11 @@ stock_hash() {
 BUILD_DIR=var/tmp/$OP_IMAGE_PREFIX-build
 
 build() {
-	local size="" epoch="" commit="" proxy="" now="" dev mnt=$STATE/data rc=0
+	local size="" system_size="" epoch="" commit="" proxy="" now="" dev sys="" mnt=$STATE/data rc=0 built=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--size) size=$2; shift ;;
+		--system-size) system_size=$2; shift ;;
 		--epoch) epoch=$2; shift ;;
 		--commit) commit=$2; shift ;;
 		--proxy) proxy=$2; shift ;;
@@ -307,6 +293,11 @@ build() {
 	command -v curl >/dev/null && tar --version 2>/dev/null | grep -q GNU ||
 		die "curl or GNU tar missing from this image (rebuild the maintenance system)"
 	dev=$(data_dev "$size")
+	if [ -n "$system_size" ]; then
+		one_of "$OP_SYSTEM_PART" "$OP_WRITE_PARTS" || die "build refuses $OP_SYSTEM_PART ($OP_WRITE_PARTS only)"
+		command -v e2fsck >/dev/null || die "e2fsck missing from this image (rebuild the maintenance system)"
+		sys=$(partition "$OP_SYSTEM_PART" "$system_size")
+	fi
 	# This system starts in 1970 (no network time): HTTPS needs the PC's clock. Only the system time.
 	[ -z "$now" ] || date -u -s "@$now" > /dev/null || die "could not set the clock"
 	mkdir -p "$STATE" "$mnt"
@@ -324,20 +315,47 @@ build() {
 				sh "$mnt/$BUILD_DIR/src/overpressure/build/build-on-headset.sh" "$mnt/$BUILD_DIR" \
 				"$mnt/$BUILD_DIR/src/$OP_HEADSET_DIR"
 	} || rc=1
+	# The system's file system straight onto its partition, from the build's image root: writable for this alone.
+	if [ $rc = 0 ] && [ -n "$sys" ]; then
+		writable "$sys"
+		log "install: writing the system to $OP_SYSTEM_PART ($sys)"
+		# Its lines go to the PC as the build's do; its last names what the partition holds.
+		SOURCE_DATE_EPOCH=$epoch OVERPRESSURE_COMMIT=$commit \
+			sh "$mnt/$BUILD_DIR/src/overpressure/build/build-on-headset.sh" "$mnt/$BUILD_DIR" \
+			"$mnt/$BUILD_DIR/src/$OP_HEADSET_DIR" --system "$sys" | tee "$STATE/system.log" || rc=2
+		built=$(tail -n 1 "$STATE/system.log")
+		sync
+		readonly_again "$sys"
+		# What the partition holds, not what the caches still do.
+		echo 3 > /proc/sys/vm/drop_caches
+		[ $rc != 0 ] || e2fsck -fn "$sys" > "$STATE/e2fsck.log" 2>&1 || rc=3
+	fi
 	sync
 	umount "$mnt" || { umount -l "$mnt"; rc=1; }
 	readonly_again "$dev"
-	[ $rc = 0 ] || die "the build on $OP_DATA_PART failed"
+	case $rc in
+	1) die "the build on $OP_DATA_PART failed" ;;
+	2) die "writing the system to $OP_SYSTEM_PART failed" ;;
+	3) die "$OP_SYSTEM_PART fails its check ($(tail -n 2 "$STATE/e2fsck.log" | tr '\n' ' '))" ;;
+	esac
 	log "install: built the system on $OP_DATA_PART"
-	echo "built"
+	if [ -n "$sys" ]; then
+		# shellcheck disable=SC2086  # its three words: system BYTES BUILD_ID
+		set -- $built
+		[ "${1:-}" = system ] && [ -n "${3:-}" ] || die "the system's file system named no build"
+		log "install: $OP_SYSTEM_PART holds build $3 ($2 bytes)"
+		echo "built $OP_SYSTEM_PART $2 $3"
+	else
+		echo "built"
+	fi
 }
 
 build_file() {
 	local size="" name=${3:-} mnt=$STATE/data-ro rc=0
 	[ "${1:-}" = --size ] && size=$2
 	[ -n "$size" ] || die "build-file needs --size"
-	case "$name" in "out/$OP_IMAGE_PREFIX-system.img.json" | "out/$OP_IMAGE_PREFIX-userspace.manifest.json") ;;
-	*) die "build-file reads out/$OP_IMAGE_PREFIX-system.img.json or out/$OP_IMAGE_PREFIX-userspace.manifest.json" ;;
+	case "$name" in "out/$OP_IMAGE_PREFIX-userspace.manifest.json") ;;
+	*) die "build-file reads out/$OP_IMAGE_PREFIX-userspace.manifest.json" ;;
 	esac
 	partition "$OP_DATA_PART" "$size" > /dev/null
 	data_ro "$mnt" || die "$OP_DATA_PART holds no $OP_DATA_LABEL file system"

@@ -1,19 +1,22 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# Build a headset's system image on the headset itself, from its maintenance system or from its installed system.
-# BASE/src holds the build part the PC sends (overpressure's package, the headset's folder in devices/); the build
-# scripts run in a build host on the data partition: Holo Core aarch64's rootfs (the one the pinned
-# overpressure/packages builds in) with python, made once per Holo snapshot. POSIX sh: a stage 1 has no bash.
+# Build a headset's system on the headset itself, from its maintenance system. BASE/src holds the build part the PC
+# sends (overpressure's package, the headset's folder in devices/); the build scripts run in a build host on the data
+# partition: Holo Core aarch64's rootfs (the one the pinned overpressure/packages builds in) with python, made once
+# per Holo snapshot. POSIX sh: a stage 1 has no bash.
 #
-#   overpressure/build/build-on-headset.sh BASE HEADSET
+#   overpressure/build/build-on-headset.sh BASE HEADSET                  the build: the image root and its manifest
+#   overpressure/build/build-on-headset.sh BASE HEADSET --system DEVICE  then the system's file system on DEVICE
 #
-#   BASE/host   the build host            BASE/root   build-userspace.sh's build root
-#   BASE/cache  the tree's cache/         BASE/out    the archive, its manifest, the system image
+#   BASE/host   the build host            BASE/root   build-userspace.sh's build root, with the image root
+#   BASE/cache  the tree's cache/         BASE/out    the build's manifest
 #   BASE/downloads  what the PC downloaded for the build that no cache below keeps
 #
-# HEADSET is the headset's folder under BASE/src (devices/CODENAME); its userspace/build-on-headset-hook.sh (an
-# older headset's scripts/build-on-headset-hook.sh), when it has one, defines before_build (run in the build host's namespace before the build, a fan program, say) and
-# after_build (its cleanup), and its userspace/build.sh names PREFIX (the image's name: PREFIX-system.img).
+# The maintenance system's installer runs both (overpressure-install build): --system once it has made the
+# partition writable, which it sets read-only again after. HEADSET is the headset's folder under BASE/src
+# (devices/CODENAME); its userspace/build-on-headset-hook.sh (an older headset's scripts/build-on-headset-hook.sh),
+# when it has one, defines before_build (run in the build host's namespace before the build, a fan program, say) and
+# after_build (its cleanup), and its userspace/build.sh names PREFIX (the system's name: PREFIX-system).
 # The PC downloads everything first (overpressure.prefetch) and sends it in BASE/src/prefetch, laid out as BASE:
 # each file goes into place, where the build finds it and downloads nothing again. What the PC did not send is
 # downloaded here, as without it.
@@ -29,11 +32,13 @@ if [ -z "${OVERPRESSURE_BUILD_NAMESPACE:-}" ]; then
 fi
 base=${1:?specify the build folder}
 headset=${2:?specify the headset folder}
+system=""
+if [ "${3:-}" = --system ]; then
+	system=${4:?specify the partition}
+fi
 src=$base/src host=$base/host
 relative=${headset#"$src"/}   # devices/CODENAME, as the build host sees it under /build/src
 codename=${relative##*/}
-prefix=$(sed -n 's/^PREFIX=//p' "$headset/userspace/build.sh")
-[ -n "$prefix" ] || { echo "build-on-headset: $headset/userspace/build.sh names no PREFIX" >&2; exit 1; }
 : "${SOURCE_DATE_EPOCH:?the commit time of the tree}" "${OVERPRESSURE_COMMIT:?the commit of the tree}"
 log() { printf '>> %s\n' "$*"; }
 die() { echo "build-on-headset: $*" >&2; exit 1; }
@@ -87,6 +92,20 @@ in_host() {
 		SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" OVERPRESSURE_COMMIT="$OVERPRESSURE_COMMIT" \
 		${ALL_PROXY:+ALL_PROXY="$ALL_PROXY"} "$@"
 }
+
+# The system's file system from a finished build, on its partition: the build host and the image root are there.
+if [ -n "$system" ]; then
+	[ -f "$host/.overpressure-host" ] || die "no build host in $base: build first"
+	api "$host"
+	before_build
+	for d in src root; do
+		mkdir -p "$host/build/$d"
+		mnt -o bind "$base/$d" "$host/build/$d"
+	done
+	log "writing the system to $system"
+	in_host bash /build/src/overpressure/build/build-system-image.sh "/build/src/$relative" /build/root "$system"
+	exit 0
+fi
 
 # The PC's downloads into place (the paths hold no newlines: the PC's manifest).
 if [ -d "$src/prefetch" ]; then
@@ -158,12 +177,10 @@ for d in src cache root out; do
 	mkdir -p "$host/build/$d"
 	mnt -o bind "$base/$d" "$host/build/$d"
 done
-# A checkout of overpressure/packages the PC sent along (dev install --on-headset --packages DIR): its
+# A checkout of overpressure/packages the PC sent along (dev install --packages DIR): its
 # recipes that differ from the pinned commit's are built here, as in the build container.
 packages=""
 [ ! -f "$src/packages/headsets/$codename/layers" ] || packages="--packages /build/src/packages"
 # The image's package databases the PC downloaded, for a new base root.
 [ ! -d "$base/root/downloads/databases" ] || packages="$packages --databases /build/root/downloads/databases"
-in_host bash -c "bash /build/src/overpressure/build/build-userspace.sh /build/src/$relative /build/root /build/out $packages &&
-	bash /build/src/overpressure/build/build-system-image.sh /build/src/$relative /build/out/$prefix-userspace.tar.zst \
-		/build/out/$prefix-system.img"
+in_host bash -c "bash /build/src/overpressure/build/build-userspace.sh /build/src/$relative /build/root /build/out $packages"
