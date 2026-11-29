@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from overpressure import REPO, progress
 from overpressure.headset import INSTALL
-from overpressure.install import STOPPED_BETWEEN, STOPPED_NOTHING
+from overpressure.install import STOPPED_BETWEEN, STOPPED_NOTHING, Part, part_spans
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -105,6 +105,19 @@ class ChildEngine:
         """End an engine that has confirmed it stopped (its finished event) but not exited."""
         if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
+
+
+#: The demo's tasks of parts: the system's build and install, as the PICO 4's (its build tells nothing).
+DEMO_PARTS: dict[str, tuple[Part, ...]] = {
+    "system": (
+        Part("Send the downloads", "about 3 min"),
+        Part("Build the system", "about 8 min"),
+        Part("Write it to the headset", "about 3 min"),
+        Part("Start it", "about 1 min"),
+    ),
+}
+#: Each part's progress in the demo: None for one that tells nothing.
+DEMO_PART_TEXTS = ("{n} of 3006 MiB", None, "writing super: {n} of 1782 MiB", "starting the installed system")
 
 
 class DemoEngine:
@@ -325,7 +338,17 @@ class DemoEngine:
                 "summary": m,
                 # The estimates in seconds as the engine sends them: what the ready page adds up.
                 "tasks": [
-                    {"id": i, "title": n, "estimate": e, "writes": w, "seconds": progress.estimate_seconds(e)}
+                    {
+                        "id": i,
+                        "title": n,
+                        "estimate": e,
+                        "writes": w,
+                        "seconds": progress.estimate_seconds(e),
+                        "parts": [
+                            {"title": p.title, "estimate": p.estimate, "share": span[1]}
+                            for p, span in zip(DEMO_PARTS.get(i, ()), part_spans(DEMO_PARTS.get(i, ())), strict=True)
+                        ],
+                    }
                     for i, n, e, w in tasks
                 ],
             }
@@ -375,6 +398,29 @@ class DemoEngine:
         """Return a stop in TASK, as the engine records it: the task pending again."""
         self._emit("task", stage=stage, task=task, status=PENDING)
         return STOPPED, (task, where)
+
+    def _parts(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:
+        """Walk TASK's parts as the engine reports them: each its own fraction, the bar across them."""
+        spans = part_spans(DEMO_PARTS[task])
+        steps = 6
+        for index, (start, share) in enumerate(spans):
+            for n in range(1, steps + 1):
+                if not self._pause(0.3, writes=True):
+                    return self._stopped(stage, task, STOPPED_NOTHING)
+                words = DEMO_PART_TEXTS[index % len(DEMO_PART_TEXTS)]
+                own = None if words is None or index == len(spans) - 1 else n / steps
+                self._emit(
+                    "progress",
+                    task=task,
+                    fraction=start + share * (own or 0.0),
+                    text=(words or "building pico4-base").format(n=n * 300),
+                    part=index,
+                    part_fraction=own,
+                )
+                self._emit("log", task=task, line=f"demo output {index + 1}.{n}")
+        self.done.add(task)
+        self._emit("task", stage=stage, task=task, status=DONE)
+        return None
 
     def _task(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:  # noqa: C901, PLR0911, PLR0912  # the demo's script
         if task in self.done:
@@ -430,6 +476,8 @@ class DemoEngine:
                 3,
             ):
                 return self._stopped(stage, task, STOPPED_NOTHING)
+        if task in DEMO_PARTS:
+            return self._parts(stage, task)
         steps = 10
         for n in range(1, steps + 1):
             if not self._pause(0.3 if writes else 0.15, writes=writes):

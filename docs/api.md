@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 1.15, `overpressure.api.v1`: its
+**TL;DR.** Every name a headset may use in headset interface 1.16, `overpressure.api.v1`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).
@@ -456,7 +456,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 `overpressure.api.v1.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {1: 15}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {1: 16}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -610,6 +610,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - class `StopClock`: The clock tasks get (ctx.clock): a sleep looks for a stop request every STOP_SLICE s and ends in Stopped.
   - `monotonic(self) -> float`: Return the clock's time.
   - `sleep(self, seconds: float, /) -> None`: Wait @p seconds in slices; raise Stopped as soon as a stop is requested.
+- class `Part` (@dataclass(frozen=True)): A part of a task the owner sees on its own, in its order (since 1.16): its title and how long it takes.
+  - `title: str`
+  - `estimate: str = ""`: in words, as a task's: its share of the task's bar
 - class `Task` (@dataclass(frozen=True)): One thing the install does, with the function that does it.
   - `id: str`: unique in the plan: the state's key and the log's name
   - `title: str`
@@ -618,6 +621,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `writes: bool = False`: writes to the headset: its children are never killed midway
   - `done: Callable[[Context], bool] | None = None`: True: its result is there, no run needed
   - `where: str = ""`: after a failure: the headset's state and what to do next
+  - `parts: tuple[Part, ...] = ()`: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
+- `part_spans(parts: Sequence[Part]) -> list[tuple[float, float]]`: Return each part's (start, share) of its task's bar, by its estimate; one without counts as the others' mean.
 - class `Stage` (@dataclass(frozen=True)): A group of tasks the owner sees as one step, with one main button in the window.
   - `id: str`
   - `title: str`
@@ -650,6 +655,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - property `stopping(self) -> bool`: Tell whether the run has been asked to stop.
   - `log(self, line: str) -> None`: Add a line to the task's log (the details view and out/install/<codename>/<task>.log).
   - `progress(self, fraction: float | None, text: str = "") -> None`: Show how far the task is: @p fraction from 0 to 1 (None: unknown) and a short text.
+  - `begin_part(self, index: int, text: str = "") -> None`: Begin the task's part @p index (from 0, Task.parts; since 1.16): the earlier ones are done.
   - `output_line(self, text: str, progress: Callable[[str], tuple[float | None, str] | None] | None = None) -> None`: Log a line a program printed; a progress line, or one @p progress reads, shows how far.
   - `note(self, text: str, level: str = "info") -> None`: Tell the owner something in plain words: info, or a warning.
   - `ask(self, ask: Ask) -> dict[str, str]`: Ask the owner and wait; return a form's values. A declined ask stops the run.
@@ -1041,6 +1047,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `FEW = {1: 10, 60: 5, 3600: 3}`: What "a few" stands for, by unit: a few seconds, minutes or hours.
 - `line(text: str, fraction: float | None = None) -> str`: Return the progress line for @p text at @p fraction (0 to 1; None: how far is unknown).
 - `say(text: str, fraction: float | None = None) -> None`: Print the progress line for @p text at @p fraction, at once (the installer reads it as it comes).
+- `part_line(number: int, text: str = "") -> str`: Return the line that begins the task's part @p number (1 for its first) with @p text.
+- `begin(number: int, text: str = "") -> None`: Print the line that begins the task's part @p number (1 for its first), at once.
+- `parse_part(text: str) -> tuple[int, str] | None`: Return (index from 0, text) of a line that begins a part; None for any other line.
 - `parse(text: str) -> tuple[float | None, str] | None`: Return (fraction, text) of a progress line; None for any other line.
 - `estimate_seconds(words: str) -> float | None`: Return the seconds an estimate in words stands for, its upper end ("1 to 3 h": 3 h); None without one.
 - `clock(seconds: float) -> str`: Return @p seconds as a clock reading: 0:05, 12:34, 1:02:03.

@@ -50,7 +50,7 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, ClassVar, Protocol, TypeVar
+from typing import IO, TYPE_CHECKING, Any, ClassVar, Protocol, TypeVar
 
 from . import REPO, catalogue, localconfig, power, process, runner, usbaccess
 from . import backup as backups
@@ -204,6 +204,14 @@ class StopClock:
 
 
 @dataclass(frozen=True)
+class Part:
+    """A part of a task the owner sees on its own, in its order (since 1.16): its title and how long it takes."""
+
+    title: str
+    estimate: str = ""  #: in words, as a task's: its share of the task's bar
+
+
+@dataclass(frozen=True)
 class Task:
     """One thing the install does, with the function that does it."""
 
@@ -214,6 +222,23 @@ class Task:
     writes: bool = False  #: writes to the headset: its children are never killed midway
     done: Callable[[Context], bool] | None = None  #: True: its result is there, no run needed
     where: str = ""  #: after a failure: the headset's state and what to do next
+    #: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one
+    #: begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
+    parts: tuple[Part, ...] = ()
+
+
+def part_spans(parts: Sequence[Part]) -> list[tuple[float, float]]:
+    """Return each part's (start, share) of its task's bar, by its estimate; one without counts as the others' mean."""
+    seconds = [progress_lines.estimate_seconds(p.estimate) for p in parts]
+    known = [s for s in seconds if s]
+    mean = sum(known) / len(known) if known else 1.0
+    weights = [s or mean for s in seconds]
+    total = sum(weights) or 1.0
+    spans, start = [], 0.0
+    for weight in weights:
+        spans.append((start, weight / total))
+        start += weight / total
+    return spans
 
 
 @dataclass(frozen=True)
@@ -334,6 +359,7 @@ class TextUI:
         self.stages: dict[str, dict] = {}
         self.stage = ""
         self.progress = ""
+        self.part = -1  #: the part of the task under way the text shows
 
     def start(self, stop: Callable[[], None]) -> None:
         """Nothing to start: Ctrl-C stops the run."""
@@ -372,9 +398,14 @@ class TextUI:
             }.get(status, "")
             self.say(f"{self.MARKS.get(status, '[?]')} {task.get('title', event['task'])}{extra}")
             self.progress = ""
+            self.part = -1
         elif kind == "log":
             self.say("      " + event["line"])
         elif kind == "progress":
+            parts = self.tasks.get(event["task"], {}).get("parts") or []
+            if "part" in event and event["part"] != self.part and event["part"] < len(parts):
+                self.part = event["part"]
+                self.say(f"    -- {parts[self.part]['title']} ({self.part + 1} of {len(parts)})")
             if event.get("text") and event["text"] != self.progress:
                 self.progress = event["text"]
                 fraction = event.get("fraction")
@@ -569,6 +600,8 @@ class Context:
         self.clock: Timing = engine.task_clock
         #: A child that writes to the headset has run in this task (what a stop's where tells).
         self.wrote = False
+        #: The task's part under way (Task.parts), from 0.
+        self.part = 0
 
     @property
     def stopping(self) -> bool:
@@ -582,17 +615,39 @@ class Context:
         self.engine.emit({"event": "log", "task": self.task.id, "line": line})
 
     def progress(self, fraction: float | None, text: str = "") -> None:
-        """Show how far the task is: @p fraction from 0 to 1 (None: unknown) and a short text."""
+        """Show how far the task is: @p fraction from 0 to 1 (None: unknown) and a short text.
+
+        In a task of parts, how far the part under way is: the event says the part and its fraction, and the
+        task's own fraction across its parts, which never goes back (an unknown one stands at its part's start).
+        """
         fraction = None if fraction is None else max(0.0, min(1.0, float(fraction)))
-        self.engine.emit(
-            {"event": "progress", "task": self.task.id, "fraction": fraction, "text": self.engine.redact(text)}
-        )
+        event: dict[str, Any] = {
+            "event": "progress",
+            "task": self.task.id,
+            "fraction": fraction,
+            "text": self.engine.redact(text),
+        }
+        if self.task.parts:
+            start, share = part_spans(self.task.parts)[self.part]
+            event.update(part=self.part, part_fraction=fraction, fraction=start + share * (fraction or 0.0))
+        self.engine.emit(event)
+
+    def begin_part(self, index: int, text: str = "") -> None:
+        """Begin the task's part @p index (from 0, Task.parts; since 1.16): the earlier ones are done."""
+        if self.task.parts:
+            self.part = max(0, min(index, len(self.task.parts) - 1))
+            self.engine.write_log(self.task, f"part {self.part + 1}: {self.task.parts[self.part].title}")
+        self.progress(None, text)
 
     def output_line(self, text: str, progress: Callable[[str], tuple[float | None, str] | None] | None = None) -> None:
         """Log a line a program printed; a progress line, or one @p progress reads, shows how far.
 
         Progress lines (overpressure.progress) go to the log file only: they come often.
         """
+        part = progress_lines.parse_part(text)
+        if part is not None:
+            self.begin_part(*part)
+            return
         found = progress_lines.parse(text)
         if found is not None:
             self.engine.write_log(self.task, self.engine.redact(text))
@@ -894,6 +949,10 @@ class Engine:
                             "estimate": t.estimate,
                             "seconds": progress_lines.estimate_seconds(t.estimate),
                             "writes": t.writes,
+                            "parts": [
+                                {"title": p.title, "estimate": p.estimate, "share": span[1]}
+                                for p, span in zip(t.parts, part_spans(t.parts), strict=True)
+                            ],
                         }
                         for t in stage.tasks
                     ],

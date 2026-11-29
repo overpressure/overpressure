@@ -2,7 +2,9 @@
 <!-- A run's stages as a list down the page, in order, each with its mark (done, under way, failed, or its number)
      and how long it takes. The stage under way, or the one that failed, is open: its tasks, each with what it does
      now, its own bar along the row's foot (to and fro while how far is unknown; it takes no room, so no row
-     changes its height as the run goes on), and the notes it left. Any other stage opens with a click. -->
+     changes its height as the run goes on), and the notes it left. A task of parts lists them under its title,
+     the one under way marked, and its bar is cut into them: the done ones full, the one under way filling (or to
+     and fro in its own piece), so the bar never goes back. Any other stage opens with a click. -->
 <script lang="ts">
   import Badge from "./Badge.svelte";
   import Icon from "./Icon.svelte";
@@ -47,6 +49,13 @@
   }
 
   const notesOf = (task: TaskState) => run.notes.filter((n) => n.task === task.id);
+
+  /** Where part P of a task of parts stands: done, now (under way) or next. */
+  function partState(task: TaskState, p: number): "done" | "now" | "next" {
+    if (task.status === "done" || task.status === "skipped") return "done";
+    if (task.status !== "running" && task.status !== "failed") return "next";
+    return p < task.part ? "done" : p === task.part ? "now" : "next";
+  }
 </script>
 
 <ol class="stages">
@@ -94,7 +103,29 @@
                     {#if task.writes}<Badge icon="alert" tone="warn" tip="Writes to the headset" />{/if}
                     <span class="tstate">{taskState(task)}</span>
                   </div>
-                  {#if task.status === "running"}
+                  {#if task.parts?.length}
+                    <ol class="parts" aria-label="Its parts">
+                      {#each task.parts as part, p (p)}
+                        {@const state = partState(task, p)}
+                        <li class={state} aria-current={state === "now" ? "step" : undefined}>
+                          {#if state === "done"}<Icon name="check" size={10} />{/if}{part.title}
+                        </li>
+                      {/each}
+                    </ol>
+                  {/if}
+                  {#if task.status === "running" && task.parts?.length}
+                    <div class="tbar parts-bar">
+                      {#each task.parts as part, p (p)}
+                        {@const state = partState(task, p)}
+                        <i class="piece" style:flex-grow={part.share}>
+                          <i
+                            class:unknown={state === "now" && task.partFraction === null}
+                            style:width="{state === 'done' ? 100 : state === 'now' ? (task.partFraction ?? 0.3) * 100 : 0}%"
+                          ></i>
+                        </i>
+                      {/each}
+                    </div>
+                  {:else if task.status === "running"}
                     <div class="tbar" class:unknown={task.fraction === null}>
                       <span style:width="{(task.fraction ?? 0.3) * 100}%"></span>
                     </div>
@@ -351,8 +382,60 @@
     transition: width 0.3s ease;
   }
 
-  .tbar.unknown span {
+  .tbar.unknown span,
+  .piece i.unknown {
     animation: fro 1.4s ease-in-out infinite alternate;
+  }
+
+  /* A task of parts: one piece of bar per part, by its share, with a hair between them. */
+  .parts-bar {
+    display: flex;
+    gap: 2px;
+    background: none;
+  }
+
+  .piece {
+    display: block;
+    flex: 1 1 0;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--track);
+    overflow: hidden;
+  }
+
+  .piece i {
+    display: block;
+    height: 100%;
+    background: var(--blue);
+    transition: width 0.3s ease;
+  }
+
+  .parts {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 11px;
+    color: var(--muted);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .parts li {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .parts li.done {
+    color: var(--good-text);
+  }
+
+  .parts li.now {
+    color: var(--blue-text);
+    font-weight: 600;
   }
 
   @keyframes fro {
@@ -384,11 +467,13 @@
 
   @media (prefers-reduced-motion: reduce) {
     .chevron,
-    .tbar span {
+    .tbar span,
+    .piece i {
       transition: none;
     }
 
-    .tbar.unknown span {
+    .tbar.unknown span,
+    .piece i.unknown {
       animation: none;
     }
   }
