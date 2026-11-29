@@ -54,6 +54,10 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_REBOOT` | `reboot` | the reboot program; takes `bootloader`, `recovery`, `poweroff` or nothing |
 | `OP_PROBE` | `true` | the hardware probe the maintenance system runs after the USB setup (`--boot`) |
 | `OP_DATA_PART`, `OP_DATA_LABEL`, `OP_DATA_MARKER` | `userdata`, `overpressure-data`, `.overpressure-initialized` | the installed system's data partition, its ext4 label, the marker of its first boot |
+| `OP_IMAGE_PREFIX` | `overpressure` | the image's name (`PREFIX` in the headset's `userspace/build.sh`): `PREFIX-system.img`, and the build folder `var/tmp/PREFIX-build` |
+| `OP_HEADSET_DIR` | none | the headset's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
+| `OP_VENDOR_DIR` | `var/lib/PREFIX-stock` | where the stock system's files the installed system needs go on the data partition |
+| `OP_WRITE_PARTS`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `userdata metadata`, `misc` | what `overpressure-install` may write, what the way back wipes, and the bootloader message's partition |
 
 ## The maintenance system
 
@@ -64,8 +68,12 @@ the headset belongs to the installed system or the stock system.
 
 The stage-1 build puts [overpressure/runtime/](../overpressure/runtime/) into the ramdisk under the headset's
 overlay, and the headset's files replace the runtime's where both have one. The headset's overlay holds
-at least `etc/overpressure/headset`. It also holds its writer (the PICO 4's `pico4-install`), its probe, its
-status page (`/srv/www`) and its own login profile.
+at least `etc/overpressure/headset`. It also holds its probe, its status page (`/srv/www`) and its own login
+profile. The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
+others above): it writes `boot` and `super` from the PC's stream or the data partition, each read back, formats the
+data partition, writes the SSH keys and the install ID, the stock system's files, builds the system there, wipes
+the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
+`pico4-install`). The PC's side is [overpressure/maintenance.py](../overpressure/maintenance.py).
 
 | Step | What happens |
 | --- | --- |
