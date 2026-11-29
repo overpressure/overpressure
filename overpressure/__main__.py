@@ -254,7 +254,12 @@ def touches(headset: Headset, argv: list[str]) -> bool:
     if word == "run":
         steps = {s.key: s for s in headset.steps()}
         step = steps.get(rest[0]) if rest else None
-        return step is not None and not step.script and bool(step.argv) and headset.touches(list(step.argv))
+        return (
+            step is not None
+            and not (step.script or step.builder)
+            and bool(step.argv)
+            and headset.touches(list(step.argv))
+        )
     return word not in ON_HEADSET and headset.touches(argv)
 
 

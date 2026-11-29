@@ -89,6 +89,21 @@ jobs:
       - run: uv run python -m unittest
         env:
           PYTHONIOENCODING: utf-8
+      - name: The PowerShell scripts parse
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($script in Get-ChildItem -Recurse -Filter *.ps1 overpressure) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) {
+              Write-Output "$($script.Name):$($e.Extent.StartLineNumber): $($e.Message)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
 
   # The command line's console twin on Windows (app/src-tauri/cli), whose cli.rs the app shares: on every system,
   # since the app's own executable runs the command line there.

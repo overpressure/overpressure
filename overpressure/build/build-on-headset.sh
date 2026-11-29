@@ -11,8 +11,8 @@
 #   BASE/cache  the tree's cache/         BASE/out    the archive, its manifest, the system image
 #   BASE/downloads  what the PC downloaded for the build that no cache below keeps
 #
-# HEADSET is the headset's folder under BASE/src (devices/CODENAME); its scripts/build-on-headset-hook.sh, when it
-# has one, defines before_build (run in the build host's namespace before the build, a fan program, say) and
+# HEADSET is the headset's folder under BASE/src (devices/CODENAME); its userspace/build-on-headset-hook.sh (an
+# older headset's scripts/build-on-headset-hook.sh), when it has one, defines before_build (run in the build host's namespace before the build, a fan program, say) and
 # after_build (its cleanup), and its userspace/build.sh names PREFIX (the image's name: PREFIX-system.img).
 # The PC downloads everything first (overpressure.prefetch) and sends it in BASE/src/prefetch, laid out as BASE:
 # each file goes into place, where the build finds it and downloads nothing again. What the PC did not send is
@@ -54,10 +54,13 @@ mnt() {
 # The headset's hooks: before_build and after_build, no-ops without them.
 before_build() { :; }
 after_build() { :; }
-if [ -f "$headset/scripts/build-on-headset-hook.sh" ]; then
-	# shellcheck source=/dev/null
-	. "$headset/scripts/build-on-headset-hook.sh"
-fi
+for hook in "$headset/userspace/build-on-headset-hook.sh" "$headset/scripts/build-on-headset-hook.sh"; do
+	if [ -f "$hook" ]; then
+		# shellcheck source=/dev/null
+		. "$hook"
+		break
+	fi
+done
 cleanup() {
 	after_build
 	for m in $mounts; do umount -l "$m" 2>/dev/null || true; done
@@ -161,5 +164,6 @@ packages=""
 [ ! -f "$src/packages/headsets/$codename/layers" ] || packages="--packages /build/src/packages"
 # The image's package databases the PC downloaded, for a new base root.
 [ ! -d "$base/root/downloads/databases" ] || packages="$packages --databases /build/root/downloads/databases"
-in_host bash -c "bash /build/src/$relative/scripts/build-userspace.sh /build/root /build/out $packages &&
-	bash /build/src/$relative/scripts/build-system-image.sh /build/out/$prefix-userspace.tar.zst /build/out/$prefix-system.img"
+in_host bash -c "bash /build/src/overpressure/build/build-userspace.sh /build/src/$relative /build/root /build/out $packages &&
+	bash /build/src/overpressure/build/build-system-image.sh /build/src/$relative /build/out/$prefix-userspace.tar.zst \
+		/build/out/$prefix-system.img"

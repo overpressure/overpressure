@@ -8,7 +8,7 @@ headset, pins its stock boot image from the verified backup, flashes this run's 
 with the run's key and deadlines), logs in with the run's proof, checks the shell, read-only storage and the
 readback, fetches the diagnostics, and always brings the headset back to its maker's system with stock boot
 restored. Evidence and result.json go to a new folder. A headset's runner derives from AcceptanceRunner: its words
-and paths (FINGERPRINT, STOCK, PREFLIGHT_SCRIPT, STATUS_MARKER, REBOOT), its bootloader's authorization, and its own
+and paths (FINGERPRINT, STOCK, PREFLIGHT_HOOK, STATUS_MARKER, REBOOT), its bootloader's authorization, and its own
 checks of the installed system.
 """
 
@@ -28,7 +28,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from . import REPO, android, bootimg, contract, evidence, qualcomm, stage1, windows_ncm
+from . import CODE, REPO, android, bootimg, contract, evidence, qualcomm, stage1, windows_ncm
 from . import backup as backups
 from .evidence import require, utc
 from .storage import data_device, validate_mounts, validate_storage
@@ -202,11 +202,11 @@ class AcceptanceRunner(evidence.Runner):
     FINGERPRINT: ClassVar[str] = r"\S+"
     STOCK: ClassVar[str] = "the stock system"
     NAME: ClassVar[str] = "the headset this runner checks"
-    #: The headset's image prefix, its preflight script and that script's folder variable, its status page's mark
-    #: and its maintenance system's restart program.
+    #: The headset's image prefix, the preflight (overpressure's) and the headset's hook for it (its own checks and
+    #: facts: headset_checks, headset_facts), its status page's mark and its maintenance system's restart program.
     PREFIX: ClassVar[str] = "overpressure"
-    PREFLIGHT_SCRIPT: ClassVar[Path] = REPO / "preflight-device.sh"
-    PREFLIGHT_DIR_VARIABLE: ClassVar[str] = "OVERPRESSURE_PREFLIGHT_DIR"
+    PREFLIGHT_SCRIPT: ClassVar[Path] = CODE / "overpressure" / "preflight-device.sh"
+    PREFLIGHT_HOOK: ClassVar[Path | None] = None
     STATUS_MARKER: ClassVar[bytes] = b"overpressure"
     REBOOT: ClassVar[str] = "reboot"
 
@@ -300,7 +300,10 @@ class AcceptanceRunner(evidence.Runner):
             self.adb("shell", f"mkdir -p {remote}")
             self.adb("push", str(rootfs), remote + "/rootfs.tar", timeout=180)
             self.adb("push", str(self.PREFLIGHT_SCRIPT), remote + "/preflight.sh")
-            output = self.adb("shell", f"{self.PREFLIGHT_DIR_VARIABLE}={remote} sh {remote}/preflight.sh", timeout=300)
+            if self.PREFLIGHT_HOOK is not None:
+                self.adb("push", str(self.PREFLIGHT_HOOK), remote + "/hook.sh")
+            run = f"OP_PREFLIGHT_DIR={remote} OP_REBOOT={self.REBOOT} sh {remote}/preflight.sh"
+            output = self.adb("shell", run, timeout=300)
             (self.folder / "preflight.txt").write_text(output + "\n", encoding="utf-8")
             validate_preflight(output)
         finally:

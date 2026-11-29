@@ -114,15 +114,34 @@ def fetch(folder: Path, pin: Release, *, log: Log = print, opener: Opener | None
     return fetched
 
 
-def build_argv(step: str, work: str) -> list[str]:
-    """Return the command line that runs the headset's kernel build @p step (a script) here, in the build container."""
-    return [sys.executable, "-m", "overpressure", "container", "run", "--", "bash", step, work]
+#: overpressure's kernel build step (build/build-kernel-step.sh HEADSET WORKDIR), as the build container runs it.
+STEP = "overpressure/build/build-kernel-step.sh"
 
 
-def build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call) -> int:
+def build_argv(step: str, work: str, *, headset: str = "") -> list[str]:
+    """Return the command line that runs the kernel build @p step (a script) here, in the build container.
+
+    With @p headset (the headset's folder in the repository, since 1.16), @p step is overpressure's STEP, which takes
+    the folder first; an older headset names its own script, which takes only @p work.
+    """
+    return [
+        sys.executable,
+        "-m",
+        "overpressure",
+        "container",
+        "run",
+        "--",
+        "bash",
+        step,
+        *([headset] if headset else []),
+        work,
+    ]
+
+
+def build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str = "") -> int:
     """Build the pinned commit with @p step in the image the release was built with; return its exit status."""
     env = dict(os.environ, **{IMAGE_OVERRIDE: pin.image})
-    return call(build_argv(step, work), env=env, cwd=REPO)
+    return call(build_argv(step, work, headset=headset), env=env, cwd=REPO)
 
 
 # -- the contracts ------------------------------------------------------------------------------

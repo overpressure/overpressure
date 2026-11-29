@@ -92,11 +92,12 @@ passes `overpressure:` with the branch of overpressure's pull request while both
 before it merges, once overpressure's has. The workflows' pins agree: uv is the app bundle's version, and
 setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../tests/test_workflows.py)).
 
-A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts: its
-`scripts/build-userspace.sh`, `build-system-image.sh`, `build-on-headset.sh` and `build-kernel-step.sh` call them
-with its folder, its `userspace/build.sh` gives its prefix (`PREFIX`, `SUPER_MIB`), the units and ELF dependencies
-it leaves out and its adaptation hooks (`headset_snapshot`, `headset_files`, `headset_system`, `headset_session`),
-its `scripts/build-on-headset-hook.sh` what runs beside the build on the headset (`before_build`, `after_build`),
+A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts, which
+overpressure runs with its folder (since 1.16: a step with `builder=True`, the build on the headset, the kernel step
+through `kernelpin.STEP`, the weekly `upgrade-check.sh`): its `userspace/build.sh` gives its prefix (`PREFIX`,
+`SUPER_MIB`), the units and ELF dependencies it leaves out and its adaptation hooks (`headset_snapshot`,
+`headset_files`, `headset_system`, `headset_session`), its `userspace/build-on-headset-hook.sh` what runs beside the
+build on the headset (`before_build`, `after_build`; an older headset's `scripts/build-on-headset-hook.sh` counts too),
 and its `kernel/build-tree.sh` sets its device tree, config fragment and host name and sources
 `build-kernel-tree.sh`. Made for interface 1.8 or newer, its system takes the
 [headset runtime](runtime.md)'s share: `overpressure-base` from overpressure/packages and the runtime's library and
@@ -266,9 +267,12 @@ class Example(Headset):
                 "userspace",
                 "Userspace",
                 "Image",
-                ("scripts/build-userspace.sh", "{output}"),
-                params=(Param("output", "Output folder", "out/userspace", "path"),),
-                script=True,
+                ("build-userspace.sh", "{build_root}", "{output}"),
+                params=(
+                    Param("build_root", "Build folder", "/var/tmp/example-build", "path"),
+                    Param("output", "Output folder", "out/userspace", "path"),
+                ),
+                builder=True,
                 linux_root=True,
             ),
             Step("flash", "Flash", "Headset", ("dev", "flash"), "Writes the boot image.", writes=True),

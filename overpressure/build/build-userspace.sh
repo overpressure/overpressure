@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Unlicense
 # A headset's SteamOS-compatible ARM64 userspace (a headset's docs/userspace.md), from overpressure/packages.
 #
-# Usage (as root in the build container, or in the headset's own build host: build-on-headset.sh); a headset's
-# scripts/build-userspace.sh calls it with its folder:
+# Usage (as root in the build container, or in the headset's own build host); overpressure runs it with the
+# headset's folder (a builder step, build-on-headset.sh):
 #   overpressure/build/build-userspace.sh HEADSET BUILD_ROOT OUTPUT_DIR [OPTIONS]
 #
 #   --packages DIR      a checkout of overpressure/packages instead of the pinned commit (trying a

@@ -49,7 +49,6 @@ class TestRunner(acceptance.AcceptanceRunner):
     STOCK = "the maker's system"
     NAME = "a test headset"
     PREFIX = "testset"
-    PREFLIGHT_DIR_VARIABLE = "TESTSET_PREFLIGHT_DIR"
     STATUS_MARKER = b"Testset Linux"
     REBOOT = "testset-reboot"
     #: A headset's checks of the installed system set it; assertions() then holds storage to that system's policy.
@@ -67,6 +66,14 @@ class AcceptanceTests(unittest.TestCase):
         self.assertTrue(acceptance.proven(f"run-1\n{serial}", "run-1", chip))
         self.assertFalse(acceptance.proven(f"run-2\n{serial}", "run-1", chip))
         self.assertFalse(acceptance.proven("run-1", "run-1", chip))
+
+    def test_the_preflight_is_overpressures_with_the_headsets_hook(self):
+        script = acceptance.AcceptanceRunner.PREFLIGHT_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('. "$D/hook.sh"', script)  # the headset's own checks and facts
+        for hook in ("headset_checks", "headset_facts"):
+            self.assertIn(hook, script)
+        self.assertIn('echo "PREFLIGHT: $pass passed, $fail failed"', script)  # what validate_preflight reads
+        self.assertIsNone(acceptance.AcceptanceRunner.PREFLIGHT_HOOK)
 
     def test_a_preflight_passes_only_with_one_summary_of_passed_checks(self):
         acceptance.validate_preflight("ok test\nPREFLIGHT: 12 passed, 0 failed\n")
@@ -275,7 +282,7 @@ class FlashRunTests(unittest.TestCase):
                 msg = "the stock system did not return"
                 raise ValueError(msg)
             return f"{FINGERPRINT}\ntrue\n{CHIP_ID}\n1"
-        if "preflight.sh" in argv[-1] and "TESTSET_PREFLIGHT_DIR=" in argv[-1]:
+        if "preflight.sh" in argv[-1] and "OP_PREFLIGHT_DIR=" in argv[-1] and "OP_REBOOT=testset-reboot" in argv[-1]:
             return (
                 "PREFLIGHT: 20 passed, 1 failed" if self.scenario == "preflight" else "PREFLIGHT: 21 passed, 0 failed"
             )
@@ -441,7 +448,7 @@ class FlashRunTests(unittest.TestCase):
         self.scenario = "storage"
         self.assertEqual(self.execute(), 1)
         self.assertEqual(self.runner.result["recovery"], "verified")
-        self.assertTrue(any("testset-reboot" in command[-1] for command in self.calls))
+        self.assertTrue(any("testset-reboot" in command[-1] for command in self.calls if command[0] != "adb"))
 
     def test_build_mismatch_fails(self):
         self.scenario = "build"
@@ -457,7 +464,7 @@ class FlashRunTests(unittest.TestCase):
     def test_wrong_ssh_target_is_never_rebooted(self):
         self.scenario = "identity"
         self.assertEqual(self.execute(), 1)
-        self.assertFalse(any("testset-reboot" in command[-1] for command in self.calls))
+        self.assertFalse(any("testset-reboot" in command[-1] for command in self.calls if command[0] != "adb"))
         self.assertFalse(any("test-authenticated" in command[-1] for command in self.calls))
 
     def test_recovery_failure_is_not_a_pass(self):
