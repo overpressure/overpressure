@@ -40,12 +40,14 @@ from . import (
     prefetch,
     process,
     progress,
+    qualcomm,
     ssh,
     stage1,
     usbaccess,
     web,
 )
 from .fastboot import NOT_IN_FASTBOOT
+from .fastboot import flash as flash_image
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -88,6 +90,19 @@ MIN_WRITE_PERCENT = 20
 #: The maintenance image a headset's image step makes in its work folder, and its record (recovery_sha256).
 MAINTENANCE_IMAGE = "dev-recovery.img"
 MAINTENANCE_RECORD = "dev-image.json"
+#: Boot images written through fastboot: the maintenance image to recovery, stock boot back.
+BOOT_PARTITIONS = ("boot", "recovery")
+#: Partitions written back from the backup through fastboot.
+RESTORABLE = ("boot", "recovery", "misc")
+#: The parts of an installed system's restore, in order, and the backup's images each writes.
+RESTORE_PARTS = ("system", "data", "recovery")
+RESTORE_IMAGES: dict[str, tuple[str, ...]] = {"system": ("super", "boot"), "data": (), "recovery": ("recovery",)}
+#: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
+EDL_SECONDS = 90.0
+EDL_NOT_REACHED = (
+    "the headset is not the one device in EDL mode: its kernel may not restart into it, or another EDL device is "
+    "connected"
+)
 #: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
 LINK_RETRY_SECONDS = 60
 #: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts).
@@ -375,6 +390,29 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             msg = backup.missing(folder, "the boot images are made from it")
             raise ValueError(msg)
         return backup.verified_partition(folder, "recovery")
+
+    def authorize_fastboot(self) -> None:
+        """Send the bootloader's per-session authorization for a write, where the headset's needs one."""
+
+    def stock_partition(self, name: str) -> tuple[Path, dict]:
+        """Return a partition's image in the backup and its manifest entry."""
+        return backup.partition_image(self.s.path("backup"), name)
+
+    def stock_boot(self) -> tuple[Path, dict]:
+        """Return the stock boot image of the backup and its manifest entry."""
+        return self.stock_partition("boot")
+
+    def wait_stock(self, seconds: float = 300) -> str:
+        """Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset)."""
+        raise NotImplementedError
+
+    def enter_edl(self) -> None:
+        """Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset)."""
+        raise NotImplementedError
+
+    def edl_count(self) -> int:
+        """Return how many EDL devices are on USB (edl.QualcommHeadset's)."""
+        raise NotImplementedError
 
     # -- the executor ----------------------------------------------------------------------------
     def image(self) -> None:
@@ -1080,6 +1118,196 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         except subprocess.TimeoutExpired:
             return False
         return output.strip().splitlines()[-1:] == ["ready"]
+
+    def to_edl(self) -> None:
+        """From the stock system (ADB, as enter_edl) or our own (SSH) into EDL mode, as the one EDL device there.
+
+        Our systems restart with the argument "edl", which the headset's kernel turns into EDL mode (qcom_scm sets the
+        boot ROM's bit, the restart is a warm one); the reboot program -r passes it in stage 1, which has no systemd. A
+        kernel without that restart starts the system again instead, and the wait runs out saying so.
+        """
+        if self.edl_count() == 1:
+            return
+        self.release_adb()
+        adb_rows = android.device_rows(self.run([self.s.tool("adb"), "devices"], 30, check=False), ("device",))
+        self.release_adb()  # that look started the adb server again
+        if self.s.adb_serial and self.s.adb_serial in adb_rows:
+            self.enter_edl()
+            return
+        self.reach()
+        self.ssh_reboot(f"systemctl reboot --reboot-argument=edl 2>/dev/null || {self.profile.reboot} -r edl")
+
+        def one() -> None:
+            if self.edl_count() != 1:
+                raise RuntimeError(EDL_NOT_REACHED)
+
+        self.until("EDL mode", EDL_SECONDS, one)
+        usbaccess.require(qualcomm.EDL_MODE, self.usb_modes, self.clock)
+
+    def again_in_edl(self) -> None:
+        """Enter EDL mode again after free_edl's normal restart, from the stock system or our own systems (to_edl)."""
+
+        def started() -> None:
+            self.release_adb()
+            rows = android.device_rows(self.run([self.s.tool("adb"), "devices"], 30, check=False), ("device",))
+            self.release_adb()
+            if not (self.s.adb_serial in rows or self.answers()):
+                msg = f"neither {self.profile.stock} nor the headset's own system answers yet"
+                raise RuntimeError(msg)
+
+        self.until(f"{self.profile.stock} or the headset's own system", 300, started)
+        self.to_edl()
+
+    def check_boot_partition(self, image: Path, name: str = "boot") -> None:
+        """Run the acceptance runner's checks before it writes a boot image.
+
+        An unlocked bootloader and exactly one non-slotted partition of that name, of the
+        backed-up size.
+        """
+        if name not in BOOT_PARTITIONS:
+            msg = f"{name} is not a boot image partition"
+            raise ValueError(msg)
+        try:
+            state = self.fastboot("oem", "device-info")
+        except RuntimeError:
+            state = self.fastboot("getvar", "unlocked")
+        if not android.unlocked(state):
+            msg = "the bootloader is locked or its state is unknown"
+            raise RuntimeError(msg)
+        size = android.single_partition_size(self.fastboot("getvar", "all"), name)
+        if size is None:
+            msg = f"only a single, non-slotted {name} partition is supported"
+            raise RuntimeError(msg)
+        _, expected = self.stock_partition(name)
+        if size != expected["size"] or image.stat().st_size > expected["size"]:
+            msg = f"the {name} partition or the image does not fit the backup's {name} size"
+            raise RuntimeError(msg)
+
+    def flash_boot(self, image: Path, name: str = "boot") -> None:
+        """Write a boot image to boot or recovery, then start that partition's image."""
+        self.to_fastboot()
+        self.check_boot_partition(image, name)
+        # A bootloader's per-session authorization, where the headset's needs one.
+        self.authorize_fastboot()
+        # A whole-partition image (recovery's) goes sparse, as the ABL crashed on a large raw one.
+        flash_image(self.fastboot, name, image)
+        self.fastboot("reboot", *([] if name == "boot" else [name]))
+
+    def restore_partition(self, name: str, *, reboot: bool = True) -> None:
+        """Write a partition back from the backup through fastboot.
+
+        The image must match the backup manifest and the partition its backed-up size.
+        """
+        if name not in RESTORABLE:
+            msg = f"{name} is not restored through fastboot"
+            raise ValueError(msg)
+        stock, expected = self.stock_partition(name)
+        if backup.digest(stock) != expected:
+            msg = f"{stock} differs from the backup manifest"
+            raise RuntimeError(msg)
+        self.to_fastboot()
+        size = android.single_partition_size(self.fastboot("getvar", "all"), name)
+        if size is None or size != expected["size"]:
+            msg = f"the {name} partition does not match the backup"
+            raise RuntimeError(msg)
+        self.authorize_fastboot()
+        # The ABL crashed receiving the 100 MiB recovery raw; sparse, it gets the data blocks.
+        flash_image(self.fastboot, name, stock, above=0, sparse_path=self.work / f"restore-{name}.simg")
+        if reboot:
+            self.fastboot("reboot")
+        print(f"{name} restored from the backup")
+
+    def flash(self) -> None:
+        """Write the dev image to recovery, where it starts as the maintenance stage 1."""
+        image = self.work / MAINTENANCE_IMAGE
+        if not image.exists():
+            msg = "run overpressure dev image first"
+            raise ValueError(msg)
+        self.s.require("adb_serial", "fastboot_serial")
+        self.flash_boot(image, "recovery")
+        print("dev image flashed to recovery; the maintenance stage 1 is starting")
+
+    def reboot(self) -> None:
+        """Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
+
+        It starts the maintenance stage 1 while misc holds its request (dev recovery), else what
+        boot holds, the installed system.
+        """
+        (self.work / "state.json").unlink(missing_ok=True)
+        fastboot = self.s.tool("fastboot")
+        previous = ""
+        self.release_adb()
+        if self.s.fastboot_serial and self.s.fastboot_serial in self.run([fastboot, "devices"], 30, check=False):
+            self.fastboot("reboot")
+        else:
+            try:
+                previous = self.boot_id()
+            except RuntimeError:
+                previous = ""
+            self.ssh_reboot(f"systemctl reboot 2>/dev/null || {self.profile.reboot}")
+        # The boot that answers next must be another one; no fixed wait for the reboot.
+        self.clock.sleep(3)
+        if (self.work / INSTALLED).exists() and self.started(previous) == "installed":
+            self.wait_installed(previous)
+            return
+        self.connect()
+
+    def restore(self, *, installed: bool = False, only: str | None = None) -> None:
+        """Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
+
+        With the system installed (dev install, as this computer's record says or @p installed tells
+        for a headset another computer installed), the stock system's system, recovery and data come back too;
+        @p only: one part of that (restore_installed).
+        """
+        self.s.require("adb_serial", "fastboot_serial")
+        if installed or only or (self.work / INSTALLED).exists():
+            self.restore_installed(only)
+            return
+        stock, expected = self.stock_boot()
+        if backup.digest(stock) != expected:
+            msg = f"{stock} differs from the backup manifest"
+            raise RuntimeError(msg)
+        self.flash_boot(stock)
+        (self.work / "state.json").unlink(missing_ok=True)
+        print(f"{self.profile.stock}: {self.wait_stock()}")
+
+    def restore_installed(self, only: str | None = None) -> None:
+        """Bring back the stock system as the backup has it, from the maintenance stage 1.
+
+        Super and boot are written back (checked against the manifest, read back), userdata and
+        metadata wiped (the stock system's own data was not in the backup; it formats both and starts its
+        first-time setup), misc cleared; then stock recovery goes back through fastboot, and PICO
+        OS starts. @p only: one of those parts (RESTORE_PARTS), from where the installer's earlier
+        tasks left the headset: system and data in a running maintenance stage 1, recovery from it
+        or from fastboot.
+        """
+        parts = RESTORE_PARTS if only is None else (only,)
+        images = {}
+        for name in (name for part in parts for name in RESTORE_IMAGES[part]):
+            path, expected = self.stock_partition(name)
+            if backup.digest(path) != expected:
+                msg = f"{path} differs from the backup manifest"
+                raise RuntimeError(msg)
+            images[name] = path
+        if only is None:
+            # A fresh maintenance boot from wherever the headset is: the installed system, the
+            # maintenance stage 1 or fastboot (connect alone waits for a stage 1 that may not run).
+            self.recovery()
+        if "system" in parts:
+            self.check_battery()
+            self.write_partition("super", images["super"], 3600)
+            self.write_partition("boot", images["boot"], 300)
+        if "data" in parts:
+            self.wipe_data()
+        if "recovery" not in parts:
+            return
+        self.restore_partition("recovery")
+        (self.work / INSTALLED).unlink(missing_ok=True)
+        (self.work / "state.json").unlink(missing_ok=True)
+        print(
+            f"{self.profile.stock} is starting with fresh data: its first-time setup follows on the headset "
+            "(adb stays off until developer mode is enabled again)"
+        )
 
 
 class InRun[S: DeviceSettings](Modes[S]):
