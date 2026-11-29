@@ -101,6 +101,9 @@ class MaintenanceTests(unittest.TestCase):
                 ["github.com (its TLS certificate is not trusted (unable to get issuer certificate))"],
             )
         self.assertIn("Maker OS", maintenance.unanswered("Maker OS", PROFILE.host, linux=False))
+        # On Linux the error points to the doctor (the host's USB access).
+        self.assertIn("overpressure doctor", maintenance.unanswered("Maker OS", PROFILE.host, linux=True))
+        self.assertNotIn("doctor", maintenance.unanswered("Maker OS", PROFILE.host, linux=False))
 
     def test_recovery_holds_the_maintenance_image_by_its_readback(self):
         fake = self.fake({"fake-install hash recovery 9": "e" * 64})
