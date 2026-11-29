@@ -35,6 +35,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`kernelinfo`](#kernelinfo) | a kernel image's version and configuration |
 | [`kernelpin`](#kernelpin) | a headset's pin of overpressure/linux and its contracts, since 1.7 |
 | [`localconfig`](#localconfig) | a headset's settings in .env |
+| [`look`](#look) | a look at a headset on USB without changing it, since 1.16 |
 | [`lp`](#lp) | dynamic partitions: super's logical partitions, a new layout's metadata |
 | [`maintenance`](#maintenance) | a headset's own systems and USB modes, the executor's side, 1.16 |
 | [`ota`](#ota) | a vendor's OTA: boot images and partitions, pinned members |
@@ -815,6 +816,40 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `migrate(env: Path, root: Path | None = None) -> list[str]`: Move what an earlier overpressure kept in the .env ENV into ROOT's records and owner's settings.
 - `retire(root: Path | None = None) -> Path | None`: Migrate the .env an earlier overpressure wrote in ROOT, once, and keep it as .env.old; return that.
 - `take_over(cls: type[Settings], root: Path | None = None) -> list[str]`: Move what an earlier release of the headset CLS kept in the shared backup/ and assets/ into its own folders.
+
+## look
+
+`overpressure.api.v1.look`: a look at a headset on USB without changing it, since 1.16 ([source](../overpressure/look.py)).
+
+- `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
+- `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (the maintenance system), and its battery.
+- `OWN_SYSTEM`
+- `NOT_ANSWERING`
+- `NO_KEY`
+- `EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."`
+- `port_open(host: str, port: int, seconds: float) -> bool`: Tell whether @p host accepts a TCP connection on @p port within @p seconds.
+- class `Look` (@dataclass): One look at the headset @p settings name; tests pass fakes for the programs, the port and the bus.
+  - `settings: DeviceSettings`
+  - `work: Path`: this computer's SSH key for the headset (the maintenance client's work folder)
+  - `out: Path`: the installer's records (install.OUT): what this computer installed
+  - `codename: str`
+  - `runner: Callable[..., str] = run`
+  - `port_open: Callable[[str, int, float], bool] | None = None`
+  - `bus: Callable[[int, int], int | None] = usb_count`
+  - `listing: Callable[[], list[tuple[int, int]]] | None = usb_ids`: This system's own listing of USB devices (vendor, product), where the bus cannot be read: read once a look.
+  - `backup_there: Callable[[], bool] = lambda: True`: whether this computer has the headset's backup (Restore)
+  - `clock: Timing = time`
+  - `host: str = "172.16.42.1"`: our own system's address on the USB link
+  - `STOCK_WITHOUT_DEBUGGING: ClassVar[UsbMode | None] = None`: The maker's system with USB debugging off (its setup), and what to do then; None: it shows no such mode.
+  - `TURN_ON_DEBUGGING: ClassVar[str] = ""`
+  - `STOCK: ClassVar[str] = "the stock system"`
+  - `maker_system(self) -> Found | None`: Return the maker's system when it answers over adb; None when it does not.
+  - `bootloader(self) -> Found | None`: Return the headset in its bootloader (fastboot); None when it does not answer there.
+  - `edl_workflows(self) -> tuple[str, ...]`: Return what fits a headset in EDL mode: the restore with this computer's backup.
+  - `found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found`: Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...).
+  - `count(self, mode: UsbMode) -> int | None`: Return how many devices of @p mode are on USB: the bus, else this system's own listing; None: neither.
+  - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or the maintenance one.
+  - `adb_rows(self, adb: str) -> dict[str, str]`: Return adb's devices by serial with their state (device, unauthorized, recovery, sideload, ...).
 
 ## lp
 
