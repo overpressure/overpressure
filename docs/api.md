@@ -724,6 +724,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `secret: bool = False`: masked when typed, never written anywhere
   - `optional: bool = False`
   - `setting: str = ""`: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
+  - `choice: bool = False`: A yes or no, shown as a checkbox (since 1.16): its answer is "1" when ticked, else "". Always optional.
 - class `Ask` (@dataclass(frozen=True)): A question to the owner: a consent (confirm), something to do (action) or a form.
   - `id: str`
   - `kind: str`: confirm, action or form
@@ -1115,6 +1116,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `stock_partition(self, name: str) -> tuple[Path, dict]`: Return a partition's image in the backup and its manifest entry.
   - `stock_boot(self) -> tuple[Path, dict]`: Return the stock boot image of the backup and its manifest entry.
   - `wait_stock(self, seconds: float = 300) -> str`: Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset).
+  - `first_start_boot(self, stock: Path) -> Path`: Return the boot image of the stock system's debug start after a restore, made from its own @p stock one.
   - `enter_edl(self) -> None`: Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset).
   - `edl_count(self) -> int`: Return how many EDL devices are on USB (edl.QualcommHeadset's).
   - `image(self) -> None`: Build the maintenance image for recovery (dev-recovery.img) and the test boot image in the work folder.
@@ -1154,8 +1156,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `restore_partition(self, name: str, *, reboot: bool = True) -> None`: Write a partition back from the backup through fastboot.
   - `flash(self) -> None`: Write the dev image to recovery, where it starts as the maintenance stage 1.
   - `reboot(self) -> None`: Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
-  - `restore(self, *, installed: bool = False, only: str | None = None) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
-  - `restore_installed(self, only: str | None = None) -> None`: Bring back the stock system as the backup has it, from the maintenance stage 1.
+  - `restore(self, *, installed: bool = False, only: str | None = None, debug_start: bool = False) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
+  - `restore_installed(self, only: str | None = None, *, debug_start: bool = False) -> None`: Bring back the stock system as the backup has it, from the maintenance stage 1.
 - class `QualcommMaintenance[S: DeviceSettings](edl.QualcommHeadset[S], Maintenance[S])`: A Qualcomm headset's maintenance client: its adb and EDL steps (edl.QualcommHeadset) with its own systems.
   - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own (Maintenance's).
 - class `InRun[S: DeviceSettings](Modes[S])`: A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
@@ -1516,7 +1518,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
   - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote the maintenance system, and none finished.
   - `maintenance_done(self, ctx: Context) -> bool`: Tell whether the restore needs no maintenance system (done, or the stock system is there) or one runs.
-  - `restore_part(self, part: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART).
+  - `restore_part(self, part: str, *options: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
   - static `restore_written(part: str) -> Callable[[Context], bool]`: Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL).
 
 ## runner

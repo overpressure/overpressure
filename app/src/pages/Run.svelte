@@ -291,15 +291,26 @@
       <h3 id="turn-title">{run.ask.title}</h3>
       <p class="ask-text">{run.ask.text}</p>
       {#each run.ask.fields ?? [] as f (f.name)}
-        <label class="field"
-          >{f.label}{f.optional ? " (optional)" : ""}
-          <input
-            type={f.secret ? "password" : "text"}
-            autocomplete="off"
-            required={!f.optional}
-            bind:value={values[f.name]}
-          /></label
-        >
+        {#if f.choice}
+          <label class="field choice"
+            ><input
+              type="checkbox"
+              checked={values[f.name] === "1"}
+              onchange={(e) => (values[f.name] = e.currentTarget.checked ? "1" : "")}
+            />
+            {f.label}</label
+          >
+        {:else}
+          <label class="field"
+            >{f.label}{f.optional ? " (optional)" : ""}
+            <input
+              type={f.secret ? "password" : "text"}
+              autocomplete="off"
+              required={!f.optional}
+              bind:value={values[f.name]}
+            /></label
+          >
+        {/if}
       {/each}
       <div class="actions">
         <button type="button" class="btn ghost" onclick={() => answer(false)}>{run.ask.decline}</button>
@@ -539,6 +550,17 @@
     border: 1px solid var(--line);
     background: var(--inset);
     color: var(--text);
+  }
+
+  .field.choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+  }
+
+  .field.choice input {
+    padding: 0;
   }
 
   .list {

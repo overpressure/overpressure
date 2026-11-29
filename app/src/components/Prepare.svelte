@@ -104,12 +104,15 @@
   const isWifi = $derived(Boolean(q?.fields.some((f) => f.setting?.startsWith("wifi_"))));
   const empty = (each: Question): boolean =>
     each.fields.every((f) => !(values[each.id]?.[f.name] ?? "").trim() && !fromSettings(f) && !f.saved);
+  /** A form of checkboxes only: nothing to skip, its answer is each box ticked or not. */
+  const choices = (each: Question): boolean => each.fields.length > 0 && each.fields.every((f) => f.choice);
 
   /** What is wrong with this form's answer, in words; "" when it can go. */
   const wrong = $derived.by((): string => {
     if (!q || q.kind !== "form") return "";
     for (const f of q.fields) {
-      if (!f.optional && !(own[f.name] ?? "").trim() && !fromSettings(f) && !f.saved) return `${f.label} is needed.`;
+      if (!f.optional && !f.choice && !(own[f.name] ?? "").trim() && !fromSettings(f) && !f.saved)
+        return `${f.label} is needed.`;
     }
     const ssid = q.fields.find((f) => f.setting === "wifi_ssid");
     const pass = q.fields.find((f) => f.setting === "wifi_password");
@@ -130,7 +133,7 @@
     if (step.kind === "start" || step.kind === "backup") return "Next";
     if (q?.kind === "action") return "It's done";
     if (q?.kind === "confirm") return q.accept;
-    return q && empty(q) ? "Skip" : "Next";
+    return q && empty(q) && !choices(q) ? "Skip" : "Next";
   });
 
   /** The sentence Start agrees to: the headset's own, else one made of the question. */
@@ -158,6 +161,8 @@
   function summary(each: Question): string {
     if (each.kind === "action") return "Done";
     if (each.kind === "confirm") return "Agreed";
+    if (choices(each))
+      return each.fields.map((f) => `${f.label}: ${values[each.id]?.[f.name] ? "yes" : "no"}`).join(" · ");
     if (empty(each)) return "Skipped";
     const words: string[] = [];
     for (const f of each.fields) {
@@ -223,7 +228,16 @@
       {#if q.kind === "form"}
         <div class="fields">
           {#each q.fields as f (f.name)}
-            {#if fromSettings(f)}
+            {#if f.choice}
+              <label class="keep">
+                <input
+                  type="checkbox"
+                  checked={values[q.id]![f.name] === "1"}
+                  onchange={(e) => (values[q.id]![f.name] = e.currentTarget.checked ? "1" : "")}
+                />
+                <span>{f.label}</span>
+              </label>
+            {:else if fromSettings(f)}
               <div class="field">
                 <span>{f.label}</span>
                 <code title={f.value}>{f.value}</code>

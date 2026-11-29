@@ -38,7 +38,7 @@ class DevCommandsTests(unittest.TestCase):
         self.assertEqual(commands.main(["install"]), 0)
         commands.client.install.assert_called_once_with(format_data=False, boot=None, packages=None)
         self.assertEqual(commands.main(["restore", "--only", "data"]), 0)
-        commands.client.restore.assert_called_once_with(installed=False, only="data")
+        commands.client.restore.assert_called_once_with(installed=False, only="data", debug_start=False)
         commands.client.normal.side_effect = RuntimeError("no headset")
         with mock.patch("sys.stderr"):
             self.assertEqual(commands.main(["normal"]), 1)

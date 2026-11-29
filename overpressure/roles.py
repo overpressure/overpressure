@@ -651,13 +651,16 @@ class Roles[S: DeviceSettings]:
             return True
         return self.link(ctx).maintenance_running()
 
-    def restore_part(self, part: str) -> Callable[[Context], None]:
-        """Return the task that writes the restore's @p part from the backup (dev restore --only PART)."""
+    def restore_part(self, part: str, *options: str) -> Callable[[Context], None]:
+        """Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
+
+        @p options (since 1.16): dev restore's own, --debug-start for the system part where the headset has one.
+        """
 
         def run(ctx: Context) -> None:
             if part == "recovery":  # into fastboot here, where the wait can ask for a replug
                 self.client(ctx).to_fastboot()
-            ctx.run([*self.argv(ctx, "restore"), "--installed", "--only", part])
+            ctx.run([*self.argv(ctx, "restore"), "--installed", "--only", part, *options])
 
         return run
 

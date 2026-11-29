@@ -813,6 +813,11 @@ class RestoreTests(Harness):
         self.assertEqual(
             argvs, [["python", "dev", "restore", "--installed", "--only", p] for p in ("system", "recovery")]
         )
+        # dev restore's own options follow the part: a headset's debug start.
+        ctx = mock.Mock()
+        with mock.patch.object(self.plan, "argv", side_effect=lambda _ctx, key: ["python", "dev", key]):
+            self.plan.restore_part("system", "--debug-start")(ctx)
+        self.assertEqual(ctx.run.call_args.args[0][-3:], ["--only", "system", "--debug-start"])
 
 
 class InRunTests(unittest.TestCase):

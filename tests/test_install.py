@@ -407,6 +407,21 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(got, [{"name": "x"}])
         self.assertEqual(sum(e["event"] == "ask" for e in ui.events), 2)
 
+    def test_a_choice_is_a_checkbox_never_needed_and_a_yes_or_no_in_a_terminal(self):
+        form = Ask("o", "form", "Option", "", (Field("keep", "Keep it", choice=True),))
+        field = form.event()["fields"][0]
+        self.assertTrue(field["choice"])
+        self.assertTrue(field["optional"])  # unticked is an answer
+        got = []
+        self.engine(
+            (Stage("a", "A", "", (Task("one", "One", lambda ctx: got.append(ctx.ask(form))),)),),
+            Recorder({"o": {"accepted": True, "values": {}}}),
+        ).run()
+        self.assertEqual(got, [{"keep": ""}])  # unticked: no answer needed
+        for typed, value in (("yes", "1"), ("y", "1"), ("", ""), ("no", "")):
+            ui = install.TextUI(io.StringIO(), lambda _p, typed=typed: typed)
+            self.assertEqual(ui.answer(form), {"accepted": True, "values": {"keep": value}}, typed)
+
     def test_settings_go_to_env_and_are_read_back(self):
         def task(ctx: Context) -> None:
             ctx.set_setting("EXAMPLE_SERIAL", "S1")
