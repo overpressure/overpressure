@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: Unlicense
 # The reproducible core of a headset's kernel build: a checkout of overpressure/linux at one of its commits built
-# into Image.gz, the headset's device tree, its config, version and build.json. Sourced by a headset's
-# kernel/build-tree.sh (which overpressure/linux's CI and the headset's kernel step run), after it set:
+# into Image.gz, the headset's device tree, its config, version and build.json. Sourced by build-kernel.sh (which
+# overpressure/linux's CI and the kernel step run with the headset's kernel.json), or by an older headset's own
+# kernel/build-tree.sh, after it set:
 #
 #   tree work out   the checkout, the build's output tree and state (O=, Linux file system), the output folder
 #   DTB             the device tree (qcom/DTB.dtb), FRAGMENT the config fragment merged over Valve's gabe_defconfig
@@ -15,7 +16,7 @@
 # aarch64-linux-gnu-gcc in the build container. Incremental: a second run rebuilds only what changed. With
 # CCACHE_DIR set, the compiler runs through ccache (the build image's), which keeps compiled objects in that folder
 # for the next build, also from another checkout. ccache gives the objects the compiler would.
-# shellcheck disable=SC2154  # tree, work, out and the headset's values: its kernel/build-tree.sh sets them first
+# shellcheck disable=SC2154  # tree, work, out and the headset's values: build-kernel.sh sets them first
 fragment=$tree/arch/arm64/configs/$FRAGMENT
 [ -f "$fragment" ] || { echo "$tree has no arch/arm64/configs/$FRAGMENT" >&2; exit 1; }
 # uname names the commit, so the tracked files must be the commit's (a headset's prepared files are untracked).

@@ -873,7 +873,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `Opener = Callable[..., object]`
 - `IN_PACKAGES = "packages:"`: A contract path in overpressure/packages at the pinned commit, not in the headset's repository.
 - `BUILD_DIFFERS = ("Image.gz",)`: What a build of the pinned commit gives that the release does not: Valve's configuration signs modules with a key each build generates and builds into Image.gz, so only the other files match the pin.
-- class `Release` (@dataclass(frozen=True)): A pinned release: overpressure/linux's (kernel/release.json) or overpressure/packages' (packages.json).
+- class `Release` (@dataclass(frozen=True)): A pinned release: overpressure/linux's (kernel.json) or overpressure/packages' (packages.json).
   - `repository: str`
   - `tag: str`
   - `commit: str`
@@ -881,7 +881,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `files: dict[str, str]`: name -> SHA-256
   - `url(self, name: str) -> str`: Return the download URL of the release's file @p name.
   - `source_url(self, path: str) -> str`: Return the URL of the pinned commit's file @p path (the tree as it is, no history).
-- `release(path: Path) -> Release`: Return the pin in @p path: a kernel's release.json, or a packages.json (no image, no files).
+- `pin_path(headset: Path) -> Path`: Return the headset's kernel pin: its kernel.json, or an older headset's kernel/release.json.
+- `release(path: Path) -> Release`: Return the pin in @p path: a kernel.json (its build values aside), or a packages.json (no image, no files).
 - `sha256(path: Path) -> str`: Return @p path's SHA-256 (empty for an empty file, which no pin names).
 - `mismatches(folder: Path, pin: Release, *, built: bool = False) -> list[str]`: Return the files in @p folder that are missing or differ from the pin, as messages.
 - `current(folder: Path, pin: Release) -> bool`: Tell whether @p folder holds the pinned kernel's files.

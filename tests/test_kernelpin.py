@@ -59,6 +59,19 @@ class PinTests(unittest.TestCase):
             self.assertEqual(kernelpin.release(kernel), kernelpin.Release("r", "t", "c", "i", {"a": "d"}))
             self.assertEqual(kernelpin.release(packages), kernelpin.Release("p", "2026.11.27", "e", "", {}))
 
+    def test_the_pin_is_the_headsets_kernel_json_or_an_older_headsets_release_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            headset = Path(tmp)
+            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel.json")  # neither: the new name
+            (headset / "kernel").mkdir()
+            (headset / "kernel" / "release.json").write_text("{}")
+            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel" / "release.json")  # before 1.16
+            pin = {"repository": "r", "tag": "t", "commit": "c", "image": "i", "files": {}, "build": {"dtb": "x"}}
+            (headset / "kernel.json").write_text(json.dumps(pin))
+            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel.json")
+            # Its build values are build-kernel.sh's: the pin reads as before.
+            self.assertEqual(kernelpin.release(kernelpin.pin_path(headset)), kernelpin.Release("r", "t", "c", "i", {}))
+
 
 class FetchTests(unittest.TestCase):
     def setUp(self) -> None:

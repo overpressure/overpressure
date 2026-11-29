@@ -219,7 +219,10 @@ export SOURCE_DATE_EPOCH
 if [[ $version == *.dev* ]]; then
     version="${version%.dev*}.dev$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M)"
 fi
-kernel=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$source_dir/kernel/release.json")
+# The kernel's tag, which the image's version file names: kernel.json (before 1.16: kernel/release.json).
+kernel_pin=$source_dir/kernel.json
+[ -f "$kernel_pin" ] || kernel_pin=$source_dir/kernel/release.json
+kernel=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$kernel_pin")
 
 # -- 1. build environment and project packages --------------------------------------------
 # The image's definition and its layers, from the snapshot of overpressure/packages.
