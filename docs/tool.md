@@ -294,8 +294,9 @@ settings; the window's title bar names overpressure.
   to press, the run goes on once the headset shows it is done, and the card says *Waiting for you*. A question
   that was not answered before the start (a terminal's run) comes there too, its first field taking the keyboard. Below, every stage in order with
   its mark (done, under way, failed or its number) and its time; the stage under way, or the one that failed,
-  is open with its tasks: a spinner on the running one, its own bar when its progress is measured, and the
-  notes it left; any other stage opens with a click. At the end the status card turns into the result: the
+  is open with its tasks: a spinner on the running one, its own bar along the row's foot (moving to and fro while
+  how far is unknown), and the notes it left; a task of parts (`Task.parts`) lists them under its title, the one
+  under way marked, and its bar is cut into them by their estimates, so it never goes back; any other stage opens with a click. At the end the status card turns into the result: the
   headset's own words with *Done* and what it offers next (the PICO 4: *Check the headset*), or why it failed
   with *Retry* and, where offered, *Import backup…*, or *Stopped* with *Start again*; each with *Save logs*, the
   same file as the headset page's. The log is folded away at the bottom, with *Copy*. Leaving the

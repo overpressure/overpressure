@@ -109,12 +109,21 @@ export interface Releases {
 
 export type TaskStatus = "pending" | "running" | "done" | "skipped" | "failed";
 
+/** A part of a task, shown on its own (interface 1.16): its share of the task's bar, by its estimate. */
+export interface PlanPart {
+  title: string;
+  estimate: string;
+  share: number;
+}
+
 export interface PlanTask {
   id: string;
   title: string;
   estimate: string;
   seconds: number | null;
   writes: boolean;
+  /** Its parts in order; none for a task of one piece (and from an engine before 1.16). */
+  parts?: PlanPart[];
 }
 
 export interface PlanStage {
@@ -240,7 +249,16 @@ export interface AskField {
 export type RunEvent = { run: string } & (
   | { event: "plan"; headset: { codename: string; name: string }; workflow: string; stages: PlanStage[] }
   | { event: "task"; stage: string; task: string; status: TaskStatus }
-  | { event: "progress"; task: string; fraction: number | null; text: string }
+  | {
+      event: "progress";
+      task: string;
+      /** How far the task is; in a task of parts across them all, never going back. */
+      fraction: number | null;
+      text: string;
+      /** A task of parts: the part under way (from 0) and how far it is (null: unknown). */
+      part?: number;
+      part_fraction?: number | null;
+    }
   | { event: "log"; task: string; line: string }
   | { event: "note"; task: string; level: "info" | "warning"; text: string }
   | { event: "instruct"; id: string; task: string; title?: string; text?: string; done?: boolean }

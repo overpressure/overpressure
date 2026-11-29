@@ -46,7 +46,10 @@
     run: "",
     workflow: ready.workflow,
     headset: app.headset?.name ?? "",
-    stages: ready.stages.map((s) => ({ ...s, tasks: s.tasks.map((t) => ({ ...t, fraction: null, progress: "" })) })),
+    stages: ready.stages.map((s) => ({
+      ...s,
+      tasks: s.tasks.map((t) => ({ ...t, fraction: null, progress: "", part: 0, partFraction: null })),
+    })),
     notes: [],
     ask: null,
     instruct: null,

@@ -45,7 +45,10 @@
     if (stopping) return writing ? "A write under way finishes first." : "It stops at once.";
     if (run.ask) return `${run.ask.title}: see below.`;
     if (run.instruct) return `${run.instruct.title}: see below. The run goes on by itself.`;
-    if (running?.progress) return running.progress;
+    // A task of parts: the part under way first, so that the line says which one it is.
+    const part = running?.parts?.[running.part]?.title;
+    if (running?.progress) return part ? `${part}: ${running.progress}` : running.progress;
+    if (part) return `${part} (${running!.part + 1} of ${running!.parts!.length})`;
     if (running?.estimate) return `Usually takes ${running.estimate}`;
     return "Working…";
   });

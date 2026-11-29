@@ -18,6 +18,7 @@ from overpressure import install, localconfig
 from overpressure.headset import Command, Headset, Info, Workflow
 from overpressure.install import IMPORT_BACKUP, Ask, Context, Engine, Failed, Field, NoBackup, Stage, Task
 from overpressure.process import until
+from overpressure.progress import parse_part as progress_parse_part
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -122,7 +123,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(ui.events[0]["headset"], {"codename": "fake", "name": "Fake headset"})
         self.assertEqual(
             ui.events[0]["stages"][0]["tasks"][0],
-            {"id": "one", "title": "One", "estimate": "", "seconds": None, "writes": False},
+            {"id": "one", "title": "One", "estimate": "", "seconds": None, "writes": False, "parts": []},
         )
         self.assertEqual(
             ui.statuses(),
@@ -263,6 +264,56 @@ class EngineTests(unittest.TestCase):
         # The details show the program's own lines; its progress lines go to the log file only.
         self.assertEqual([e["line"] for e in ui.events if e["event"] == "log"], ["$ prog", "starting"])
         self.assertIn("progress 25%: writing super", (self.folder / "one.log").read_text(encoding="utf-8"))
+
+    def test_a_task_of_parts_shows_one_bar_across_them_that_never_goes_back(self):
+        # Three parts: sending (1 min), building (2 min, no progress of its own) and writing (1 min).
+        def spawn(_argv: list[str], _stdin: bytes | None, _writes: bool, line: Callable[[str], None]) -> int:  # noqa: FBT001  # the Spawn signature
+            for text in (
+                "progress part 1: sending",
+                "progress 50%: sending 1 of 2",
+                "progress 100%: sent",
+                "progress part 2: building",
+                "building pico4-base",
+                "progress part 3: writing super",
+                "progress 50%: writing super",
+            ):
+                line(text)
+            return 0
+
+        def child(ctx: Context) -> None:
+            ctx.run(["prog"])
+            ctx.begin_part(9, "past the last part: the last one")
+
+        parts = (
+            install.Part("Send", "about 1 min"),
+            install.Part("Build", "about 2 min"),
+            install.Part("Write", "about 1 min"),
+        )
+        ui = Recorder()
+        stages = (Stage("a", "A", "", (Task("one", "One", child, "about 4 min", parts=parts),)),)
+        engine = Engine(INFO, stages, ui, root=self.out, env=self.env, spawn=spawn, capture=self.capture)
+        self.assertEqual(engine.run(), "done")
+        planned = ui.events[0]["stages"][0]["tasks"][0]["parts"]
+        self.assertEqual([(p["title"], p["share"]) for p in planned], [("Send", 0.25), ("Build", 0.5), ("Write", 0.25)])
+        shown = [(e["part"], e["part_fraction"], e["fraction"]) for e in ui.events if e["event"] == "progress"]
+        self.assertEqual(
+            shown,
+            [
+                (0, None, 0.0),
+                (0, 0.5, 0.125),
+                (0, 1.0, 0.25),
+                (1, None, 0.25),  # the build tells nothing: its part moves to and fro, the bar stays
+                (2, None, 0.75),
+                (2, 0.5, 0.875),
+                (2, None, 0.75),
+            ],
+        )
+        self.assertEqual([e["line"] for e in ui.events if e["event"] == "log"], ["$ prog", "building pico4-base"])
+        self.assertIn("part 2: Build", (self.folder / "one.log").read_text(encoding="utf-8"))
+        # A part without an estimate counts as the others' mean.
+        self.assertEqual(install.part_spans((parts[0], install.Part("Unknown"))), [(0.0, 0.5), (0.5, 0.5)])
+        self.assertEqual(progress_parse_part("progress part 2: x"), (1, "x"))
+        self.assertIsNone(progress_parse_part("progress 50%: x"))
 
     def test_a_child_program_streams_its_lines_and_fails_with_its_error_line(self):
         def child(ctx: Context) -> None:

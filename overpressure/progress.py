@@ -5,7 +5,8 @@ A tool the installer runs tells it how far it is with lines of its own on stdout
 ``progress 42%: writing super``, ``progress 3/8: building pico4-monado`` (three of eight done)
 or ``progress: reading the partition table`` (how far is unknown). The installer turns them into
 progress events; a task without them is shown against its estimate ("about 20 min"), which
-estimate_seconds reads.
+estimate_seconds reads. A task of parts (install.Task.parts, since 1.16) is told which one begins with
+``progress part 2: building the system`` (its second): the lines after it fill that part of the task's bar.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 PREFIX = "progress"
 CHUNK = 1 << 20
 _LINE = re.compile(r"progress(?:\s+(?:(\d+(?:\.\d+)?)%|(\d+)/(\d+)))?:\s*(.*)")
+_PART = re.compile(r"progress part (\d+):\s*(.*)")
 _UNITS = {"s": 1, "sec": 1, "second": 1, "min": 60, "minute": 60, "h": 3600, "hour": 3600}
 _AMOUNT = r"(\d+(?:\.\d+)?|an?|a few)"
 _ESTIMATE = re.compile(rf"{_AMOUNT}(?:\s+to\s+{_AMOUNT})?\s+(s|sec|second|min|minute|h|hour)s?\b")
@@ -39,6 +41,24 @@ def line(text: str, fraction: float | None = None) -> str:
 def say(text: str, fraction: float | None = None) -> None:
     """Print the progress line for @p text at @p fraction, at once (the installer reads it as it comes)."""
     print(line(text, fraction), flush=True)
+
+
+def part_line(number: int, text: str = "") -> str:
+    """Return the line that begins the task's part @p number (1 for its first) with @p text."""
+    return f"{PREFIX} part {max(number, 1)}: {text}"
+
+
+def begin(number: int, text: str = "") -> None:
+    """Print the line that begins the task's part @p number (1 for its first), at once."""
+    print(part_line(number, text), flush=True)
+
+
+def parse_part(text: str) -> tuple[int, str] | None:
+    """Return (index from 0, text) of a line that begins a part; None for any other line."""
+    found = _PART.fullmatch(text.strip())
+    if found is None:
+        return None
+    return max(int(found.group(1)) - 1, 0), found.group(2).strip()
 
 
 def parse(text: str) -> tuple[float | None, str] | None:
