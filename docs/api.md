@@ -1157,6 +1157,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `reboot(self) -> None`: Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
   - `restore(self, *, installed: bool = False, only: str | None = None) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
   - `restore_installed(self, only: str | None = None) -> None`: Bring back the stock system as the backup has it, from the maintenance stage 1.
+- class `QualcommMaintenance[S: DeviceSettings](edl.QualcommHeadset[S], Maintenance[S])`: A Qualcomm headset's maintenance client: its adb and EDL steps (edl.QualcommHeadset) with its own systems.
+  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own (Maintenance's).
 - class `InRun[S: DeviceSettings](Modes[S])`: A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
   - `ctx: install.Context`
   - `WAITS: ClassVar[dict[str, str]]`: The client's waits in the owner's words.
