@@ -88,9 +88,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `FINGERPRINT: ClassVar[str] = r"\S+"`: The maker's system's fingerprint of this headset (a regular expression), its name and the headset's in words.
   - `STOCK: ClassVar[str] = "the stock system"`
   - `NAME: ClassVar[str] = "the headset this runner checks"`
-  - `PREFIX: ClassVar[str] = "overpressure"`: The headset's image prefix, its preflight script and that script's folder variable, its status page's mark and its maintenance system's restart program.
-  - `PREFLIGHT_SCRIPT: ClassVar[Path] = REPO / "preflight-device.sh"`
-  - `PREFLIGHT_DIR_VARIABLE: ClassVar[str] = "OVERPRESSURE_PREFLIGHT_DIR"`
+  - `PREFIX: ClassVar[str] = "overpressure"`: The headset's image prefix, the preflight (overpressure's) and the headset's hook for it (its own checks and facts: headset_checks, headset_facts), its status page's mark and its maintenance system's restart program.
+  - `PREFLIGHT_SCRIPT: ClassVar[Path] = CODE / "overpressure" / "preflight-device.sh"`
+  - `PREFLIGHT_HOOK: ClassVar[Path | None] = None`
   - `STATUS_MARKER: ClassVar[bytes] = b"overpressure"`
   - `REBOOT: ClassVar[str] = "reboot"`
   - `authorization(self, chip_id: int) -> list[str]`: Return the bootloader's per-session authorization for a write (fastboot's words); none by default.
@@ -621,6 +621,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `help: str = ""`
   - `params: tuple[Param, ...] = ()`
   - `script: bool = False`: argv[0] is a program in the headset's folder
+  - `builder: bool = False`: argv[0] is overpressure's build/ script, run with the headset's folder first
   - `linux_root: bool = False`: runs as root in the build container (overpressure/linux.py)
   - `writes: bool = False`: writes to the headset: the window asks first
   - `command(self, values: dict[str, str]) -> list[str]`: Return the command line with @p values in place of the parameters.
@@ -885,8 +886,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `mismatches(folder: Path, pin: Release, *, built: bool = False) -> list[str]`: Return the files in @p folder that are missing or differ from the pin, as messages.
 - `current(folder: Path, pin: Release) -> bool`: Tell whether @p folder holds the pinned kernel's files.
 - `fetch(folder: Path, pin: Release, *, log: Log = print, opener: Opener | None = None) -> list[str]`: Download the pinned release's files into @p folder, each checked by hash; return their names.
-- `build_argv(step: str, work: str) -> list[str]`: Return the command line that runs the headset's kernel build @p step (a script) here, in the build container.
-- `build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call) -> int`: Build the pinned commit with @p step in the image the release was built with; return its exit status.
+- `STEP = "overpressure/build/build-kernel-step.sh"`: overpressure's kernel build step (build/build-kernel-step.sh HEADSET WORKDIR), as the build container runs it.
+- `build_argv(step: str, work: str, *, headset: str = "") -> list[str]`: Return the command line that runs the kernel build @p step (a script) here, in the build container.
+- `build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str = "") -> int`: Build the pinned commit with @p step in the image the release was built with; return its exit status.
 - class `Contract` (@dataclass(frozen=True)): A name or path the headset uses and the kernel must provide.
   - `name: str`
   - `kernel: tuple[tuple[str, str], ...]`

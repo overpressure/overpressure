@@ -100,7 +100,8 @@ class Step:
     """One action of the workflow, as the window offers it.
 
     argv is the command line after "overpressure --device CODENAME" (a command of the
-    headset), or a program relative to the headset's folder when script is set. A word that is
+    headset), a program relative to the headset's folder when script is set, or one of overpressure's build scripts
+    (overpressure/build/NAME, since 1.16) when builder is set, which takes the headset's folder first. A word that is
     a parameter in braces takes its value (dropped when empty; a flag gives its option when on),
     and braces inside a word are filled in the same way.
     """
@@ -112,6 +113,7 @@ class Step:
     help: str = ""
     params: tuple[Param, ...] = ()
     script: bool = False  #: argv[0] is a program in the headset's folder
+    builder: bool = False  #: argv[0] is overpressure's build/ script, run with the headset's folder first
     linux_root: bool = False  #: runs as root in the build container (overpressure/linux.py)
     writes: bool = False  #: writes to the headset: the window asks first
 

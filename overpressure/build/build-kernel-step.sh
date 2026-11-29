@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Unlicense
 # A headset's kernel built here from the commit its kernel/release.json pins: how anyone checks a release
-# (overpressure.kernelpin). A headset's scripts/build-kernel-step.sh calls it with its folder:
+# (overpressure.kernelpin, which runs it with the headset's folder):
 #
 #   overpressure/build/build-kernel-step.sh HEADSET [WORKDIR]
 #

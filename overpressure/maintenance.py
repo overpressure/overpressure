@@ -864,7 +864,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         """
         needed = [(boot, "overpressure dev boot-image")]
         if not on_headset:
-            needed.append((system, "scripts/build-system-image.sh"))
+            needed.append((system, "the System image for super step"))
         for path, hint in needed:
             if not self.image_there(path):
                 msg = f"missing {path}: run {hint}"
