@@ -160,8 +160,8 @@ class Modes[S: DeviceSettings]:
     s: S
     clock: Timing
     #: Its USB modes (usbaccess), and the one of its bootloader.
-    usb_modes: Sequence[UsbMode] = ()
-    fastboot_mode: UsbMode | None = None
+    usb_modes: ClassVar[Sequence[UsbMode]] = ()
+    fastboot_mode: ClassVar[UsbMode | None] = None
     profile: Profile
 
     def run(self, argv: list, timeout: float = 60, *, stdin: int | IO[bytes] | None = None, check: bool = True) -> str:
