@@ -2,10 +2,9 @@
 """Running a headset's steps: the process each one is, on this host.
 
 A command step runs this package's command line for the headset; a script step runs a program
-from the headset's folder, a builder step one of overpressure's build/ scripts with the headset's
-folder. Steps that need Linux as root (the builds mount and chroot) run in the build container
-(overpressure/linux.py), always from the repository root, so relative paths in their parameters
-mean the same on the host and in the container.
+from the headset's folder. Steps that need Linux as root (the builds mount and chroot) run in the
+build container (overpressure/linux.py), always from the repository root, so relative paths in
+their parameters mean the same on the host and in the container.
 """
 
 from __future__ import annotations
@@ -17,11 +16,10 @@ import subprocess
 import sys
 from typing import IO, TYPE_CHECKING, cast
 
-from . import CODE, REPO, linux
+from . import REPO, linux
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from .headset import Headset, Step
 
@@ -35,22 +33,15 @@ def process(
 ) -> list[str]:
     """Return the argv that runs @p step with @p values; its working directory is the repository."""
     words = step.command(values)
-    if step.builder:
-        program = CODE / "overpressure" / "build" / words[0]
-        argv = ["bash", _in_repository(program), _in_repository(headset.root), *words[1:]]
-    elif step.script:
-        argv = ["bash", _in_repository(headset.root / words[0]), *words[1:]]
+    if step.script:
+        program = headset.root / words[0]
+        argv = ["bash", str(program.relative_to(REPO)).replace("\\", "/"), *words[1:]]
     else:
         cli = ["-m", "overpressure", "--device", headset.info.codename, *words]
         argv = [python if not step.linux_root else "python3", *cli]
     if not step.linux_root:
         return argv
     return [python, *linux.RUN, "--", *argv]
-
-
-def _in_repository(path: Path) -> str:
-    """Return @p path relative to the repository, as the build container sees it (/work)."""
-    return path.relative_to(REPO).as_posix()
 
 
 def stop(proc: subprocess.Popen, argv: list[str]) -> None:

@@ -80,8 +80,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `proven(output: str, run_id: str, chip_id: int) -> bool`: Tell whether stage 1's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id.
 - `validate_preflight(output: str) -> None`: Refuse a preflight output without exactly one summary of only passed checks.
 - `validate_report(data: bytes, run_id: str) -> None`: Refuse a hardware report that lacks a member, or comes from another boot.
-- `manifest_archive_sha256(archive: Path, prefix: str) -> str | None`: Return the archive's SHA-256 its build's manifest records, None without a manifest.
-- `userspace_state(archive: Path, prefix: str) -> dict`: Return the archive's identity and the features its manifest says it contains.
+- `build_id(manifest: Path) -> str | None`: Return a build's identity: its manifest's SHA-256 (the image's usr/share/PREFIX/userspace-build.sha256).
+- `userspace_state(manifest: Path) -> dict`: Return a build's identity and the features its manifest says the image contains.
 - `prepare_restore_image(backup: Path, folder: Path, serial: str, identity: dict, image: Path) -> dict`: Copy the verified stock boot image into the results, after checking the test image against it.
 - `system_counted_read_only(mounts: str, storage: str, system: str) -> tuple[str, str]`: Return /proc/mounts and the block inventory with the writable system image counted read-only.
 - class `AcceptanceRunner(evidence.Runner)`: The bounded acceptance run on one headset: every step recorded, the headset always brought back.
@@ -329,7 +329,6 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `description = DESCRIPTION`
   - `PLAIN: tuple[str, ...]`: The commands that take no arguments and are the client's method of that name (dashes: underscores).
   - `make(self) -> Maintenance`: Return the headset's maintenance client, with its settings.
-  - `default_system(self) -> Path`: Return the system image install takes without one named.
   - `add_own(self, sub: argparse._SubParsersAction) -> None`: Add the headset's own commands to @p sub.
   - `before_headset(self, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands that needs no headset; None when it is none.
   - `run_own(self, dev: Maintenance, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands; None when it is none.
@@ -621,7 +620,6 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `help: str = ""`
   - `params: tuple[Param, ...] = ()`
   - `script: bool = False`: argv[0] is a program in the headset's folder
-  - `builder: bool = False`: argv[0] is overpressure's build/ script, run with the headset's folder first
   - `linux_root: bool = False`: runs as root in the build container (overpressure/linux.py)
   - `writes: bool = False`: writes to the headset: the window asks first
   - `command(self, values: dict[str, str]) -> list[str]`: Return the command line with @p values in place of the parameters.
@@ -1054,15 +1052,16 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `EDL_SECONDS = 90.0`: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
 - `EDL_NOT_REACHED`
 - `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
+- `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
 - class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems (since 1.16): what overpressure's runtime holds as its values.
   - `stock: str`: its maker's system in words ("PICO OS")
-  - `image_prefix: str`: PREFIX in its userspace/build.sh: PREFIX-system.img, PREFIX-userspace.manifest.json
+  - `image_prefix: str`: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
   - `headset_dir: str`: its folder in the build tree, as the build reads it ("devices/phoenix")
   - `build_tree: tuple[str, ...]`: what its build reads: overpressure's paths, then its own under headset_dir
   - `host: str = "172.16.42.1"`: its address on the USB link (OP_IP)
   - `installer: str = "overpressure-install"`: the maintenance system's writer
   - `reboot: str = "reboot"`: the maintenance system's restart program (OP_REBOOT)
-  - `session_unit: str = ""`: the installed system's session, stopped while it builds
+  - `session_unit: str = ""`: unused since 1.16: the build runs in the maintenance system only
   - `data_part: str = "userdata"`
   - `data_label: str = "overpressure-data"`
   - `wipe_parts: tuple[str, ...] = ("userdata", "metadata")`: what the way back wipes
@@ -1131,17 +1130,14 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `connect(self, *, flashed: bool = True) -> str`: Log in to the running stage 1; return the partition it started from, checked by readback.
   - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running stage 1.
   - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
-  - static `image_record(image: Path) -> dict | None`: Return what build-system-image.sh recorded of @p image (IMAGE.json), when only its compressed copy is kept.
-  - classmethod `image_there(cls, image: Path) -> bool`: Tell whether @p image can be written: the image itself, or its compressed copy and record.
-  - static `stream_size(image: Path) -> int`: Return the bytes write_partition sends for @p image: its compressed copy's, when the build made one.
-  - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None, *, from_data: dict | None = None) -> None`: Stream an image to boot or super through the maintenance stage 1 (the installer).
+  - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None) -> None`: Stream an image (the installed system's boot image) to its partition through the maintenance stage 1.
   - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
-  - `prefetched(self, *, stage1: bool, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache) its build folder lacks.
+  - `prefetched(self, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
   - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
-  - `build_on_headset(self, *, stage1: bool, packages: Path | None = None) -> dict`: Build the system on the headset itself.
-  - `install_inputs(self, system: Path, boot: Path, *, on_headset: bool, format_data: bool, packages: Path | None = None) -> dict | None`: Check the install's images; with @p on_headset, the record of what the installed system built.
+  - `build_on_headset(self, packages: Path | None = None) -> dict`: Build the system on the headset itself, from the maintenance stage 1, and put it in super.
+  - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
   - `format_userdata(self, *, always: bool) -> None`: Format userdata from the maintenance stage 1 when it holds no data yet, or @p always.
-  - `install(self, system: Path, *, format_data: bool = False, boot: Path | None = None, on_headset: bool = False, packages: Path | None = None) -> None`: Install from the maintenance stage 1, then start the installed system.
+  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None) -> None`: Install from the maintenance stage 1, then start the installed system.
   - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
   - `normal(self) -> None`: From the maintenance stage 1 into the installed system: clear the recovery request.
   - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).

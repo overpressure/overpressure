@@ -29,18 +29,14 @@ class Dev(devcli.DevCommands):
     def make(self):  # the fake client
         return self.client
 
-    def default_system(self) -> Path:
-        return Path("out/fake-system.img")
-
 
 class DevCommandsTests(unittest.TestCase):
-    def test_each_command_runs_its_method_and_install_takes_the_default_image(self):
+    def test_each_command_runs_its_method(self):
         commands = Dev()
         self.assertEqual(commands.main(["recovery"]), 0)
         commands.client.recovery.assert_called_once_with()
-        self.assertEqual(commands.main(["install", "--on-headset"]), 0)
-        self.assertEqual(commands.client.install.call_args.args[0], Path("out/fake-system.img"))
-        self.assertTrue(commands.client.install.call_args.kwargs["on_headset"])
+        self.assertEqual(commands.main(["install"]), 0)
+        commands.client.install.assert_called_once_with(format_data=False, boot=None, packages=None)
         self.assertEqual(commands.main(["restore", "--only", "data"]), 0)
         commands.client.restore.assert_called_once_with(installed=False, only="data")
         commands.client.normal.side_effect = RuntimeError("no headset")

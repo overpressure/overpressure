@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Unlicense
 # A headset's SteamOS-compatible ARM64 userspace (a headset's docs/userspace.md), from overpressure/packages.
 #
-# Usage (as root in the build container, or in the headset's own build host); overpressure runs it with the
-# headset's folder (a builder step, build-on-headset.sh):
+# Usage (as root in the headset's own build host: build-on-headset.sh; in the build container for the weekly
+# upgrade check):
 #   overpressure/build/build-userspace.sh HEADSET BUILD_ROOT OUTPUT_DIR [OPTIONS]
 #
 #   --packages DIR      a checkout of overpressure/packages instead of the pinned commit (trying a
@@ -20,7 +20,7 @@
 # The image's definition (pacman.conf, packages.txt, packages.lock) and the project's packages are
 # overpressure/packages' (headsets/CODENAME, CODENAME from HEADSET/headset.json, and its layers), at the commit
 # HEADSET/userspace/packages.json pins; the build fetches it into cache/packages. HEADSET/userspace/build.sh is the
-# headset's part: PREFIX (its name in the image's paths: /usr/share/PREFIX, PREFIX-userspace.tar.zst), the units
+# headset's part: PREFIX (its name in the image's paths: /usr/share/PREFIX, PREFIX-userspace.manifest.json), the units
 # it masks besides (HEADSET_MASKS), the ELF dependencies it leaves out (HEADSET_ELF_OPTIONAL), and the functions
 # headset_snapshot DIR (its inputs into the build's snapshot), headset_files, headset_system and headset_session
 # (its adaptation of the image root $T, at three points of the common one). Each step is skipped when its inputs
@@ -39,9 +39,11 @@
 #    pacman.conf changes, and with --refresh.
 # 3. Image root: an overlay on the base root with the current project packages and the headset's files, the
 #    session user, the project packages' presets and the masks of the Frame's units,
-#    checked natively for unresolved ELF dependencies (overpressure/elfdeps.py), written as:
-#      OUTPUT_DIR/PREFIX-userspace.tar.zst        root filesystem for build-system-image.sh
-#      OUTPUT_DIR/PREFIX-userspace.manifest.json  sources, hashes, package list
+#    checked natively for unresolved ELF dependencies (overpressure/elfdeps.py). It stays in BUILD_ROOT as its
+#    layers (BUILD_ROOT/packages/environment/base under BUILD_ROOT/overlay/upper), from which build-system-image.sh
+#    makes the system's file system on its partition; beside it
+#      OUTPUT_DIR/PREFIX-userspace.manifest.json  sources, hashes, package list; its SHA-256 is the build's
+#                                                 identity, in the image as /usr/share/PREFIX/userspace-build.sha256
 #
 # Requires curl, tar, zstd, sha256sum, python3, chroot and overlayfs; on x86-64 an
 # aarch64 binfmt handler with the F (fix-binary) flag and LLVM 20's clang and lld: the build
@@ -118,7 +120,7 @@ log() { printf '>> %s\n' "$*"; }
 phase() { printf '>> [%4ss] %s\n' "$SECONDS" "$*"; }
 # step WORDS: the next of the build's steps begins, a progress line for the installer (overpressure.progress):
 # the environment with the project packages, the base root, the image root, its project packages,
-# the ELF check, the adaptation layer and the archive. A step with nothing to do passes at once.
+# the ELF check, the adaptation layer and the manifest. A step with nothing to do passes at once.
 step_total=8
 step_done=0
 step() { printf 'progress %d/%d: %s\n' "$step_done" "$step_total" "$*"; step_done=$((step_done + 1)); }
@@ -197,7 +199,7 @@ mv "$project.new" "$project"
 # What the image says it is, from the tree the snapshot was taken of: this headset's release (its
 # headset.json) and Git commit, and the overpressure that built it. The commit's time is every time the
 # build records (SOURCE_DATE_EPOCH: package build dates and file times, install dates, caches, the
-# archive), so that two clean builds of a commit give the same archive (docs/userspace.md#reproducible-builds).
+# file system), so that two clean builds of a commit give the same system (docs/userspace.md#reproducible-builds).
 field() { sed -n "s/^ \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$source_dir/headset.json"; }
 version=$(field version)
 overpressure=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/pyproject.toml")
@@ -598,7 +600,7 @@ chown -h 1000:1000 "$T/home/$user/.steam/steam" "$T/home/$user/.steam/root"
 # install -d made the parent directories root's: the session user owns its home.
 chown -R 1000:1000 "$T/home/$user"
 # The compositor's launcher raises its priority (as SteamVR's setup does on
-# desktops); the archive keeps file capabilities.
+# desktops); the system's file system keeps file capabilities.
 in_t setcap cap_sys_nice=eip /opt/steamvr/bin/linuxarm64/vrcompositor-launcher
 headset_session
 mkdir -p "$T/etc/systemd/system-generators"
@@ -609,9 +611,9 @@ in_t ldconfig
 # next ldconfig run.
 rm -f "$T/var/cache/ldconfig/aux-cache"
 
-# -- manifest and archive --------------------------------------------------------------
-step "writing archive and manifest"
-phase "writing archive and manifest"
+# -- manifest --------------------------------------------------------------------------
+step "writing the manifest"
+phase "writing the manifest"
 in_t pacman -Q > "$build_root/packages.txt"
 # The package files of exactly the installed versions (the caches keep older ones too): the project's,
 # from its repositories, and the upstream ones, which the lock pins (pacman's cache holds copies of the
@@ -660,34 +662,22 @@ sed -i '/^\[options\]$/a DBPath = /usr/lib/holo/pacmandb/' "$T/etc/pacman.conf"
     echo "the image's pacman.conf names no DBPath, or more than one" >&2
     exit 1
 }
-archive=$output/$PREFIX-userspace.tar.zst
-# No time after SOURCE_DATE_EPOCH, and no access or change times. The build environment's tar and zstd
-# (Holo's, pinned), not the host's: the same bytes wherever it is built, in the container or on the headset.
-in_b sh -c 'tar --numeric-owner --xattrs --xattrs-include=security.capability --sort=name \
-    --mtime="@$SOURCE_DATE_EPOCH" --clamp-mtime --pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime \
-    -C /target -cf - . | zstd -q -T0 -12' > "$archive.part"
-mv "$archive.part" "$archive"
 installed_bytes=$(du -sb --apparent-size "$T" | cut -f1)
-cleanup
-python3 - "$archive" "$build_root" "$packages_source" "$installed_bytes" "$project/userspace/stock-links.txt" \
-    "$version" "$commit" > "$output/$PREFIX-userspace.manifest.json" <<'EOF'
-import hashlib, json, os, sys, datetime
-archive, root, packages, installed, links, version, commit = sys.argv[1:8]
+manifest=$output/$PREFIX-userspace.manifest.json
+python3 - "$build_root" "$packages_source" "$installed_bytes" "$project/userspace/stock-links.txt" \
+    "$version" "$commit" > "$manifest.part" <<'EOF'
+import json, os, sys, datetime
+root, packages, installed, links, version, commit = sys.argv[1:7]
 def lines(name):
     with open(os.path.join(root, name)) as f:
         return [l.split() for l in f if l.strip()]
-h = hashlib.sha256()
-with open(archive, "rb") as f:
-    for block in iter(lambda: f.read(1 << 20), b""):
-        h.update(block)
 print(json.dumps({
-    "schema": 1,
+    "schema": 2,
     "version": version,
     "commit": commit,
     "source_date": datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]),
                                                    datetime.timezone.utc).isoformat(timespec="seconds"),
-    "archive": {"file": os.path.basename(archive), "sha256": h.hexdigest(),
-                "bytes": os.path.getsize(archive), "installed_bytes": int(installed)},
+    "installed_bytes": int(installed),
     "project_packages": dict(zip(("repository", "tag", "commit", "from"), packages.split() + ["built here"]))
         if not packages.startswith("local ") else {"local": packages.split(" ", 1)[1]},
     "repository_databases": {n.lstrip("./"): s for s, n in lines("db-hashes.txt")},
@@ -698,5 +688,12 @@ print(json.dumps({
         if os.path.exists(links) else {},
 }, indent=1, sort_keys=True))
 EOF
+mv "$manifest.part" "$manifest"
+# The build's identity: its manifest's hash, which names everything the image was made from. The image carries it,
+# and build-system-image.sh derives the file system's UUID and hash seed from it: the same build, the same bytes.
+build_id=$(sha256sum "$manifest" | cut -d' ' -f1)
+install -d -m 0755 "$T/data"
+echo "$build_id" > "$T/usr/share/$PREFIX/userspace-build.sha256"
+cleanup
 step "done"
-phase "done: $archive ($(du -h "$archive" | cut -f1), installed $((installed_bytes >> 20)) MiB)"
+phase "done: build $build_id, installed $((installed_bytes >> 20)) MiB"

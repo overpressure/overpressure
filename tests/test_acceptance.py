@@ -114,18 +114,15 @@ class AcceptanceTests(unittest.TestCase):
 class UserspaceStateTests(unittest.TestCase):
     def test_an_image_that_links_the_stock_system_s_files_gets_the_gpu_imu_and_session_checks(self):
         with tempfile.TemporaryDirectory() as folder:
-            archive = Path(folder) / "testset-userspace.tar.zst"
-            archive.write_bytes(b"archive")
-            sha = hashlib.sha256(b"archive").hexdigest()
-            manifest = archive.with_name("testset-userspace.manifest.json")
+            manifest = Path(folder) / "testset-userspace.manifest.json"
             for extra, expected in (({"stock_links": {"usr/lib/firmware/gpu.fw": "/var"}}, True), ({}, False)):
-                manifest.write_text(json.dumps({"archive": {"sha256": sha}, "packages": {}, **extra}))
-                state = acceptance.userspace_state(archive, "testset")
+                manifest.write_text(json.dumps({"schema": 2, "installed_bytes": 7, "packages": {}, **extra}))
+                state = acceptance.userspace_state(manifest)
                 self.assertEqual((state["gpu_firmware"], state["sensor_data"]), (expected, expected))
-            # The archive goes once the system image is built; its manifest tells what the headset runs.
-            archive.unlink()
-            self.assertEqual(acceptance.userspace_state(archive, "testset")["sha256"], sha)
-            self.assertEqual(acceptance.manifest_archive_sha256(archive, "testset"), sha)
+            # The build is known by its manifest's hash, which the image carries.
+            self.assertEqual(state["build"], hashlib.sha256(manifest.read_bytes()).hexdigest())
+            self.assertEqual(state["installed_bytes"], 7)
+            self.assertIsNone(acceptance.build_id(manifest.with_name("missing.json")))
 
 
 class FakeClock:

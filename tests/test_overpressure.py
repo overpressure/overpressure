@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from overpressure import CODE, REPO, disclaimer, fastboot, linux, runner
+from overpressure import REPO, disclaimer, fastboot, linux, runner
 from overpressure import __main__ as cli
 from overpressure import headset as headset_module
 from overpressure.headset import Command, Headset, Info, Param, Registry, Step, discover
@@ -85,16 +85,6 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(linux.is_build(argv))
         self.assertEqual(runner.process(h, img, {}, python="py")[0], "py")  # no Linux needed
         self.assertFalse(linux.is_build(runner.process(h, img, {}, python="py")))
-
-    def test_a_builder_step_runs_overpressures_build_script_with_the_headsets_folder(self):
-        h = Fake()
-        argv = ("build-system-image.sh", "out/a.tar.zst", "out/a.img")
-        step = Step("sys", "System", "Image", argv, builder=True, linux_root=True)
-        argv = runner.process(h, step, {}, python="py")
-        self.assertEqual(argv[:6], ["py", "-m", "overpressure", "container", "run", "--"])
-        self.assertEqual(
-            argv[6:], ["bash", "overpressure/build/build-system-image.sh", "devices/fake", "out/a.tar.zst", "out/a.img"]
-        )
 
     def test_commands_go_through_this_command_line(self):
         h = Fake()
@@ -262,8 +252,6 @@ class RegistryTests(unittest.TestCase):
                 words = step.command({})
                 if step.script:
                     self.assertTrue((headset.root / words[0]).exists(), (codename, step.key))
-                elif step.builder:
-                    self.assertTrue((CODE / "overpressure" / "build" / words[0]).exists(), (codename, step.key))
                 elif words[0] == "ram-boot":
                     self.assertIsNotNone(headset.ram_boot(), codename)
                 elif words[0] in GENERIC:

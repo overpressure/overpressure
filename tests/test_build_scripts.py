@@ -36,7 +36,7 @@ class UserspaceTests(unittest.TestCase):
         move = build.index('mv "$T/var/lib/pacman" "$T/usr/lib/holo/pacmandb"')
         self.assertLess(build.index('in_t pacman -Q > "$build_root/packages.txt"'), move)
         self.assertLess(build.index('"$T"/var/lib/pacman/local/*/desc'), move)
-        self.assertLess(move, build.index("archive=$output/$PREFIX-userspace.tar.zst"))
+        self.assertLess(move, build.index("manifest=$output/$PREFIX-userspace.manifest.json"))
         self.assertIn("sed -i '/^\\[options\\]$/a DBPath = /usr/lib/holo/pacmandb/' \"$T/etc/pacman.conf\"", build)
 
     def test_no_account_has_a_usable_password_until_its_owner_sets_one(self):

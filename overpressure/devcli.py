@@ -7,8 +7,8 @@
   flash              write the maintenance image to recovery (fastboot) and start it
   connect            log in to the maintenance system
   recovery           into the maintenance system, until normal
-  install [SYSTEM]   boot, super and data from it; starts the installed system (--on-headset: the headset builds
-                     the system image itself; --packages DIR: with its changed recipes from that checkout)
+  install            the headset builds its system and installs it: boot, super, data; starts it (--packages DIR:
+                     with the changed recipes of that checkout of overpressure/packages)
   normal             from the maintenance system into the installed system
   installed          connect to the running installed system
   reboot             what misc and boot select, also from fastboot
@@ -17,7 +17,7 @@
   restore-partition  one partition from the backup
   ssh COMMAND...     run a command on the headset
 
-A headset's tooling derives its command line from DevCommands: its client (make), its default system image, and its
+A headset's tooling derives its command line from DevCommands: its client (make) and its
 own commands (add_own, run_own; before_headset for one that needs no headset).
 """
 
@@ -52,10 +52,6 @@ class DevCommands:
         """Return the headset's maintenance client, with its settings."""
         raise NotImplementedError
 
-    def default_system(self) -> Path:
-        """Return the system image install takes without one named."""
-        raise NotImplementedError
-
     def add_own(self, sub: argparse._SubParsersAction) -> None:
         """Add the headset's own commands to @p sub."""
 
@@ -77,17 +73,13 @@ class DevCommands:
         for name in (*self.PLAIN, "edl"):
             sub.add_parser(name)
         inst = sub.add_parser("install")
-        inst.add_argument("system", nargs="?", type=Path, default=None)
         inst.add_argument("--format-data", action="store_true", help="format userdata even if it holds data")
         inst.add_argument("--boot", type=Path, help="the boot image to install instead of the kernel's")
-        inst.add_argument(
-            "--on-headset", action="store_true", help="the headset builds the system image itself, no build here"
-        )
         inst.add_argument(
             "--packages",
             type=Path,
             metavar="DIR",
-            help="with --on-headset: a checkout of overpressure/packages, whose changed recipes the headset builds",
+            help="a checkout of overpressure/packages, whose changed recipes the headset builds",
         )
         restore = sub.add_parser(
             "restore", help="back to the stock system from the backup: system, boot, recovery, data"
@@ -117,13 +109,7 @@ class DevCommands:
         if own is not None:
             return own
         if args.command == "install":
-            dev.install(
-                args.system or self.default_system(),
-                format_data=args.format_data,
-                boot=args.boot,
-                on_headset=args.on_headset,
-                packages=args.packages,
-            )
+            dev.install(format_data=args.format_data, boot=args.boot, packages=args.packages)
         elif args.command == "restore":
             dev.restore(installed=args.installed, only=args.only)
         elif args.command == "restore-partition":

@@ -33,7 +33,6 @@ PROFILE = maintenance.Profile(
     build_tree=("pyproject.toml", "overpressure/build", "devices/fake/scripts"),
     installer="fake-install",
     reboot="fake-reboot",
-    session_unit="fake-session.service",
     wipe_parts=("userdata", "metadata", "cache"),
 )
 #: The SoC serial the fake headset's installed system shows, and how its maintenance system proves itself.
@@ -97,6 +96,7 @@ class Fake(maintenance.QualcommMaintenance[localconfig.DeviceSettings]):
         self.table: dict[str, Answer] = dict(table)
         self.commands: list[str] = []
         self.left_stock = False
+        self.packages: Path | None = None  # what the build took (build_on_headset)
         self.fastboot_rows: list[str] = []  # what fastboot devices lists
         self.adb_rows: list[str] = []  # what adb devices lists
         self.edl_devices = 0  # EDL devices on USB
@@ -238,17 +238,13 @@ class MaintenanceTests(HeadsetFixture):
         (fake.work / maintenance.MAINTENANCE_RECORD).write_text(json.dumps({"recovery_sha256": "a" * 64}))
         self.assertFalse(fake.holds_dev_image())
 
-    def test_a_partition_that_holds_the_image_is_not_written_again_and_one_from_data_is(self):
+    def test_a_partition_that_holds_the_image_is_not_written_again(self):
         image = self.root / "boot.img"
         image.write_bytes(b"boot image")
         digest = sha(b"boot image")
         fake = self.fake({f"fake-install hash boot {len(b'boot image')}": digest})
         fake.write_partition("boot", image, 60)
         self.assertFalse([c for c in fake.commands if "fake-install write" in c])
-        record = {"bytes": 4096, "sha256": "d" * 64, "prefix_bytes": 1024, "prefix_sha256": "f" * 64, "path": "x.zst"}
-        fake = self.fake({"fake-install write boot": f"written boot {'d' * 64}"})
-        fake.write_partition("boot", self.root / "nowhere.img", 60, from_data=record)
-        self.assertTrue(fake.commands[-1].endswith(f"--sha256 {'d' * 64} --zstd --from-data x.zst"))
 
     def test_write_partition_hashes_the_partition_only_when_its_start_matches(self):
         image = self.root / "big.img"
@@ -256,41 +252,21 @@ class MaintenanceTests(HeadsetFixture):
         image.write_bytes(data)
         digest = sha(data)
         answers = {
-            f"fake-install hash super {maintenance.PREFIX_BYTES}": "0" * 64,
-            "fake-install write super": f"written super {digest}",
+            f"fake-install hash boot {maintenance.PREFIX_BYTES}": "0" * 64,
+            "fake-install write boot": f"written boot {digest}",
         }
         fake = self.fake(answers)
-        fake.write_partition("super", image, 60)
+        fake.write_partition("boot", image, 60)
         # Another image's first MiB differs: the whole partition is never hashed for it.
-        self.assertFalse(any(f"fake-install hash super {len(data)}" in c for c in fake.commands))
-        self.assertFalse(fake.commands[-1].endswith(" --zstd"))
-        # The compressed copy goes when its record names this very image, else the image itself.
-        (self.root / "big.img.zst").write_bytes(b"compressed")
-        (self.root / "big.img.zst.sha256").write_text(digest + "\n")
+        self.assertFalse(any(f"fake-install hash boot {len(data)}" in c for c in fake.commands))
+        self.assertTrue(fake.commands[-1].endswith(f"--bytes {len(data)} --sha256 {digest}"))
+        # A first MiB that matches is worth hashing the whole image there.
+        fake.table[f"fake-install hash boot {maintenance.PREFIX_BYTES}"] = sha(data[: maintenance.PREFIX_BYTES])
+        fake.table[f"fake-install hash boot {len(data)}"] = "0" * 64
         fake.commands.clear()
-        fake.write_partition("super", image, 60)
-        self.assertTrue(fake.commands[-1].endswith(f"--bytes {len(data)} --sha256 {digest} --zstd"))
-        (self.root / "big.img.zst.sha256").write_text("f" * 64 + "\n")
-        fake.commands.clear()
-        fake.write_partition("super", image, 60)
-        self.assertFalse(fake.commands[-1].endswith(" --zstd"))
-        # Only the compressed copy kept (build-system-image.sh): its record stands in for the image.
-        (self.root / "big.img.zst.sha256").write_text(digest + "\n")
-        record = {
-            "bytes": len(data),
-            "sha256": digest,
-            "prefix_bytes": maintenance.PREFIX_BYTES,
-            "prefix_sha256": "c" * 64,
-        }
-        (self.root / "big.img.json").write_text(json.dumps(record))
-        image.unlink()
-        self.assertTrue(fake.image_there(image))
-        fake.table[f"fake-install hash super {maintenance.PREFIX_BYTES}"] = "c" * 64  # the start matches the record's
-        fake.table[f"fake-install hash super {len(data)}"] = "0" * 64
-        fake.commands.clear()
-        fake.write_partition("super", image, 60)
-        self.assertIn(f"fake-install hash super {len(data)}", fake.commands[1])
-        self.assertTrue(fake.commands[-1].endswith(f"--bytes {len(data)} --sha256 {digest} --zstd"))
+        fake.write_partition("boot", image, 60)
+        self.assertIn(f"fake-install hash boot {len(data)}", fake.commands[1])
+        self.assertIn("fake-install write boot", fake.commands[-1])
 
     def test_the_way_back_wipes_the_headsets_data_partitions_and_clears_the_boot_mode(self):
         fake = self.fake(
@@ -762,16 +738,14 @@ class InstallTests(HeadsetFixture):
         held: Sequence[str] = (),
         confirmed_boot: bytes = b"install boot",
         battery: str = "80\nDischarging\n",
-    ) -> tuple[Fake, Path]:
-        """Return a headset in its maintenance system, ready for an install, and the system image."""
+    ) -> Fake:
+        """Return a headset in its maintenance system, ready for an install; its build stands in (built)."""
         work = self.root / "work"
         (work / "id_ed25519.pub").write_bytes(b"ssh-ed25519 PC\n")
         (self.root / "kernel").mkdir(exist_ok=True)
         (self.root / "kernel/valve-boot.img").write_bytes(b"install boot")  # the default boot image
-        system = self.root / "fake-system.img"
-        system.write_bytes(b"system image")
-        boot_sha, system_sha = sha(confirmed_boot), sha(b"system image")
-        holds = {f"fake-install hash {n} ": s for n, s in (("boot", boot_sha), ("super", system_sha)) if n in held}
+        boot_sha = sha(confirmed_boot)
+        holds = {"fake-install hash boot ": boot_sha} if "boot" in held else {}
         fake = self.fake(
             PROVEN
             | holds
@@ -780,7 +754,6 @@ class InstallTests(HeadsetFixture):
                 "cat /proc/cmdline": cmdline,
                 "cat /proc/1/comm": "overpressure-init",  # the maintenance system runs
                 "fake-install write boot": f"written boot {boot_sha}",
-                "fake-install write super": f"written super {system_sha}",
                 "fake-install status": f"bootmode: boot-recovery\nsystem: fake-system\ndata: {data}",
                 "fake-install format-data": "formatted userdata",
                 "fake-install keys": "keys 1",
@@ -791,7 +764,14 @@ class InstallTests(HeadsetFixture):
                 "rm -rf --one-file-system": "removed",
             }
         )
-        return fake, system
+
+        def built(packages: Path | None = None) -> dict:
+            fake.commands.append(f"fake-install build --system-size {fake.partition_size('super')}")
+            fake.packages = packages
+            return {"bytes": 4096, "build": "b" * 64}
+
+        fake.build_on_headset = built
+        return fake
 
     @staticmethod
     def writes(fake: Fake) -> list[str]:
@@ -803,16 +783,16 @@ class InstallTests(HeadsetFixture):
         ]
 
     def test_install_writes_boot_and_super_formats_new_data_and_starts_it(self):
-        fake, system = self.install_setup()
-        fake.install(system)
+        fake = self.install_setup()
+        fake.install()
         steps = self.writes(fake)
         self.assertEqual(
             [s.split("; ")[-1].split(" --")[0] for s in steps],
             [
-                "fake-install write boot",
-                "fake-install write super",
                 "fake-install status",
                 "fake-install format-data",
+                "fake-install build",
+                "fake-install write boot",
                 "fake-install keys",
                 "fake-install stock-hash",
                 "fake-install stock",
@@ -824,42 +804,43 @@ class InstallTests(HeadsetFixture):
         self.assertLess(fake.commands.index("check before install"), fake.commands.index(steps[0]))
         # The stock system's files go to the data partition: the archive's size and hash.
         self.assertIn(f"--bytes {len(STOCK_ARCHIVE)} --sha256 {sha(STOCK_ARCHIVE)}", steps[6])
-        # Sizes from the headset's partitions (partition_size), the default boot image, the image's size.
-        self.assertIn(f"--size 8192 --bytes {len(b'install boot')} ", steps[0])
-        self.assertIn(f"--size {1 << 20} --bytes {len(b'system image')} ", steps[1])
-        self.assertIn("--size 4096", steps[3])
+        # The data partition formatted first, then the build, which puts the system in super (its size from the
+        # headset's partitions), then the default boot image.
+        self.assertIn("--size 4096", steps[1])
+        self.assertIn(f"--system-size {1 << 20}", steps[2])
+        self.assertIn(f"--size 8192 --bytes {len(b'install boot')} ", steps[3])
         # The keys and the install ID go to the data partition, never into an image.
         self.assertIn("fake-install keys --size 4096 --id dev-loop", steps[4])
-        self.assertTrue((fake.work / maintenance.INSTALLED).exists())
+        self.assertEqual(json.loads((fake.work / maintenance.INSTALLED).read_text())["build"], "b" * 64)
 
     def test_install_reads_the_stock_files_before_anything_is_written(self):
         # A backup whose stock files cannot be read fails before boot and super, the headset as it was.
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         fake.stock_error = RuntimeError("the backup's libraries are not known")
         with self.assertRaisesRegex(RuntimeError, "not known"):
-            fake.install(system)
+            fake.install()
         self.assertFalse(self.writes(fake))
         self.assertFalse((fake.work / maintenance.INSTALLED).exists())
 
     def test_the_headsets_own_check_refuses_before_any_write(self):
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         fake.refusal = "the panel is not verified"
         with self.assertRaisesRegex(ValueError, "not verified"):
-            fake.install(system)
+            fake.install()
         self.assertFalse(self.writes(fake))
         self.assertFalse((fake.work / maintenance.INSTALLED).exists())
 
     def test_install_reports_its_progress_the_writes_first(self):
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            fake.install(system)
+            fake.install()
         shown = [found for found in map(progress.parse, out.getvalue().splitlines()) if found is not None]
         writes = [f for f, text in shown if text.startswith("writing ") and f is not None]
-        self.assertEqual(writes, sorted(writes))  # boot, then super, on one meter: the part of the writes
+        self.assertEqual(writes, sorted(writes))  # the boot image, on its meter
         self.assertAlmostEqual(writes[-1], 1.0)
         begun = [found[0] + 1 for found in map(progress.parse_part, out.getvalue().splitlines()) if found is not None]
-        # The image came from this computer: no send, no build.
+        # The build's parts are its own (build_on_headset, which stands in here): then the boot image, the start.
         self.assertEqual(begun, [maintenance.WRITE, maintenance.START])
         self.assertEqual(
             [text for _, text in shown if not text.startswith("writing ")],
@@ -873,8 +854,8 @@ class InstallTests(HeadsetFixture):
         )
 
     def test_install_leaves_no_build_files_on_the_headset(self):
-        fake, system = self.install_setup()
-        fake.install(system)
+        fake = self.install_setup()
+        fake.install()
         # The last thing it does, in the installed system: the whole build folder goes, never through a mount.
         last = fake.commands[-1]
         self.assertIn(f"rm -rf --one-file-system /data/{PROFILE.build_dir}", last)
@@ -886,76 +867,75 @@ class InstallTests(HeadsetFixture):
             fake.remove_build()
 
     def test_install_refuses_keys_the_headset_did_not_confirm(self):
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         fake.table["fake-install keys"] = "keys 0"
         with self.assertRaisesRegex(RuntimeError, "did not confirm the keys"):
-            fake.install(system)
+            fake.install()
         self.assertFalse(any("bootmode normal" in c for c in fake.commands))
 
     def test_a_repeated_install_on_the_running_system_goes_back_to_the_maintenance_system_first(self):
         # The last install got as far as starting the system; repeating it needs the maintenance system again.
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         order: list[str] = []
         fake.installed_running = lambda: order.append("probe") is None  # the installed system answers
         fake.recovery = lambda: order.append("recovery")
-        fake.install(system)
+        fake.install()
         self.assertEqual(order, ["probe", "recovery"])
         self.assertTrue(any("fake-install write boot" in c for c in fake.commands))
 
     def test_a_repeated_install_from_fastboot_goes_into_the_maintenance_system_first(self):
         # A repeat that stopped in fastboot on its way to the maintenance system.
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         fake.fastboot_rows = ["FB1"]
         order: list[str] = []
         fake.installed_running = lambda: order.append("probe") is None
         fake.recovery = lambda: order.append("recovery")
-        fake.install(system)
+        fake.install()
         self.assertEqual(order, ["recovery"])  # no SSH probe of a headset in fastboot
 
     def test_install_takes_another_boot_image(self):
-        fake, system = self.install_setup(confirmed_boot=b"other boot image")
+        fake = self.install_setup(confirmed_boot=b"other boot image")
         other = self.root / "other-boot.img"
         other.write_bytes(b"other boot image")
-        fake.install(system, boot=other)
+        fake.install(boot=other)
         write = next(c for c in fake.commands if "fake-install write boot" in c)
         self.assertIn(f"--bytes {len(b'other boot image')} ", write)
         self.assertIn(sha(b"other boot image"), write)
 
-    def test_install_skips_a_partition_that_holds_its_image(self):
-        fake, system = self.install_setup(data=PROFILE.data_label, held=("super",))
-        fake.install(system)
-        self.assertTrue(any("fake-install write boot" in c for c in fake.commands))
-        self.assertFalse(any("fake-install write super" in c for c in fake.commands))
+    def test_install_skips_a_boot_partition_that_holds_its_image(self):
+        fake = self.install_setup(data=PROFILE.data_label, held=("boot",))
+        fake.install()
+        self.assertFalse(any("fake-install write boot" in c for c in fake.commands))
 
     def test_install_refuses_an_empty_battery_before_any_write(self):
-        fake, system = self.install_setup(battery="7\nDischarging\n")
+        fake = self.install_setup(battery="7\nDischarging\n")
         with self.assertRaisesRegex(RuntimeError, "battery is at 7 %"):
-            fake.install(system)
+            fake.install()
         self.assertFalse(any("fake-install write" in c for c in fake.commands))
         self.assertFalse((fake.work / maintenance.INSTALLED).exists())
 
     def test_install_keeps_existing_data(self):
-        fake, system = self.install_setup(data=PROFILE.data_label)
-        fake.install(system)
+        fake = self.install_setup(data=PROFILE.data_label)
+        fake.install()
         self.assertFalse(any("format-data" in c for c in fake.commands))
 
     def test_install_runs_only_from_the_maintenance_system(self):
-        fake, system = self.install_setup(cmdline="console=x")
+        fake = self.install_setup(cmdline="console=x")
         with self.assertRaisesRegex(RuntimeError, "maintenance stage 1"):
-            fake.install(system)
+            fake.install()
         self.assertFalse(any("fake-install" in c for c in fake.commands))
 
     def test_a_headset_build_without_the_internet_stops_before_any_write(self):
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         with (
             mock.patch.object(maintenance, "unreachable", return_value=["packages.example.org (no answer)"]),
             self.assertRaisesRegex(RuntimeError, "reaches no packages.example.org.*nothing was written"),
         ):
-            fake.install(system, on_headset=True)
+            fake.install()
         self.assertFalse([c for c in fake.commands if "fake-install" in c or "reboot" in c])
 
     def test_the_headsets_build_takes_a_packages_checkout_along_without_its_git(self):
-        fake, system = self.install_setup()
+        fake = self.install_setup()
         packages, code = self.root / "packages", self.root / "engine"
         for name in (
             packages / "headsets/fake/layers",
@@ -987,68 +967,69 @@ class InstallTests(HeadsetFixture):
         self.assertFalse([n for n in names if ".git" in n or "__pycache__" in n or ".ruff_cache" in n])
         script = (CODE / "overpressure/build/build-on-headset.sh").read_text(encoding="utf-8")
         self.assertIn('packages="--packages /build/src/packages"', script)
-        # Only the headset's build takes it: the container's build has its own --packages.
-        with self.assertRaisesRegex(ValueError, "goes with --on-headset"):
-            fake.install(system, packages=packages)
         with self.assertRaisesRegex(ValueError, "no checkout of overpressure/packages"):
-            fake.install(system, on_headset=True, packages=self.root / "nothing")
+            fake.install(packages=self.root / "nothing")
         self.assertFalse(self.writes(fake))
+        fake.install(packages=packages)
+        self.assertEqual(fake.packages, packages)  # the build takes it
 
-    def test_the_headset_builds_its_system_and_the_maintenance_system_writes_it_from_the_data_partition(self):
-        fake, _ = self.install_setup()
-        record = {"bytes": 4096, "sha256": "d" * 64, "prefix_bytes": 1024, "prefix_sha256": "e" * 64}
+    def test_the_headset_builds_its_system_and_puts_it_in_super_straight_from_its_image_root(self):
+        fake = self.fake()
         seen: list[str] = []
         streamed: list[tuple[list, bytes]] = []
+        build = "b" * 64
 
         def ssh(command: str, *_: object, **__: object) -> str:
             seen.append(command)
-            if "fake-system.img.json" in command:
-                return json.dumps(record)
-            if "manifest.json" in command:
-                return '{"archive": {"sha256": "f"}}'
-            if "fake-install hash super 1024" in command:
-                return "0" * 64
-            if "fake-install write super" in command:
-                return f"written super {'d' * 64}"
-            return ""
+            return '{"schema": 2}' if "manifest.json" in command else ""
 
-        def run_streamed(argv: list, *_: object, stdin: IO[bytes], **__: object) -> str:
+        def run_streamed(argv: list, _seconds: float, on_line: Callable[[str], None], **kwargs: object) -> str:
+            stdin = kwargs["stdin"]
+            assert isinstance(stdin, io.BufferedIOBase | io.RawIOBase | io.IOBase)
             streamed.append((argv, stdin.read()))
+            for line in (">> the build", ">> writing the system to /dev/sdx", f"built super 4096 {build}"):
+                on_line(line)
             return ""
 
         fake.ssh = ssh
+        out = io.StringIO()
         with (
             mock.patch.object(maintenance.process, "run_streamed", run_streamed),
             mock.patch.object(Fake, "build_tree", lambda _self, target, *_, **__: target.write(b"tree")),
+            contextlib.redirect_stdout(out),
         ):
-            # From the installed system (its session stops), and from the maintenance system (the installer's build).
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                installed = fake.build_on_headset(stage1=False)
-            first = fake.build_on_headset(stage1=True)
-        # Its parts: the send, then the build once everything is sent (the install's progress).
+            built = fake.build_on_headset()
+        self.assertEqual(built, {"bytes": 4096, "build": build})
+        # Its parts: the send, the build once everything is sent, then the system's write onto super.
         begun = [found[0] + 1 for found in map(progress.parse_part, out.getvalue().splitlines()) if found is not None]
-        self.assertEqual(begun, [maintenance.SEND, maintenance.BUILD])
-        self.assertEqual(len(streamed), 2)
-        for built, (argv, tree) in zip((installed, first), streamed, strict=True):
-            self.assertEqual(built["path"], f"{PROFILE.build_dir}/out/fake-system.img.zst")
-            self.assertEqual(tree, b"tree")
-            # The headset downloads through this PC: a SOCKS proxy on its loopback.
-            self.assertEqual(argv[argv.index("-R") + 1], f"127.0.0.1:{maintenance.PROXY_PORT}")
-        self.assertIn("systemctl stop fake-session.service", streamed[0][0][-1])
-        self.assertIn("SOURCE_DATE_EPOCH=1700000000 OVERPRESSURE_COMMIT=abc123", streamed[0][0][-1])
-        self.assertIn("fake-install build --size 4096 --epoch 1700000000 --commit abc123", streamed[1][0][-1])
-        self.assertIn("fake-install build-file --size 4096 out/fake-system.img.json", seen)
-        self.assertTrue((fake.out / "headset/fake-userspace.manifest.json").is_file())  # for the installed checks
-        seen.clear()
-        fake.write_partition("super", self.root / "nowhere.img", 60, from_data=first)
-        self.assertTrue(
-            seen[-1].endswith(f"--bytes 4096 --sha256 {'d' * 64} --zstd --from-data {first['path']}"), seen[-1]
+        self.assertEqual(begun, [maintenance.SEND, maintenance.BUILD, maintenance.WRITE])
+        ((argv, tree),) = streamed
+        self.assertEqual(tree, b"tree")
+        # The headset downloads through this PC: a SOCKS proxy on its loopback.
+        self.assertEqual(argv[argv.index("-R") + 1], f"127.0.0.1:{maintenance.PROXY_PORT}")
+        self.assertIn(
+            f"fake-install build --size 4096 --system-size {1 << 20} --epoch 1700000000 --commit abc123", argv[-1]
         )
+        self.assertIn("fake-install build-file --size 4096 out/fake-userspace.manifest.json", seen)
+        self.assertTrue((fake.out / "headset/fake-userspace.manifest.json").is_file())  # for the installed checks
+
+    def test_a_build_that_names_no_system_is_no_install(self):
+        fake = self.fake()
+
+        def run_streamed(_argv: list, _seconds: float, on_line: Callable[[str], None], **_: object) -> str:
+            on_line("built")  # a maintenance system that only builds (no --system-size): nothing in super
+            return ""
+
+        with (
+            mock.patch.object(maintenance.process, "run_streamed", run_streamed),
+            mock.patch.object(Fake, "build_tree", lambda _self, target, *_, **__: target.write(b"tree")),
+            self.assertRaisesRegex(RuntimeError, "did not confirm super"),
+        ):
+            fake.build_on_headset()
 
 
 class PrefetchTests(unittest.TestCase):
-    """The install sends this PC's downloads with the build's tree: what the headset lacks, as pacman names each."""
+    """The install sends this PC's downloads with the build's tree, as pacman names each."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -1073,18 +1054,12 @@ class PrefetchTests(unittest.TestCase):
             self.assertEqual(alsa.read() if alsa else b"", b"alsa")
         self.assertEqual(names, [f"prefetch/{p}" for p in self.listed])
 
-    def test_the_maintenance_system_gets_all_of_them(self):
-        self.assertEqual(self.fake.prefetched(stage1=True, cache=self.cache), self.listed)
-
-    def test_the_installed_system_gets_what_its_build_folder_lacks(self):
-        held = f"7 {self.listed[0]}\n3 {self.listed[1]}\n"  # the second differs in size
-        with mock.patch.object(self.fake, "ssh", return_value=held) as ssh:
-            self.assertEqual(self.fake.prefetched(stage1=False, cache=self.cache), [self.listed[1]])
-        self.assertIn(f"find downloads/host {prefetch.PACKAGE_CACHE}", ssh.call_args[0][0])
+    def test_the_build_gets_all_of_them(self):
+        self.assertEqual(self.fake.prefetched(cache=self.cache), self.listed)
 
     def test_without_downloads_nothing_goes(self):
         (self.cache / prefetch.MANIFEST).unlink()
-        self.assertEqual(self.fake.prefetched(stage1=False, cache=self.cache), [])
+        self.assertEqual(self.fake.prefetched(cache=self.cache), [])
 
 
 if __name__ == "__main__":
