@@ -81,6 +81,11 @@ class DevCommands:
             metavar="DIR",
             help="a checkout of overpressure/packages, whose changed recipes the headset builds",
         )
+        inst.add_argument(
+            "--download-on-headset",
+            action="store_true",
+            help="send none of this computer's downloads: the headset downloads everything through its connection",
+        )
         restore = sub.add_parser(
             "restore", help="back to the stock system from the backup: system, boot, recovery, data"
         )
@@ -115,7 +120,12 @@ class DevCommands:
         if own is not None:
             return own
         if args.command == "install":
-            dev.install(format_data=args.format_data, boot=args.boot, packages=args.packages)
+            dev.install(
+                format_data=args.format_data,
+                boot=args.boot,
+                packages=args.packages,
+                send_downloads=not args.download_on_headset,
+            )
         elif args.command == "restore":
             dev.restore(installed=args.installed, only=args.only, debug_start=args.debug_start)
         elif args.command == "restore-partition":

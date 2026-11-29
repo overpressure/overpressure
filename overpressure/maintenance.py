@@ -109,7 +109,7 @@ LINK_RETRY_SECONDS = 60
 #: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
 SYSTEM_PART = "super"
 #: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts).
-SEND, BUILD, WRITE, START = 1, 2, 3, 4
+SEND, BUILD, START = 1, 2, 3
 
 
 @dataclass(frozen=True)
@@ -750,7 +750,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             yield source
         thread.join(10)
 
-    def build_on_headset(self, packages: Path | None = None) -> dict:
+    def build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict:
         """Build the system on the headset itself, from the maintenance stage 1, and put it in super.
 
         The build tree goes over SSH, and overpressure's build/build-on-headset.sh runs it with the headset's
@@ -758,7 +758,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         downloads comes through this PC's connection, a SOCKS proxy on the headset's loopback (ssh -R). Then the
         installer makes the system's file system on super straight from the build's image root
         (build-system-image.sh), and checks it there. Returns what super holds: its file system's bytes and the
-        build's identity (its manifest's SHA-256).
+        build's identity (its manifest's SHA-256). @p send_downloads False: none of this PC's downloads go along.
         """
         epoch, commit = self.build_epoch(), self.build_commit()
         proxy = f"socks5h://127.0.0.1:{PROXY_PORT}"
@@ -769,8 +769,10 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         )
         argv = self.ssh_argv(command)
         argv[-2:-2] = ["-o", "ExitOnForwardFailure=yes", "-R", f"127.0.0.1:{PROXY_PORT}"]
-        progress.begin(SEND, "sending the build and the downloads to the headset")
-        prefetched = self.prefetched()
+        prefetched = self.prefetched() if send_downloads else []
+        progress.begin(
+            SEND, "sending the build and the downloads to the headset" if prefetched else "sending the build"
+        )
         print("building the system on the headset", flush=True)
         started = time.monotonic()
         lines: list[str] = []
@@ -778,8 +780,8 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         def line(text: str) -> None:
             print(text, flush=True)
             lines.append(text)
-            if text.startswith(">> writing the system to "):  # build-on-headset.sh --system
-                progress.begin(WRITE, f"writing the system to {SYSTEM_PART}")  # the headset tells nothing until done
+            if text.startswith(">> writing the system to "):  # build-on-headset.sh --system: the build's end
+                progress.say(f"writing the system to {SYSTEM_PART}")  # the headset tells nothing until done
 
         with self.tree_stream(packages, prefetched) as tree:
             process.run_streamed(argv, BUILD_SECONDS, line, stdin=tree)
@@ -828,6 +830,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         format_data: bool = False,
         boot: Path | None = None,
         packages: Path | None = None,
+        send_downloads: bool = True,
     ) -> None:
         """Install from the maintenance stage 1, then start the installed system.
 
@@ -835,7 +838,8 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         or when asked) and its file system goes straight into super (build_on_headset); the installed system's
         boot image goes to boot, and the enrolled keys, the install ID and the stock system's files onto the data
         partition. @p boot replaces the boot image; @p packages, a checkout of overpressure/packages, gives the
-        build its changed recipes.
+        build its changed recipes. @p send_downloads (since 1.16): False sends none of this PC's downloads, and the
+        headset downloads everything itself, through this PC's connection.
         """
         if packages is not None and not (packages / "headsets" / self.profile.codename / "layers").is_file():
             msg = f"{packages} is no checkout of overpressure/packages"
@@ -859,21 +863,22 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         # The build lives on the data partition: formatted first when it holds no data (or when asked).
         self.format_userdata(always=format_data)
         # From here on the stock system is gone until a restore writes it back.
-        built = self.build_on_headset(packages=packages)
+        built = self.build_on_headset(packages=packages, send_downloads=send_downloads)
         (self.work / INSTALLED).write_text(
             json.dumps({"build": built["build"], "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")})
             + "\n",
             encoding="utf-8",
         )
-        progress.begin(WRITE, "writing the boot image")
-        meter = progress.Meter(boot.stat().st_size, lambda done, total: f"writing boot: {progress.mib(done, total)}")
+        progress.begin(START, "writing the boot image")
+        meter = progress.Meter(
+            boot.stat().st_size, lambda done, total: f"writing boot: {progress.mib(done, total)}", end=0.3
+        )
         self.write_partition("boot", boot, 120, meter)
-        progress.begin(START, "the data partition")
-        progress.say("adding this computer's key", 0.1)
+        progress.say("adding this computer's key", 0.4)
         self.write_keys()
-        progress.say(f"{self.profile.stock}'s files from the backup", 0.2)
+        progress.say(f"{self.profile.stock}'s files from the backup", 0.5)
         self.write_stock(stock)
-        progress.say("starting the installed system", 0.3)
+        progress.say("starting the installed system", 0.6)
         self.normal()
         progress.say("removing the build's files", 0.9)
         self.remove_build()

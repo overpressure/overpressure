@@ -798,7 +798,7 @@ class InstallTests(HeadsetFixture):
             }
         )
 
-        def built(packages: Path | None = None) -> dict:
+        def built(packages: Path | None = None, **_: object) -> dict:
             fake.commands.append(f"fake-install build --system-size {fake.partition_size('super')}")
             fake.packages = packages
             return {"bytes": 4096, "build": "b" * 64}
@@ -871,10 +871,10 @@ class InstallTests(HeadsetFixture):
         shown = [found for found in map(progress.parse, out.getvalue().splitlines()) if found is not None]
         writes = [f for f, text in shown if text.startswith("writing ") and f is not None]
         self.assertEqual(writes, sorted(writes))  # the boot image, on its meter
-        self.assertAlmostEqual(writes[-1], 1.0)
+        self.assertAlmostEqual(writes[-1], 0.3)  # the boot image fills the start's first 30 %
         begun = [found[0] + 1 for found in map(progress.parse_part, out.getvalue().splitlines()) if found is not None]
         # The build's parts are its own (build_on_headset, which stands in here): then the boot image, the start.
-        self.assertEqual(begun, [maintenance.WRITE, maintenance.START])
+        self.assertEqual(begun, [maintenance.START])  # the boot, the keys, the files and the start: one part
         self.assertEqual(
             [text for _, text in shown if not text.startswith("writing ")],
             [
@@ -1050,7 +1050,9 @@ class InstallTests(HeadsetFixture):
             built = fake.build_on_headset()
         self.assertEqual(built, {"bytes": 4096, "build": build})
         # Its parts: the send, the build once everything is sent, then the system's write onto super.
-        self.assertEqual(begun_parts(), [maintenance.SEND, maintenance.BUILD, maintenance.WRITE])
+        self.assertEqual(
+            begun_parts(), [maintenance.SEND, maintenance.BUILD]
+        )  # the write onto super is the build's end
         ((argv, tree),) = streamed
         self.assertEqual(tree, b"tree")
         # The headset downloads through this PC: a SOCKS proxy on its loopback.

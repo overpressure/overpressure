@@ -1136,10 +1136,10 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
   - `prefetched(self, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
   - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
-  - `build_on_headset(self, packages: Path | None = None) -> dict`: Build the system on the headset itself, from the maintenance stage 1, and put it in super.
+  - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict`: Build the system on the headset itself, from the maintenance stage 1, and put it in super.
   - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
   - `format_userdata(self, *, always: bool) -> None`: Format userdata from the maintenance stage 1 when it holds no data yet, or @p always.
-  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None) -> None`: Install from the maintenance stage 1, then start the installed system.
+  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True) -> None`: Install from the maintenance stage 1, then start the installed system.
   - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
   - `normal(self) -> None`: From the maintenance stage 1 into the installed system: clear the recovery request.
   - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).

@@ -281,7 +281,11 @@ class ServeTest(Base):
         self.assertNotIn("ssh-key", early)  # a form is never answered for the owner
         with mock.patch.object(serve, "LOOK_FRESH", -1):  # a look too old counts for nothing
             ids = [q["id"] for q in self.request("plan", codename="planned")["result"]["questions"]]
+            # ... but the start still answers the action the page did not show: its look went stale on the way
+            # (the headset's page looks no more once the workflow's opens), and the engine asked it mid-run.
+            early = self.server.early_answers(Planned(), "install", {"wifi": {"accepted": True, "values": {}}})
         self.assertEqual(ids[0], "plug-in")
+        self.assertTrue(early["plug-in"]["accepted"])
 
     def test_headsets_list_the_catalogue_and_the_registry(self):
         found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
