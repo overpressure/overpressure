@@ -70,7 +70,8 @@ class Info:
 class Command:
     """A command of the command line: a module whose main(argv) takes the rest of the words.
 
-    With keep, the command word itself is passed on first (one module, several commands). headset
+    The module is named within the headset's tooling package, dotted when it is in a subpackage (stock.image). With
+    keep, the command word itself is passed on first (one module, several commands). headset
     says whether it touches the headset (the disclaimer and the power check come first): every use
     (True), none (False, the default), or only these subcommands (the word after it).
     """

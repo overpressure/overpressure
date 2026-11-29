@@ -243,7 +243,8 @@ class RegistryTests(unittest.TestCase):
         for codename, headset in discover().headsets.items():
             self.assertEqual(headset.root, REPO / "devices" / codename)
             for word, command in headset.commands().items():
-                self.assertTrue((headset.root / "tooling" / f"{command.module}.py").exists(), (codename, word))
+                module = headset.root / "tooling" / Path(*command.module.split("."))  # a subpackage's: dotted
+                self.assertTrue(module.with_suffix(".py").exists(), (codename, word))
             keys = [s.key for s in headset.steps()]
             self.assertEqual(len(keys), len(set(keys)), codename)
             for step in headset.steps():
