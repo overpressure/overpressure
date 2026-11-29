@@ -16,6 +16,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | Module | What it is |
 | --- | --- |
 | [`overpressure.api.v1`](#overpressureapiv1) | Headset interface 1 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use. |
+| [`acceptance`](#acceptance) | the acceptance runner's scaffolding, since 1.16 |
 | [`android`](#android) | adb and fastboot, fail-closed, each command naming the serial |
 | [`assets`](#assets) | a headset's assets out of its stock folder |
 | [`avb`](#avb) | Android Verified Boot footers and vbmeta |
@@ -66,6 +67,56 @@ uses only what that minor had. The source links lead to the code, which says mor
 The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 - `REPO`: The data root: .env, the private, ignored folders (out/, cache/, assets/, backup/) and the headsets in devices/. In a checkout and a release's folder the same as CODE.
+
+## acceptance
+
+`overpressure.api.v1.acceptance`: the acceptance runner's scaffolding, since 1.16 ([source](../overpressure/acceptance.py)).
+
+- `MAX_HEADER_VERSION = 2`: The boot image header versions whose fields the stock and test images are compared by.
+- `IDENTITY_COMMANDS`: What the maker's system shows to identify the headset, one line each.
+- `STAGE1_PROOF = (contract.TEST_RUN, "/sys/devices/soc0/serial_number")`: What stage 1 shows to prove it is this test run on this headset: the run ID and the SoC serial.
+- `PROOF_COMMAND = "; ".join(f"cat {path}" for path in STAGE1_PROOF)`
+- `prepare_image = stage1.prepare_image`
+- `proven(output: str, run_id: str, chip_id: int) -> bool`: Tell whether stage 1's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id.
+- `validate_preflight(output: str) -> None`: Refuse a preflight output without exactly one summary of only passed checks.
+- `validate_report(data: bytes, run_id: str) -> None`: Refuse a hardware report that lacks a member, or comes from another boot.
+- `manifest_archive_sha256(archive: Path, prefix: str) -> str | None`: Return the archive's SHA-256 its build's manifest records, None without a manifest.
+- `userspace_state(archive: Path, prefix: str) -> dict`: Return the archive's identity and the features its manifest says it contains.
+- `prepare_restore_image(backup: Path, folder: Path, serial: str, identity: dict, image: Path) -> dict`: Copy the verified stock boot image into the results, after checking the test image against it.
+- `system_counted_read_only(mounts: str, storage: str, system: str) -> tuple[str, str]`: Return /proc/mounts and the block inventory with the writable system image counted read-only.
+- class `AcceptanceRunner(evidence.Runner)`: The bounded acceptance run on one headset: every step recorded, the headset always brought back.
+  - `FINGERPRINT: ClassVar[str] = r"\S+"`: The maker's system's fingerprint of this headset (a regular expression), its name and the headset's in words.
+  - `STOCK: ClassVar[str] = "the stock system"`
+  - `NAME: ClassVar[str] = "the headset this runner checks"`
+  - `PREFIX: ClassVar[str] = "overpressure"`: The headset's image prefix, its preflight script and that script's folder variable, its status page's mark and its maintenance system's restart program.
+  - `PREFLIGHT_SCRIPT: ClassVar[Path] = REPO / "preflight-device.sh"`
+  - `PREFLIGHT_DIR_VARIABLE: ClassVar[str] = "OVERPRESSURE_PREFLIGHT_DIR"`
+  - `STATUS_MARKER: ClassVar[bytes] = b"overpressure"`
+  - `REBOOT: ClassVar[str] = "reboot"`
+  - `authorization(self, chip_id: int) -> list[str]`: Return the bootloader's per-session authorization for a write (fastboot's words); none by default.
+  - `adb(self, *words: str, timeout: float = 30) -> str`: Run adb on the selected headset; return its output.
+  - `fastboot(self, *words: str, timeout: float = 30) -> str`: Run fastboot on the selected headset; return its output.
+  - `ssh(self, command: str, timeout: float = 30) -> str`: Run @p command on stage 1 with this run's key, host keys pinned on first use; return its output.
+  - `identity(self, timeout: float = 30) -> dict[str, Any]`: Return the identity of the booted the stock system: its fingerprint, OEM state and SoC ID.
+  - `preflight(self, rootfs: Path) -> None`: Run the stage-1 root's programs on the stock system from adb shell, without root; remove them after.
+  - `prepare(self) -> None`: Make this run's SSH key and configuration and its test boot image.
+  - `stock_identity(self) -> dict[str, Any]`: Return the headset's identity from before the test, which every write is checked against.
+  - `prepare_restore(self) -> None`: Pin the stock boot image and record the commands that flash it back by hand.
+  - `check_restore_image(self) -> None`: Refuse to flash anything once the pinned stock boot image changed.
+  - `check_fastboot_unlock(self) -> None`: Refuse a locked bootloader, or one whose state is unknown.
+  - `authorize_flash(self) -> None`: Check the restore image, the unlock and the boot partition; then send the session's authorization.
+  - `enter_fastboot(self) -> None`: Reboot the stock system into the bootloader and wait for an unlocked fastboot.
+  - `boot(self) -> None`: Flash the test boot image, journalled first, and start it.
+  - `connect(self, timeout: float) -> None`: Initialize the Windows NCM link once, then authenticate stage 1 over SSH.
+  - `authenticate(self, timeout: float) -> None`: Refuse an SSH endpoint that is not this run on this headset; cancel its connection deadline.
+  - `assertions(self, suffix: str = "") -> None`: Check the running build, the root shell, read-only storage and, after a flash, the readback.
+  - `http(self, endpoint: str, timeout: float = 15) -> bytes`: Fetch @p endpoint from stage 1's web server, bounded in time and size.
+  - `diagnostics(self) -> None`: Fetch stage 1's status page, boot log and hardware report over HTTP, and its kernel log.
+  - `evidence(self, filename: str, command: str) -> None`: Keep a command's output as evidence; best effort, the checks decide.
+  - `recover(self) -> None`: Bring the headset back to the original the stock system, restoring stock boot if the flash touched it.
+  - `restore_boot(self) -> None`: Flash the pinned stock boot image back once the headset is in fastboot.
+  - `execute(self) -> int`: Run every step; whatever happens, bring the headset back and record the result. 0 when all passed.
+- `main(runner: type[AcceptanceRunner], argv: list[str] | None = None, *, default_tools: Callable[[argparse.Namespace], None], rootfs: Callable[[], Path]) -> int`: Run the acceptance runner's command line with @p runner: preflight or flash-run.
 
 ## android
 
