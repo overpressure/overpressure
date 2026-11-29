@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Unlicense
 """A headset's pinned release of overpressure/linux, Valve's kernel with the project's layers.
 
-A headset on Valve's kernel pins one of overpressure/linux's tags in its kernel/release.json: the repository, the
-tag, its commit, the build image it was built with and every file's SHA-256. The installer downloads those files
-from the tag's release and checks each (fetch, current); `kernel build` builds the same commit in the same image
-on this computer instead (build) and checks the result against the same hashes, how an owner verifies a release
-(mismatches with built: Image.gz differs, BUILD_DIFFERS).
+A headset on Valve's kernel pins one of overpressure/linux's tags in its kernel.json (before 1.16:
+kernel/release.json, which still counts): the repository, the tag, its commit, the build image it was built with
+and every file's SHA-256, and under "build" the values its kernel is built with (build/build-kernel.sh). The
+installer downloads those files from the tag's release and checks each (fetch, current); `kernel build` builds the
+same commit in the same image on this computer instead (build) and checks the result against the same hashes, how
+an owner verifies a release (mismatches with built: Image.gz differs, BUILD_DIFFERS).
 
 The contracts are what no build checks: a name or a path one side uses and the other provides (a firmware file, a
 V4L2 control, a sysfs name). Each side is a list of (file, pattern): the kernel's side reads the pinned commit's
@@ -44,7 +45,7 @@ BUILD_DIFFERS = ("Image.gz",)
 
 @dataclass(frozen=True)
 class Release:
-    """A pinned release: overpressure/linux's (kernel/release.json) or overpressure/packages' (packages.json)."""
+    """A pinned release: overpressure/linux's (kernel.json) or overpressure/packages' (packages.json)."""
 
     repository: str
     tag: str
@@ -62,8 +63,18 @@ class Release:
         return f"https://raw.githubusercontent.com/{self.repository}/{self.commit}/{path}"
 
 
+def pin_path(headset: Path) -> Path:
+    """Return the headset's kernel pin: its kernel.json, or an older headset's kernel/release.json."""
+    path = headset / "kernel.json"
+    return (
+        path
+        if path.is_file() or not (headset / "kernel" / "release.json").is_file()
+        else headset / "kernel" / "release.json"
+    )
+
+
 def release(path: Path) -> Release:
-    """Return the pin in @p path: a kernel's release.json, or a packages.json (no image, no files)."""
+    """Return the pin in @p path: a kernel.json (its build values aside), or a packages.json (no image, no files)."""
     data = json.loads(path.read_text(encoding="utf-8"))
     return Release(data["repository"], data["tag"], data["commit"], data.get("image", ""), dict(data.get("files", {})))
 
