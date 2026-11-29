@@ -61,6 +61,28 @@ class DeviceSettingsTests(unittest.TestCase):
         s.ncm_python = "tools/python"
         self.assertEqual(s.ncm(), localconfig.ROOT / "tools/python")
 
+    def test_parse_skips_comments_and_strips_quotes(self):
+        values = localconfig.parse(
+            "# headset\nEXAMPLE_ADB_SERIAL=ABC  # the ADB serial\n\n"
+            "EXAMPLE_EDL='C:/tools/edl ng/edl-ng.exe'\nEXAMPLE_FIRMWARE=\"2.0\"\n"
+        )
+        self.assertEqual(
+            values,
+            {"EXAMPLE_ADB_SERIAL": "ABC", "EXAMPLE_EDL": "C:/tools/edl ng/edl-ng.exe", "EXAMPLE_FIRMWARE": "2.0"},
+        )
+        with self.assertRaisesRegex(ValueError, "line 1"):
+            localconfig.parse("no assignment\n")
+
+    def test_the_environment_overrides_the_file_and_paths_are_rooted(self):
+        env = self.root / ".env"
+        env.write_text("EXAMPLE_ADB_SERIAL=FILE\nEXAMPLE_BACKUP=backup/stock-1\n", encoding="utf-8")
+        s = localconfig.load(Example, env, {"EXAMPLE_ADB_SERIAL": "ENV"})
+        self.assertEqual(s.adb_serial, "ENV")
+        self.assertEqual(s.path("backup"), localconfig.ROOT / "backup/stock-1")
+        self.assertEqual(s.tool("adb"), "adb")  # none fetched: from PATH
+        s.platform_tools = "/opt/platform-tools"
+        self.assertEqual(Path(s.tool("fastboot")), Path("/opt/platform-tools") / ("fastboot" + localconfig.EXE))
+
 
 class UpdateTests(unittest.TestCase):
     def setUp(self):

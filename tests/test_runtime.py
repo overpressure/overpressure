@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overpressure import contract, headset, stage1
+from overpressure import contract, headset, maintenance, stage1
 
 RUNTIME = stage1.RUNTIME
 LIB = RUNTIME / "usr/libexec/overpressure"
@@ -104,6 +104,17 @@ class LibraryTests(unittest.TestCase):
         gadget = text(LIB / "usb-gadget")
         self.assertIn('write "$OP_USB_MANUFACTURER" "$G/strings/0x409/manufacturer"', gadget)
         self.assertIn('write "$OP_USB_PRODUCT" "$G/strings/0x409/product"', gadget)
+
+    def test_the_ssh_keys_reach_the_system_only_on_its_data_partition(self) -> None:
+        # A boot image has no ramdisk to carry them: the maintenance stage 1 writes them onto the data
+        # partition, where /root lives (the headset's OP_DATA_LABEL checked), and sets it read-only again.
+        install = text(RUNTIME / "usr/bin/overpressure-install")
+        keys = install[install.index("keys() {") : install.index("wipe() {")]
+        self.assertIn("dev=$(data_dev", keys)
+        self.assertIn('"$mnt/root/.ssh/authorized_keys"', keys)
+        self.assertIn("readonly_again", keys)
+        # The install ID goes to the /etc overlay's upper layer, where the dev loop reads it back.
+        self.assertIn(f'> "$mnt/etc/upper/{maintenance.INSTALL_ID.removeprefix("/etc/")}"', keys)
 
 
 class Stage1Tests(unittest.TestCase):

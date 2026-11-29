@@ -7,8 +7,10 @@ import hashlib
 import io
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from overpressure import REPO, kernelpin
 from overpressure.linux import IMAGE_OVERRIDE
@@ -180,6 +182,22 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(text, "source")
             self.assertEqual(len(opener.asked), 1)
             self.assertTrue((Path(tmp) / pin.commit / "drivers/x.c").is_file())
+
+    def test_without_an_opener_overpressures_web_reads_it_once(self):
+        asked = []
+
+        def read(url: str, timeout: float) -> bytes:
+            asked.append((url, timeout))
+            return b"source"
+
+        pin = pin_of({})
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(kernelpin, "web", types.SimpleNamespace(read=read)),
+        ):
+            for _ in range(2):
+                self.assertEqual(kernelpin.source_file("drivers/x.c", pin, cache=Path(tmp)), "source")
+        self.assertEqual(asked, [(pin.source_url("drivers/x.c"), 60)])
 
 
 if __name__ == "__main__":

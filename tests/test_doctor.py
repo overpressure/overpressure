@@ -284,7 +284,9 @@ class DeviceChecksTests(unittest.TestCase):
         self.assertEqual((found["adb"].status, found["fastboot"].status), (doctor.OK, doctor.MISSING))
         self.assertIn("EXAMPLE_PLATFORM_TOOLS", found["fastboot"].fix)
         self.assertEqual(doctor.ncm_checks(host, s)[0].detail, "pyusb 1.3.1")
-        self.assertEqual(doctor.ncm_checks(FakeHost(platform="win32"), s)[0].status, doctor.MISSING)
+        missing = doctor.ncm_checks(FakeHost(platform="win32"), s)[0]
+        self.assertEqual(missing.status, doctor.MISSING)
+        self.assertIn("UsbDk", missing.fix)
         self.assertEqual(doctor.ncm_checks(FakeHost(platform="linux"), s), [])
         with mock.patch.object(localconfig.importlib.util, "find_spec", return_value=None):
             self.assertIn(

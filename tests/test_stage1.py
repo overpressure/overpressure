@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Unlicense
-"""overpressure.stage1: the kernel arguments, the repacked stock image and the overlay."""
+"""overpressure.stage1: the kernel arguments, the repacked stock image, the overlay and the test boot image."""
 
 import gzip
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from overpressure import bootimg, cpio, stage1
 
@@ -48,6 +50,45 @@ class Stage1Tests(unittest.TestCase):
             self.assertEqual(tool.mode & 0o777, 0o755)
             self.assertEqual(conf.mode & 0o777, 0o644)
             self.assertIsNone(tree.get(".gitkeep"))
+
+
+class PrepareImageTests(unittest.TestCase):
+    """The acceptance runner's test boot image: the stage-1 image with a run's key, ID and deadlines."""
+
+    INFO: ClassVar[dict] = {"kernel": "Linux version 4.19.81 test", "stock": "test"}
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        tree = cpio.Tree()
+        tree.add_file("etc/overpressure/build-info", json.dumps(self.INFO).encode())
+        tree.add_file("init", b"#!/bin/sh\n", 0o755)
+        tree.add_file("usr/libexec/overpressure/recovery-watch", b"#!/bin/sh\n", 0o755)
+        tree.add_file("etc/inittab", b"::respawn:/usr/libexec/overpressure/svc recovery-watch\n")
+        tree.mkdir("root", 0o700)
+        self.stage1 = bootimg.BootImage(2, 4096, b"kernel", gzip.compress(tree.to_cpio()), dtb=b"dtb")
+        self.source = self.folder / "stage1.img"
+        self.source.write_bytes(self.stage1.pack())
+
+    def test_image_contains_only_expected_instrumentation(self):
+        result = stage1.prepare_image(self.source, self.folder, "nonce", b"ssh-ed25519 TEST")
+        image = bootimg.parse((self.folder / "test-boot.img").read_bytes())
+        entries = dict(cpio.read_cpio(gzip.decompress(image.ramdisk)))
+        self.assertEqual(image.kernel, b"kernel")
+        self.assertEqual(image.dtb, b"dtb")
+        self.assertIn("overpressure.test_run=nonce", image.full_cmdline)
+        self.assertEqual(entries["root/.ssh/authorized_keys"].data, b"ssh-ed25519 TEST\n")
+        self.assertEqual(entries["root/.ssh/authorized_keys"].mode & 0o777, 0o600)
+        self.assertEqual(result["build_info"], self.INFO)
+
+    def test_rejects_writable_and_qemu_images(self):
+        original = bootimg.parse(self.source.read_bytes())
+        variant = self.folder / "variant.img"
+        for option in ("overpressure.rw=1", "overpressure.rw", "overpressure.selftest=1", "overpressure.selftest"):
+            variant.write_bytes(original.with_cmdline(option).pack())
+            with self.subTest(option), self.assertRaises(ValueError):
+                stage1.prepare_image(variant, self.folder, "nonce", b"ssh-ed25519 TEST")
 
 
 if __name__ == "__main__":
