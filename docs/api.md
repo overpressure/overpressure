@@ -36,6 +36,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`kernelpin`](#kernelpin) | a headset's pin of overpressure/linux and its contracts, since 1.7 |
 | [`localconfig`](#localconfig) | a headset's settings in .env |
 | [`lp`](#lp) | dynamic partitions: super's logical partitions, a new layout's metadata |
+| [`maintenance`](#maintenance) | a headset's own systems and USB modes, the executor's side, 1.16 |
 | [`ota`](#ota) | a vendor's OTA: boot images and partitions, pinned members |
 | [`pacman`](#pacman) | pacman's repositories on any host, since 1.7 |
 | [`payload`](#payload) | Android A/B OTA payloads |
@@ -856,6 +857,113 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `name: str = "super"`
 - `op_list(text: str) -> tuple[str, int, list[tuple[str, int]]]`: Return a full OTA's dynamic_partitions_op_list as its group, the group's maximum and its partitions' sizes.
 - `build(layout: Layout, group: str, maximum: int, sizes: list[tuple[str, int]]) -> tuple[bytes, dict[str, tuple[Extent, ...]]]`: Lay out @p sizes (name, bytes, in order) in one group and return super's metadata region and the extents.
+
+## maintenance
+
+`overpressure.api.v1.maintenance`: a headset's own systems and USB modes, the executor's side, 1.16 ([source](../overpressure/maintenance.py)).
+
+- `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
+- `REACH_SECONDS = 60.0`
+- `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
+- `INSTALL_ID = "/etc/overpressure/install-id"`: The installed system's identity file (on the data partition, overpressure-install keys).
+- `PART_MARK = "overpressure.part="`: Command-line word naming the partition a maintenance image was written for (overpressure.part=recovery).
+- `BOOT_ID = "/proc/sys/kernel/random/boot_id"`: This boot's random ID: a reboot is over once another one answers.
+- `INSTALLED_PROOF`: What the installed system shows: PID 1's name, its install ID and the SoC serial.
+- `PREFIX_BYTES = 1 << 20`: The start of an image that tells whether a partition may hold it (write_partition).
+- `BUILD_SECONDS = 7200`: How long the headset's build may take, and the headset's loopback port where this PC's connection is meanwhile: a SOCKS proxy (ssh -R).
+- `PROXY_PORT = 1080`
+- `DOWNLOAD_HOSTS`: What a headset's build downloads from, through this PC: the project's releases, Holo, the Frame's packages.
+- `BATTERY = "/sys/class/power_supply/battery"`: The battery as overpressure's systems show it; below MIN_WRITE_PERCENT an install or a restore starts only on a charging battery: a headset that switches off halfway is recoverable, the write is lost.
+- `MIN_WRITE_PERCENT = 20`
+- `MAINTENANCE_IMAGE = "dev-recovery.img"`: The maintenance image a headset's image step makes in its work folder, and its record (recovery_sha256).
+- `MAINTENANCE_RECORD = "dev-image.json"`
+- `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
+- class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems (since 1.16): what overpressure's runtime holds as its values.
+  - `stock: str`: its maker's system in words ("PICO OS")
+  - `image_prefix: str`: PREFIX in its userspace/build.sh: PREFIX-system.img, PREFIX-userspace.manifest.json
+  - `headset_dir: str`: its folder in the build tree, as the build reads it ("devices/phoenix")
+  - `build_tree: tuple[str, ...]`: what its build reads: overpressure's paths, then its own under headset_dir
+  - `host: str = "172.16.42.1"`: its address on the USB link (OP_IP)
+  - `installer: str = "overpressure-install"`: the maintenance system's writer
+  - `reboot: str = "reboot"`: the maintenance system's restart program (OP_REBOOT)
+  - `session_unit: str = ""`: the installed system's session, stopped while it builds
+  - `data_part: str = "userdata"`
+  - `data_label: str = "overpressure-data"`
+  - `wipe_parts: tuple[str, ...] = ("userdata", "metadata")`: what the way back wipes
+  - `run_id: str = "dev-loop"`: the install ID it writes, as its maintenance image's run
+  - `download_hosts: tuple[str, ...] = DOWNLOAD_HOSTS`
+  - property `codename(self) -> str`: Return the headset's codename: its folder's name.
+  - property `build_dir(self) -> str`: Return where the headset builds its own system: its data partition's /var/tmp.
+- class `UnreachableError(RuntimeError, process.Final)`: The headset answers over USB neither in its maker's system, in fastboot nor in its own; the message says why.
+- `unanswered(stock: str, host: str, *, linux: bool | None = None) -> str`: Return why the headset cannot be restarted into fastboot, and what to check, in the owner's words.
+- `unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]`: Return the hosts of @p urls this PC gets no answer from, each with why.
+- class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
+  - `s: S`
+  - `clock: Timing`
+  - `usb_modes: Sequence[UsbMode] = ()`: Its USB modes (usbaccess), and the one of its bootloader.
+  - `fastboot_mode: UsbMode | None = None`
+  - `profile: Profile`
+  - `run(self, argv: list, timeout: float = 60, *, stdin: int | IO[bytes] | None = None, check: bool = True) -> str`: Run @p argv; return its output (the headset's class does).
+  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Retry @p operation until it returns, for up to @p seconds (the headset's class does).
+  - `release_adb(self) -> None`: Stop the adb server, which on Linux holds a headset in fastboot (the headset's class may).
+  - `before_leaving_stock(self) -> None`: Wait until the maker's system may be left, before its restart into the bootloader (a headset's own).
+  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers (Maintenance).
+  - `ssh_reboot(self, command: str) -> None`: Restart the headset through its own system (Maintenance).
+  - `in_fastboot(self) -> bool`: Tell whether fastboot lists the configured headset now.
+  - `fastboot_listed(self) -> bool`: Tell whether fastboot lists the headset now, by its whole serial.
+  - `start_from_fastboot(self) -> bool`: Start the headset's normal boot when it waits in fastboot; tell whether it did.
+  - `learn_fastboot_serial(self, serial: str) -> None`: Take @p serial, the one device in fastboot, as the headset's; the installer also writes it to .env.
+  - `fastboot(self, *words: str | Path, timeout: float = 60) -> str`: Run fastboot on the configured headset; return its output. Without its serial it refuses.
+  - `to_fastboot(self) -> None`: From the maker's system (ADB, once before_leaving_stock allows) or our own (SSH) into the bootloader.
+- class `Maintenance[S: DeviceSettings](Modes[S])`: A headset's own systems over its USB link: SSH, the waits for them, the install, the build, the way back.
+  - `work: Path`: this computer's key, known hosts, images and records for the headset
+  - `out: Path`: the data root's out/: where the headset's build manifest goes
+  - `authenticate(self) -> None`: Refuse an SSH endpoint that is not this headset's maintenance system; mark it authenticated.
+  - `same_headset(self, serial: str) -> bool`: Tell whether the SoC serial the installed system shows is this headset's.
+  - `partition_size(self, name: str) -> int`: Return the size of partition @p name, as the headset's backup has it.
+  - `prepare_stock(self) -> str`: Make the archive of the stock system's files (work/stock-files.tar.gz); return its manifest's SHA-256.
+  - `before_login(self) -> None`: Do what the maintenance system's link needs before a login (a headset's own, after a start).
+  - `link_retry(self) -> None`: Do what the link needs when nothing answered for a while after a restart (a headset's own).
+  - `check_before_install(self) -> None`: Refuse an install on what the headset's running maintenance system shows (a headset's own).
+  - `installed_started(self) -> None`: Record what the installed system that answers now was built from (a headset's own).
+  - `build_epoch(self) -> int`: Return the build's time, SOURCE_DATE_EPOCH (the headset's commit's).
+  - `build_commit(self) -> str`: Return the headset's commit as the build records it.
+  - `headset_folder(self) -> Path`: Return the headset's folder on this computer (its tooling's parent): what Profile.headset_dir stands for.
+  - `build_source(self, name: str) -> Path`: Return where the build tree's NAME is here: the headset's in its folder, overpressure's in CODE.
+  - `prefetch_cache(self) -> Path`: Return this computer's copy of the headset's downloads (prefetch), laid out as its build folder.
+  - `owner_key(self) -> tuple[Path | None, str]`: Return the owner's own public key file (None: none), and the settings key that names it.
+  - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
+  - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
+  - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
+  - `answers(self) -> bool`: Tell whether the headset's own system (stage 1 or the installed system) answers over SSH now.
+  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers over SSH, for a restart through it.
+  - `installed_running(self) -> bool`: Tell whether the installed system answers over SSH now: its first process is systemd (stage 1's is not).
+  - `enrolled_keys(self) -> bytes`: Return the installed system's authorized_keys.
+  - `write_keys(self) -> None`: Write the enrolled keys and the install ID to the data partition (the installer keys).
+  - `write_stock(self, want: str | None = None) -> None`: Write the stock system's files to the data partition (the installer's stock) unless it holds them already.
+  - `connect(self, *, flashed: bool = True) -> str`: Log in to the running stage 1; return the partition it started from, checked by readback.
+  - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running stage 1.
+  - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
+  - static `image_record(image: Path) -> dict | None`: Return what build-system-image.sh recorded of @p image (IMAGE.json), when only its compressed copy is kept.
+  - classmethod `image_there(cls, image: Path) -> bool`: Tell whether @p image can be written: the image itself, or its compressed copy and record.
+  - static `stream_size(image: Path) -> int`: Return the bytes write_partition sends for @p image: its compressed copy's, when the build made one.
+  - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None, *, from_data: dict | None = None) -> None`: Stream an image to boot or super through the maintenance stage 1 (the installer).
+  - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
+  - `prefetched(self, *, stage1: bool, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache) its build folder lacks.
+  - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
+  - `build_on_headset(self, *, stage1: bool, packages: Path | None = None) -> dict`: Build the system on the headset itself.
+  - `install_inputs(self, system: Path, boot: Path, *, on_headset: bool, format_data: bool, packages: Path | None = None) -> dict | None`: Check the install's images; with @p on_headset, the record of what the installed system built.
+  - `format_userdata(self, *, always: bool) -> None`: Format userdata from the maintenance stage 1 when it holds no data yet, or @p always.
+  - `install(self, system: Path, *, format_data: bool = False, boot: Path | None = None, on_headset: bool = False, packages: Path | None = None) -> None`: Install from the maintenance stage 1, then start the installed system.
+  - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
+  - `normal(self) -> None`: From the maintenance stage 1 into the installed system: clear the recovery request.
+  - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).
+  - `recovery(self) -> None`: Start the maintenance stage 1, which then stays until "dev normal".
+  - `wait_installed(self, previous_boot: str = "") -> None`: Wait for the installed system's systemd, reached over the USB link.
+  - `boot_id(self) -> str`: Return the running boot's random ID.
+  - `started(self, previous_boot: str = "") -> str`: Return what started after a reboot of an installed headset.
+  - `wipe_data(self) -> None`: Wipe the data partitions (Profile.wipe_parts), then clear misc's recovery request (a restore's data part).
+  - `maintenance_running(self) -> bool`: Tell whether this computer's maintenance stage 1 answers now, started from recovery and authenticated.
 
 ## ota
 
