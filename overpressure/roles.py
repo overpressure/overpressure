@@ -17,9 +17,9 @@ import sys
 import uuid
 from typing import TYPE_CHECKING, ClassVar
 
-from . import REPO, android, doctor, qualcomm, runner, ssh, tools, usbaccess, wifi
+from . import REPO, android, doctor, install, process, qualcomm, runner, ssh, tools, usbaccess, wifi
 from . import backup as backups
-from .install import Ask, Context, Failed, Task
+from .install import Ask, Context, Failed, Task, replug_until
 from .process import until
 
 if TYPE_CHECKING:
@@ -57,6 +57,13 @@ LINK_LOST_WHERE = (
     "The USB link to the headset dropped during the backup; nothing was written to it. Restart it, plug it in "
     "directly (no hub), then start the installer again: the backup goes on where it stopped."
 )
+#: What the restore's maintenance task remembers of where it found the headset: the stock system ran (its writes
+#: are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL);
+#: and what the stock bootloader's first write records.
+STOCK_RAN = "pico-os"
+STOCK_STUCK = "pico-os-stuck"
+EDL_ONLY = "edl"
+BOOTLOADER_WRITTEN = "written"
 #: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
 OWNER_KEY = "owner-key.pub"
 
@@ -97,6 +104,18 @@ class Roles[S: DeviceSettings]:
     EDL_WHERE: ClassVar[str] = EDL_WHERE
     STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE
     LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE
+    #: The restore's ask to plug in, what it tells of a headset an install left early, one that cannot start the
+    #: stock system and one in EDL mode only; the ask to enter EDL mode by hand; how long it waits for each.
+    RESTORE_PLUG_IN: ClassVar[Ask | None] = None
+    STOPPED_EARLY: ClassVar[str] = (
+        "The install stopped before it wrote the maintenance system: only the bootloader goes back."
+    )
+    STUCK: ClassVar[str] = "The headset cannot start the stock system: its stock bootloader goes back first, over EDL."
+    EDL_RESTORE: ClassVar[str] = "The headset is in EDL mode: the whole backup goes back over EDL."
+    EDL_BY_HAND: ClassVar[Ask | None] = None
+    LEAVE_FASTBOOT_SECONDS: ClassVar[float] = 30
+    BACK_IN_FASTBOOT_SECONDS: ClassVar[float] = 120
+    EDL_SECONDS: ClassVar[float] = 180
 
     newer = staticmethod(newer)
 
@@ -518,3 +537,131 @@ class Roles[S: DeviceSettings]:
         except (OSError, ValueError, KeyError):
             return False
         return qualcomm.unfinished(settings.path("backup")) == identity
+
+    # -- the way back to the stock system --------------------------------------------------------------
+    def stock_running(self, ctx: Context) -> bool:
+        """Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already."""
+        settings = ctx.settings(self.settings_class)
+        rows = android.device_rows(ctx.output([settings.tool("adb"), "devices"], 30, check=False), ("device",))
+        return bool(settings.adb_serial) and settings.adb_serial in rows
+
+    def restore_maintenance(self, ctx: Context) -> None:
+        """Start the maintenance system from wherever the headset is, for the restore's writes (dev recovery).
+
+        A headset that runs the stock system already has its stock system: the restore's writes are skipped
+        (STOCK_RAN). One whose install stopped before its maintenance system still has the stock system's: only the
+        stock bootloader goes back. One in EDL mode otherwise, where no bootloader starts any more, gets the whole
+        backup over EDL (EDL_ONLY). Any other is taken to carry the installed system, also where another
+        computer installed it.
+        """
+        if self.RESTORE_PLUG_IN is not None:
+            ctx.ask(self.RESTORE_PLUG_IN)
+        if self.stock_running(ctx):
+            ctx.note(f"{self.STOCK} runs on the headset already: only its bootloader is left.")
+            ctx.remember(STOCK_RAN)
+            return
+        if self.install_stopped_early():
+            ctx.note(self.STOPPED_EARLY)
+            dev = self.client(ctx)
+            stuck = self.edl_count() == 1 or (dev.start_from_fastboot() and self.back_in_fastboot(ctx, dev))
+            ctx.remember(STOCK_STUCK if stuck else STOCK_RAN)
+            if stuck:
+                ctx.note(self.STUCK)
+            return
+        if self.edl_count() == 1:
+            ctx.note(self.EDL_RESTORE)
+            ctx.remember(EDL_ONLY)
+            return
+        ctx.remember("")
+        self.client(ctx).recovery()
+
+    def back_in_fastboot(self, ctx: Context, dev: Maintenance) -> bool:
+        """Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
+
+        It leaves fastboot to start; within BACK_IN_FASTBOOT_SECONDS it is back there (it cannot start the stock
+        system), or the stock system answers on adb, or neither (its setup, without USB debugging yet): then it starts.
+        """
+
+        def listed() -> bool:
+            dev.release_adb()  # Linux: an adb server can hold the headset in fastboot, which then is not listed
+            return dev.fastboot_listed()
+
+        until = ctx.clock.monotonic() + self.LEAVE_FASTBOOT_SECONDS
+        while listed():
+            if ctx.clock.monotonic() >= until:
+                return True  # it never left
+            ctx.clock.sleep(2)
+        until = ctx.clock.monotonic() + self.BACK_IN_FASTBOOT_SECONDS
+        while ctx.clock.monotonic() < until:
+            ctx.clock.sleep(5)
+            if self.stock_running(ctx):
+                return False
+            if listed():
+                return True
+        return False
+
+    def edl_by_hand(self, ctx: Context) -> None:
+        """Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it."""
+        if self.edl_count() == 1:
+            return
+
+        def in_edl() -> None:
+            if self.edl_count() != 1:
+                msg = "the headset is not the one device in EDL mode"
+                raise RuntimeError(msg)
+
+        if self.EDL_BY_HAND is None:
+            msg = "the headset's plan names no EDL_BY_HAND instruction"
+            raise RuntimeError(msg)
+        try:
+            ctx.instruct_until(self.EDL_BY_HAND, "EDL mode", self.EDL_SECONDS, in_edl)
+        except process.Final:
+            raise
+        except RuntimeError:
+            replug_until(ctx, "EDL mode", self.EDL_SECONDS, in_edl)
+
+    def install_stopped_early(self) -> bool:
+        """Tell whether this computer's install stopped before it wrote the maintenance system, and none finished.
+
+        Then the headset still has the stock system's own system, boot and recovery: the engineering bootloader and the
+        unlock are all an install wrote before that step. Without such a record the headset is taken to carry
+        the installed system, as one another computer installed would.
+        """
+        records = self.root / "out" / "install"
+        codename = self.headset.info.codename
+        if install.installed_release(codename, records):
+            return False
+        try:
+            state = json.loads(
+                (install.workflow_folder(records, codename, install.INSTALL) / install.STATE).read_text(
+                    encoding="utf-8"
+                )
+            )
+        except (OSError, ValueError):
+            return False
+        tasks = state.get("tasks") if isinstance(state, dict) else None
+        if not isinstance(tasks, dict) or not tasks:
+            return False
+        flash = tasks.get("flash")
+        return not (isinstance(flash, dict) and flash.get("status") in install.COMPLETE)
+
+    def maintenance_done(self, ctx: Context) -> bool:
+        """Tell whether the restore needs no maintenance system (done, or the stock system is there) or one runs."""
+        if ctx.completed("recovery") or ctx.recall("maintenance") in (STOCK_RAN, STOCK_STUCK, EDL_ONLY):
+            return True
+        return self.link(ctx).maintenance_running()
+
+    def restore_part(self, part: str) -> Callable[[Context], None]:
+        """Return the task that writes the restore's @p part from the backup (dev restore --only PART)."""
+
+        def run(ctx: Context) -> None:
+            if part == "recovery":  # into fastboot here, where the wait can ask for a replug
+                self.client(ctx).to_fastboot()
+            ctx.run([*self.argv(ctx, "restore"), "--installed", "--only", part])
+
+        return run
+
+    @staticmethod
+    def restore_written(part: str) -> Callable[[Context], bool]:
+        """Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL)."""
+        return lambda ctx: ctx.completed(part) or ctx.recall("maintenance") in (STOCK_RAN, STOCK_STUCK, EDL_ONLY)
