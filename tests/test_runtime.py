@@ -82,7 +82,9 @@ class LibraryTests(unittest.TestCase):
         for name in ("OP_USB_PRODUCT", "OP_REBOOT", "OP_PROBE", "OP_DATA_PART", "OP_DATA_LABEL", "OP_DATA_MARKER"):
             self.assertIn(name, values)
         self.assertEqual(values["OP_REBOOT"], "reboot")
-        self.assertEqual(values["OP_PROBE"], "true")
+        # The runtime's own probe, which the status page and the login banner name too.
+        self.assertEqual(values["OP_PROBE"], "overpressure-probe")
+        self.assertTrue((RUNTIME / "usr/bin" / values["OP_PROBE"]).is_file())
 
     def test_the_headsets_values_come_after_the_defaults(self) -> None:
         lib = text(LIB / "lib.sh")

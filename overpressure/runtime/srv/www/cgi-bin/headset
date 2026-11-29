@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: Unlicense
+# The headset's values for the status page: its system's name, its stock system and its address on the link.
+. /usr/libexec/overpressure/lib.sh
+printf 'Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+printf 'name=%s\nstock=%s\nip=%s\n' "$OP_USB_PRODUCT" "$OP_STOCK" "$OP_IP"
