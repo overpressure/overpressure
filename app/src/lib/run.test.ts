@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: Unlicense
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "./protocol";
-import { LOG_LINES, apply, duration, initial, overall, runLeft, stageStatus, when } from "./run";
+import {
+  LOG_LINES,
+  apply,
+  clock,
+  duration,
+  elapsed,
+  initial,
+  overall,
+  runLeft,
+  stageStatus,
+  when,
+} from "./run";
 
 const RUN = "run-1";
 
@@ -12,7 +23,14 @@ function plan(): RunEvent {
     headset: { codename: "phoenix", name: "PICO 4" },
     workflow: "install",
     stages: [
-      { id: "a", title: "A", summary: "", tasks: [{ id: "a1", title: "A1", estimate: "", seconds: null, writes: false }] },
+      {
+        id: "a",
+        title: "A",
+        summary: "",
+        tasks: [
+          { id: "a1", title: "A1", estimate: "", seconds: null, writes: false },
+        ],
+      },
       {
         id: "b",
         title: "B",
@@ -38,25 +56,89 @@ describe("a run's state", () => {
     apply(state, parted);
     const task = state.stages[1]!.tasks[0]!;
     expect([task.part, task.partFraction]).toEqual([0, null]);
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.125, text: "sending", part: 0, part_fraction: 0.5 });
-    expect([task.part, task.partFraction, task.fraction]).toEqual([0, 0.5, 0.125]);
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.25, text: "building", part: 1, part_fraction: null });
-    expect([task.part, task.partFraction, task.fraction, task.progress]).toEqual([1, null, 0.25, "building"]);
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "b",
+      task: "b1",
+      status: "running",
+    });
+    apply(state, {
+      run: RUN,
+      event: "progress",
+      task: "b1",
+      fraction: 0.125,
+      text: "sending",
+      part: 0,
+      part_fraction: 0.5,
+    });
+    expect([task.part, task.partFraction, task.fraction]).toEqual([
+      0, 0.5, 0.125,
+    ]);
+    apply(state, {
+      run: RUN,
+      event: "progress",
+      task: "b1",
+      fraction: 0.25,
+      text: "building",
+      part: 1,
+      part_fraction: null,
+    });
+    expect([
+      task.part,
+      task.partFraction,
+      task.fraction,
+      task.progress,
+    ]).toEqual([1, null, 0.25, "building"]);
     // Running again: from its first part.
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "b",
+      task: "b1",
+      status: "running",
+    });
     expect([task.part, task.partFraction]).toEqual([0, null]);
   });
 
   it("shows an instruction until the engine says it is done, and never after the end", () => {
     const state = initial(RUN);
     apply(state, plan());
-    apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", title: "Plug it in again", text: "Unplug it." });
-    expect(state.instruct).toEqual({ id: "replug", title: "Plug it in again", text: "Unplug it." });
-    apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", done: true });
+    apply(state, {
+      run: RUN,
+      event: "instruct",
+      id: "replug",
+      task: "a1",
+      title: "Plug it in again",
+      text: "Unplug it.",
+    });
+    expect(state.instruct).toEqual({
+      id: "replug",
+      title: "Plug it in again",
+      text: "Unplug it.",
+    });
+    apply(state, {
+      run: RUN,
+      event: "instruct",
+      id: "replug",
+      task: "a1",
+      done: true,
+    });
     expect(state.instruct).toBeNull();
-    apply(state, { run: RUN, event: "instruct", id: "edl", task: "a1", title: "EDL", text: "Hold both." });
-    apply(state, { run: RUN, event: "finished", status: "stopped", task: "a1" });
+    apply(state, {
+      run: RUN,
+      event: "instruct",
+      id: "edl",
+      task: "a1",
+      title: "EDL",
+      text: "Hold both.",
+    });
+    apply(state, {
+      run: RUN,
+      event: "finished",
+      status: "stopped",
+      task: "a1",
+    });
     expect(state.instruct).toBeNull();
   });
 
@@ -71,9 +153,27 @@ describe("a run's state", () => {
   it("counts each stage as an equal part, a running task by its reported fraction", () => {
     const state = initial(RUN);
     apply(state, plan());
-    apply(state, { run: RUN, event: "task", stage: "a", task: "a1", status: "done" });
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.5, text: "half" });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "a",
+      task: "a1",
+      status: "done",
+    });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "b",
+      task: "b1",
+      status: "running",
+    });
+    apply(state, {
+      run: RUN,
+      event: "progress",
+      task: "b1",
+      fraction: 0.5,
+      text: "half",
+    });
     const now = overall(state);
     expect(now.fraction).toBeCloseTo(0.5 + 0.5 * 0.25);
     expect(now.stage).toBe(1);
@@ -84,8 +184,20 @@ describe("a run's state", () => {
   it("does not count a running task without a fraction", () => {
     const state = initial(RUN);
     apply(state, plan());
-    apply(state, { run: RUN, event: "task", stage: "a", task: "a1", status: "running" });
-    apply(state, { run: RUN, event: "progress", task: "a1", fraction: null, text: "part 3" });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "a",
+      task: "a1",
+      status: "running",
+    });
+    apply(state, {
+      run: RUN,
+      event: "progress",
+      task: "a1",
+      fraction: null,
+      text: "part 3",
+    });
     expect(overall(state).fraction).toBe(0);
     expect(overall(state).task?.progress).toBe("part 3");
   });
@@ -93,9 +205,35 @@ describe("a run's state", () => {
   it("ignores another run's events and keeps the last log lines", () => {
     const state = initial(RUN);
     apply(state, { run: "run-2", event: "log", task: "x", line: "other" });
-    for (let n = 0; n < LOG_LINES + 10; n++) apply(state, { run: RUN, event: "log", task: "x", line: `l${n}` });
+    for (let n = 0; n < LOG_LINES + 10; n++)
+      apply(state, { run: RUN, event: "log", task: "x", line: `l${n}` });
     expect(state.log).toHaveLength(LOG_LINES);
-    expect(state.log[0]).toBe("l10");
+    expect(state.log[0]).toMatch(/^\d\d:\d\d:\d\d  l10$/);
+  });
+
+  it("stamps each log line with the engine's time and starts the clock at the plan", () => {
+    const state = initial(RUN);
+    const at = new Date(2026, 10, 29, 21, 4, 7).getTime();
+    apply(state, {
+      run: RUN,
+      event: "log",
+      task: "x",
+      line: "hello",
+      time: at / 1000,
+    });
+    expect(state.log[0]).toBe("21:04:07  hello");
+    expect(clock(at)).toBe("21:04:07");
+    apply(state, {
+      run: RUN,
+      time: at / 1000,
+      event: "plan",
+      headset: { codename: "c", name: "C" },
+      workflow: "w",
+      stages: [],
+    });
+    expect(state.started).toBe(at);
+    expect(elapsed(247_000)).toBe("4:07");
+    expect(elapsed(3_753_000)).toBe("1:02:33");
   });
 
   it("clears the ask when the run finishes", () => {
@@ -110,7 +248,12 @@ describe("a run's state", () => {
       accept: "Yes",
       decline: "No",
     });
-    apply(state, { run: RUN, event: "finished", status: "stopped", task: null });
+    apply(state, {
+      run: RUN,
+      event: "finished",
+      status: "stopped",
+      task: null,
+    });
     expect(state.ask).toBeNull();
     expect(state.finished?.status).toBe("stopped");
   });
@@ -126,9 +269,27 @@ describe("the time a run has left", () => {
     timed.stages[1]!.tasks[1]!.seconds = 60;
     apply(state, timed);
     expect(runLeft(state)).toEqual({ seconds: 780 });
-    apply(state, { run: RUN, event: "task", stage: "a", task: "a1", status: "done" });
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.5, text: "writing" });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "a",
+      task: "a1",
+      status: "done",
+    });
+    apply(state, {
+      run: RUN,
+      event: "task",
+      stage: "b",
+      task: "b1",
+      status: "running",
+    });
+    apply(state, {
+      run: RUN,
+      event: "progress",
+      task: "b1",
+      fraction: 0.5,
+      text: "writing",
+    });
     expect(runLeft(state)).toEqual({ seconds: 360 });
     expect(duration(runLeft(state))).toBe("about 6 min");
   });
@@ -152,7 +313,8 @@ describe("the time a run has left", () => {
 describe("when", () => {
   const now = new Date(2026, 10, 28, 15, 0);
   const at = (d: Date) => d.toISOString();
-  const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = (d: Date) =>
+    d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   it("says today, yesterday, or the date, with the time", () => {
     const today = new Date(2026, 10, 28, 9, 5);

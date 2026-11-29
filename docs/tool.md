@@ -468,8 +468,8 @@ the plan). A headset without one has no installer (exit status 2). The engine is
 
 ### Events
 
-With `--json` every line on stdout is one JSON object; whatever a child program prints arrives in a `log`
-event. Texts are plain words for the owner; stack traces go to the task's log file.
+With `--json` every line on stdout is one JSON object, each with its `time` (seconds since the epoch); whatever a
+child program prints arrives in a `log` event. Texts are plain words for the owner; stack traces go to the task's log file.
 
 | Event | Fields | When |
 | --- | --- | --- |

@@ -34,6 +34,8 @@ export interface RunState {
   /** Something the owner does with the headset now, whose end the run sees by itself: no answer needed. */
   instruct: { id: string; title: string; text: string } | null;
   log: string[];
+  /** When the run started (ms since the epoch: its plan event's time, else when this app saw it); null before. */
+  started: number | null;
   finished: Finished | null;
   exited: boolean;
 }
@@ -48,6 +50,7 @@ export function initial(run: string): RunState {
     ask: null,
     instruct: null,
     log: [],
+    started: null,
     finished: null,
     exited: false,
   };
@@ -61,8 +64,18 @@ function findTask(state: RunState, id: string): TaskState | undefined {
   return undefined;
 }
 
-function addLog(state: RunState, line: string): void {
-  state.log.push(line);
+/** The event's time (the engine's, seconds; since 1.16) as ms, else now. */
+function eventTime(event: { time?: number }): number {
+  return typeof event.time === "number" ? event.time * 1000 : Date.now();
+}
+
+/** A log line's time of day, as the owner's clock shows it: "21:04:07". */
+export function clock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+}
+
+function addLog(state: RunState, line: string, at: number): void {
+  state.log.push(`${clock(at)}  ${line}`);
   if (state.log.length > LOG_LINES) state.log.splice(0, state.log.length - LOG_LINES);
 }
 
@@ -71,6 +84,7 @@ export function apply(state: RunState, event: RunEvent): void {
   if (event.run !== state.run) return;
   switch (event.event) {
     case "plan":
+      state.started = eventTime(event);
       state.workflow = event.workflow;
       state.headset = event.headset.name;
       state.stages = event.stages.map((s) => ({
@@ -111,10 +125,10 @@ export function apply(state: RunState, event: RunEvent): void {
       break;
     }
     case "log":
-      addLog(state, event.line);
+      addLog(state, event.line, eventTime(event));
       break;
     case "output":
-      addLog(state, event.line);
+      addLog(state, event.line, eventTime(event));
       break;
     case "note":
       state.notes.push({ task: event.task, level: event.level, text: event.text });
@@ -222,6 +236,15 @@ export function when(at: string, now: Date = new Date()): string {
 }
 
 /** A time in words: "under a minute", "about 6 min", "about 1 h 20 min"; "" for nothing known. */
+/** How long a run has been going, as a clock: "4:07", "1:02:33". */
+export function elapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
 export function duration(left: Left): string {
   const { seconds } = left;
   if (seconds <= 0) return "";

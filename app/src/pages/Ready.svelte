@@ -54,6 +54,7 @@
     ask: null,
     instruct: null,
     log: [],
+    started: null,
     finished: null,
     exited: false,
   });

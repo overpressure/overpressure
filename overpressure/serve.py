@@ -658,6 +658,8 @@ class Server:
                     "checkout": self.checkout(codename),
                     "channel": str(record.get("channel") or ""),
                     "branch": catalogue.preview_branch(record) if catalogue.is_preview(record) else "",
+                    # The downloaded support's commit, short (its headset.json): a branch's moves with each download.
+                    "commit": str(headsets.manifest(self.root / "devices" / codename).get("commit") or "")[:7],
                     "pinned": bool(record.get("pinned")),
                     "refused": self.registry.refused.get(codename, ""),
                     "workflows": self.workflows(headset) if headset is not None else [],
