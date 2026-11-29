@@ -93,6 +93,11 @@ in_host() {
 		${ALL_PROXY:+ALL_PROXY="$ALL_PROXY"} "$@"
 }
 
+# The pinned overpressure/packages: the build's, and the headset's hooks' (before_build fetches from it).
+field() { sed -n "s/^ *\"$1\": *\"\([^\"]*\)\".*/\1/p" "$headset/userspace/packages.json"; }
+repository=$(field repository) commit=$(field commit)
+[ -n "$repository" ] && [ ${#commit} = 40 ] || die "no packages pin in $src"
+
 # The system's file system from a finished build, on its partition: the build host and the image root are there.
 if [ -n "$system" ]; then
 	[ -f "$host/.overpressure-host" ] || die "no build host in $base: build first"
@@ -121,9 +126,6 @@ if [ -d "$src/prefetch" ]; then
 fi
 
 # The Holo snapshot the pinned overpressure/packages builds in (its build/packages.sh).
-field() { sed -n "s/^ *\"$1\": *\"\([^\"]*\)\".*/\1/p" "$headset/userspace/packages.json"; }
-repository=$(field repository) commit=$(field commit)
-[ -n "$repository" ] && [ ${#commit} = 40 ] || die "no packages pin in $src"
 if [ -s "$base/downloads/packages-$commit.sh" ]; then
 	cp "$base/downloads/packages-$commit.sh" "$base/packages.sh"
 else
