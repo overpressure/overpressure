@@ -404,7 +404,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `window_check() -> Check`: Return that no window toolkit is needed: the app draws its own (kept for headset interface 1, unused).
 - `PACKAGE_FIX`: The pinned packages (pyproject.toml) and what works without them.
 - `package_checks(host: Host) -> list[Check]`: Check the pinned Python packages: brotli for the stock OTA, pyusb with libusb for EDL devices, truststore.
-- `host_checks(host: Host) -> list[Check]`: Return the checks every headset's workflow shares.
+- `host_checks(host: Host, *, builds: bool = True) -> list[Check]`: Return the checks every headset's workflow shares; @p builds False leaves out the build container's.
 - `ENGINE = "Docker or Podman"`: The one fix for the builds' engine, whichever the owner picks and however it runs its containers.
 - `ENGINE_FIX`
 - `BINFMT_FIX`
@@ -413,7 +413,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `engine_memory(info: str) -> int | None`: Return the engine's memory in bytes from its info output, or None when it names none.
 - `BINFMT_PROBE`: The aarch64 handler by its ELF magic, whatever it is named, with its flags; the engine's architecture.
 - `container_checks(host: Host) -> list[Check]`: Check the build container, for builds on this computer: Docker or Podman answers, its image, the handler.
-- `run(headset: Headset | None = None, host: Host | None = None) -> list[Check]`: Run every check: the host's, then the headset's.
+- `run(headset: Headset | None = None, host: Host | None = None, *, builds: bool = True) -> list[Check]`: Run every check: the host's, then the headset's.
 - `failed(checks: Iterable[Check]) -> list[Check]`: Return the checks of what is needed and missing.
 - `report(checks: Sequence[Check]) -> str`: Return the checks grouped by what they are needed for, the fixes below each missing one.
 

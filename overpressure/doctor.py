@@ -360,8 +360,8 @@ def package_checks(host: Host) -> list[Check]:
     return checks
 
 
-def host_checks(host: Host) -> list[Check]:
-    """Return the checks every headset's workflow shares."""
+def host_checks(host: Host, *, builds: bool = True) -> list[Check]:
+    """Return the checks every headset's workflow shares; @p builds False leaves out the build container's."""
     checks = []
     version = sys.version_info
     checks.append(
@@ -387,7 +387,8 @@ def host_checks(host: Host) -> list[Check]:
                 else 'OpenSSH (Windows 10/11: optional feature "OpenSSH Client"; Linux: apt install openssh-client)',
             )
         )
-    checks.extend(container_checks(host))
+    if builds:
+        checks.extend(container_checks(host))
     return checks
 
 
@@ -474,10 +475,14 @@ def container_checks(host: Host) -> list[Check]:
     return checks
 
 
-def run(headset: Headset | None = None, host: Host | None = None) -> list[Check]:
-    """Run every check: the host's, then the headset's."""
+def run(headset: Headset | None = None, host: Host | None = None, *, builds: bool = True) -> list[Check]:
+    """Run every check: the host's, then the headset's.
+
+    @p builds False (since 1.16) runs none of the build container's: they start the container (a probe in it),
+    which the installer does not need, and whose engine asks the owner to share the data folder with it.
+    """
     host = host or Host()
-    checks = host_checks(host)
+    checks = host_checks(host, builds=builds)
     if headset is not None:
         for probe in headset.dependencies():
             try:

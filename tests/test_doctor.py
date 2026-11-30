@@ -187,6 +187,15 @@ class DoctorTests(unittest.TestCase):
         )
         self.assertEqual(doctor.version_check(host, "fb", ["fastboot"], "headset", "get it").status, doctor.MISSING)
 
+    def test_without_builds_the_container_engine_is_never_asked(self):
+        # The installer's computer check: the headset builds its system itself, and a probe in the container made
+        # Docker Desktop ask the owner to share the data folder.
+        host = FakeHost()
+        names = [c.name for c in doctor.run(Probe(), host, builds=False)]
+        self.assertNotIn(doctor.ENGINE, names)
+        self.assertFalse([c for c in host.calls if c[0] in ("docker", "podman")])
+        self.assertIn(doctor.ENGINE, [c.name for c in doctor.run(Probe(), FakeHost())])  # overpressure doctor: there
+
     def test_headset_probes_add_to_the_host_checks_and_a_broken_one_is_reported(self):
         checks = doctor.run(Probe(), FakeHost())
         names = [c.name for c in checks]
