@@ -149,21 +149,27 @@ class QualcommHeadset[S: DeviceSettings]:
         A headset that still runs the Firehose loader of an earlier session names no serial, and one whose
         earlier session broke mid-transfer answers nothing useful (edl-ng's writes time out, its answers arrive
         garbled, or it finds no mode at all): either is freed and enters EDL mode afresh (free_edl, no storage
-        written), then identified again. The sessions that follow in the same step need no check.
+        written), then identified again. On Windows a first session that meets a device not answering yet runs
+        again first (qualcomm.first_session). The sessions that follow in the same step need no check.
         """
-        try:
-            output = self.edl("printgpt", log="edl-identify", timeout=120)
-        except RuntimeError as exc:
-            try:  # edl-ng's output went to its log; the error may only name it
-                logged = (self.folder / "edl-identify.log").read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                logged = ""
-            text = qualcomm.failed_output(exc) + logged
-            if not (qualcomm.link_lost(text) or qualcomm.unanswered(text)):
-                raise
-            print("   the EDL device does not answer a new session: freeing its loader", flush=True)
-            output = ""
+
+        def session() -> str:
+            try:
+                return self.edl("printgpt", log="edl-identify", timeout=120)
+            except RuntimeError as exc:
+                try:  # edl-ng's output went to its log; the error may only name it
+                    logged = (self.folder / "edl-identify.log").read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    logged = ""
+                text = qualcomm.failed_output(exc) + logged
+                if not qualcomm.no_session(text):
+                    raise
+                return text
+
+        output = qualcomm.first_session(session, self.clock)
         if not qualcomm.serial_shown(output):
+            if qualcomm.no_session(output):
+                print("   the EDL device does not answer a new session: freeing its loader", flush=True)
             print("   entering EDL mode afresh, from the system that starts", flush=True)
             self.free_edl("edl-free")
             output = self.edl("printgpt", log="edl-identify-again", timeout=120)

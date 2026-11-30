@@ -307,5 +307,72 @@ class DeviceTests(Folder):
         self.assertFalse(usbaccess.listing_denied("List of devices attached\nX\tdevice\n"))
 
 
+WIN_FASTBOOT = UsbMode("fastboot mode", "18d1", "d00d", driver="Google's USB driver")
+WIN_EDL = UsbMode("EDL mode", "05c6", "9008", driver="Qualcomm's serial driver")
+
+
+class DriverTests(unittest.TestCase):
+    """Windows: which driver packages name the headset's IDs, and which connected device has none."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.inf = Path(temp.name)
+
+    def test_the_hardware_id_is_windows_spelling(self) -> None:
+        self.assertEqual(usbaccess.hardware_id(WIN_EDL), "USB" + chr(92) + "VID_05C6&PID_9008")
+
+    def test_an_installed_package_names_the_id_in_utf_16_or_ansi(self) -> None:
+        modes = (ADB, WIN_FASTBOOT, WIN_EDL)
+        self.assertEqual(usbaccess.missing_drivers(modes, inf=self.inf), [WIN_FASTBOOT, WIN_EDL])  # adb needs none
+        qcser = "%QcomDevice90080%  = QportInstall00, USB" + chr(92) + "VID_05C6&PID_9008" + chr(10)
+        (self.inf / "oem77.inf").write_bytes(chr(0xFEFF).encode("utf-16-le") + qcser.encode("utf-16-le"))
+        self.assertEqual(usbaccess.missing_drivers(modes, inf=self.inf), [WIN_FASTBOOT])
+        google = "%SingleBootLoaderInterface% = USB_Install, usb" + chr(92) + "vid_18d1&pid_d00d" + chr(10)
+        (self.inf / "oem100.inf").write_text(google, encoding="latin-1")
+        self.assertEqual(usbaccess.missing_drivers(modes, inf=self.inf), [])
+
+    def test_a_longer_product_id_or_windows_own_inf_does_not_count(self) -> None:
+        other = "USB" + chr(92) + "VID_05C6&PID_90081" + chr(10)
+        (self.inf / "oem1.inf").write_text(other, encoding="latin-1")
+        (self.inf / "usb.inf").write_text("USB" + chr(92) + "VID_05C6&PID_9008", encoding="latin-1")
+        self.assertEqual(usbaccess.missing_drivers((WIN_EDL,), inf=self.inf), [WIN_EDL])
+
+    def test_a_connected_device_without_a_driver(self) -> None:
+        asked: list[str] = []
+
+        def listing(argv: list[str], _timeout: float) -> str:
+            asked.append(argv[-1])
+            return "Error" + chr(10)
+
+        self.assertEqual(usbaccess.driverless(WIN_FASTBOOT, platform="win32", command=listing), 1)
+        self.assertIn("USB" + chr(92) + "VID_18D1&PID_D00D" + chr(92) + "*", asked[0])  # the device, no interface
+        self.assertEqual(usbaccess.driverless(WIN_FASTBOOT, platform="win32", command=lambda *_: "OK"), 0)
+        self.assertEqual(usbaccess.driverless(WIN_FASTBOOT, platform="win32", command=lambda *_: ""), 0)
+        self.assertEqual(usbaccess.driverless(WIN_FASTBOOT, platform="linux", command=listing), 0)
+        self.assertEqual(usbaccess.driverless(ADB, platform="win32", command=listing), 0)  # Windows' own driver
+        self.assertEqual(len(asked), 1)
+
+    def test_the_message_names_the_driver_and_asks_for_no_restart(self) -> None:
+        text = usbaccess.driver_message(WIN_FASTBOOT)
+        self.assertIn("Windows has no driver for it", text)
+        self.assertIn("Install Google's USB driver", text)
+        self.assertNotIn("power button", text)
+
+    def test_the_doctor_reads_the_installed_packages_on_windows_only(self) -> None:
+        win, linux = doctor.Host(platform="win32"), doctor.Host(platform="linux")
+        (found,) = doctor.driver_check(win, (ADB, WIN_FASTBOOT, WIN_EDL), inf=self.inf)
+        self.assertEqual(found.status, doctor.MISSING)
+        self.assertEqual(found.role, doctor.OWNER)  # the installer's computer check stops before the headset
+        self.assertIn("fastboot mode (USB" + chr(92) + "VID_18D1&PID_D00D)", found.detail)
+        self.assertEqual(found.fix, "install Google's USB driver; install Qualcomm's serial driver")
+        both = "USB" + chr(92) + "VID_05C6&PID_9008 USB" + chr(92) + "VID_18D1&PID_D00D"
+        (self.inf / "oem5.inf").write_text(both, encoding="latin-1")
+        (found,) = doctor.driver_check(win, (ADB, WIN_FASTBOOT, WIN_EDL), inf=self.inf)
+        self.assertEqual((found.status, found.detail), (doctor.OK, "installed for fastboot mode, EDL mode"))
+        self.assertEqual(doctor.driver_check(linux, (WIN_FASTBOOT,), inf=self.inf), [])
+        self.assertEqual(doctor.driver_check(win, (ADB,), inf=self.inf), [])
+
+
 if __name__ == "__main__":
     unittest.main()

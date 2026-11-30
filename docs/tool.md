@@ -64,8 +64,8 @@ overpressure doctor [--development]
 ```
 
 lists what this computer must have for the headset, grouped by what each part is needed for, with a fix for
-anything missing: Python and its pinned packages, OpenSSH and, on Linux, the udev rules for the headset's USB
-modes and its USB network link. The exit status is 1 while something needed is missing; optional parts (pyusb and
+anything missing: Python and its pinned packages, OpenSSH, the headset's USB access (on Linux the udev rules for
+its USB modes, on Windows their drivers) and its USB network link. The exit status is 1 while something needed is missing; optional parts (pyusb and
 libusb-package, truststore, brotli while the brotli command is there) and warnings do not fail it. The checks only
 look: they install, build and change nothing.
 
@@ -400,6 +400,17 @@ so the headset's USB network never comes up. The doctor checks that a rule turns
 (`OPTIONS+="nowatch"` for the mode's IDs and product string) and gives the rule to add to
 `/etc/udev/rules.d/70-overpressure.rules`. Better still, a headset offers no such drive (the PICO 4 offers none).
 
+### USB drivers on Windows
+
+Windows needs a driver for a USB mode it has none of its own for: fastboot's and EDL's (`UsbMode.driver` names the
+package and where to get it; adb's interface brings Microsoft's OS descriptors, which bind Windows' own WinUSB).
+Without one the device is on the bus, listed with error 28, but adb, fastboot and edl-ng do not see it. The
+doctor, and with it the installer's first stage, reads which driver packages are installed (each lies in
+`%WINDIR%\INF` as `oem<N>.inf` and names the hardware IDs it drives, `USB\VID_05C6&PID_9008` for EDL), so a
+missing one is named before the headset leaves its maker's system. When a connected device has no driver
+(Get-PnpDevice lists it with a status other than OK), the installer stops with the driver to install instead of
+waiting for it or asking for a restart. overpressure installs no driver itself.
+
 ## The installer
 
 ```sh
@@ -686,7 +697,7 @@ an administrator.
 | [overpressure/localconfig.py](../overpressure/localconfig.py) | each headset's settings with its own key prefix, in layers: defaults, the records (`out/records.json`), the owner's (`settings.json`), a developer's `.env` and the environment; the one-time migration of an earlier `.env`; `DeviceSettings`, what every Qualcomm Android headset names |
 | [overpressure/fastboot.py](../overpressure/fastboot.py) | flashing an image sparse above a size, raw below; a restart into the bootloader that returns once its new session is listed; the RAM boot: `fastboot boot` with the headset's checks, never a write |
 | [overpressure/doctor.py](../overpressure/doctor.py) | the dependency checks: the host's, the build container's, then the headset's (`Headset.dependencies()`) from the shared ones (settings, EDL backup and tools, adb and fastboot, Windows' USB link, Linux's USB access) |
-| [overpressure/usbaccess.py](../overpressure/usbaccess.py) | Linux's USB access: what the installed udev rules grant for each USB mode, the fix per distribution, a connected device's access |
+| [overpressure/usbaccess.py](../overpressure/usbaccess.py) | the USB access: what the installed udev rules grant for each USB mode on Linux, the fix per distribution, a connected device's access; on Windows the installed drivers and a connected device without one |
 | [overpressure/tools.py](../overpressure/tools.py) | the pinned host tools in `cache/tools` |
 | [overpressure/web.py](../overpressure/web.py) | every download over HTTP(S): TLS verified by the system's own verifier (truststore), a short outage tried again, a failure that says why ([Downloads](#downloads)) |
 | [overpressure/linux.py](../overpressure/linux.py) | the build container: its pinned image ([overpressure/builder](https://github.com/overpressure/builder)), one named build at a time, stopping it, the aarch64 handler, ownership |

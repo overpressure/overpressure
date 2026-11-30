@@ -171,6 +171,19 @@ class EdlTests(unittest.TestCase):
         self.make().identify()
         self.assertEqual(self.steps(), ["identify", "edl-reset", "stock", "leave", "adb-edl", "identify"])
 
+    def test_a_first_session_too_early_runs_again_before_anything_is_freed(self):
+        # Windows, right after the headset appeared: the serial port busy, the handshake getting EndImageTx; the
+        # next session answers without a restart.
+        self.edl = 1
+        self.edl_broken = [
+            (
+                "[ERROR] CreateFile(COM5) failed with Win32 error 170\n"
+                "[ERROR] Handshake failed: Expected Sahara HELLO, received EndImageTx\n"
+            )
+        ]
+        self.make().identify()
+        self.assertEqual(self.steps(), ["identify", "identify"])
+
     def test_a_device_that_takes_no_restart_needs_the_power_button(self):
         # No loader runs (the greeting has passed): the restart cannot be sent either.
         self.edl = 1

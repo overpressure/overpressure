@@ -490,7 +490,12 @@ class Roles[S: DeviceSettings]:
         self.enter_edl(ctx, settings)
         ctx.progress(None, "Reading the partition table")
         printgpt = qualcomm.edl_ng(settings.edl_program(), settings.path("loader"), "printgpt")
-        table = ctx.output(printgpt, 180, check=False)
+
+        def read_table() -> str:
+            """Read the partition table, again while the device does not answer yet (a read only)."""
+            return qualcomm.first_session(lambda: ctx.output(printgpt, 180, check=False), ctx.clock)
+
+        table = read_table()
         if not qualcomm.serial_shown(table):
             # An earlier session's loader still runs (a resumed backup), or one broke mid-transfer and still sends
             # the rest (a lost link, or no mode found at all): it is freed, the stock system starts, and EDL mode is
@@ -499,7 +504,7 @@ class Roles[S: DeviceSettings]:
             ctx.progress(None, f"Freeing EDL mode and entering it again through {self.STOCK}")
             self.free_edl(ctx, settings)
             ctx.progress(None, "Reading the partition table")
-            table = ctx.output(printgpt, 180, check=False)
+            table = read_table()
         if qualcomm.unanswered(table):
             raise Failed(qualcomm.NO_ANSWER, self.STALE_EDL_WHERE)
         serial, luns = qualcomm.edl_serial(table), qualcomm.edl_luns(table)
