@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 1.16, `overpressure.api.v1`: its
+**TL;DR.** Every name a headset may use in headset interface 1.17, `overpressure.api.v1`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).
@@ -589,7 +589,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 `overpressure.api.v1.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {1: 16}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {1: 17}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -756,6 +756,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `done: Callable[[Context], bool] | None = None`: True: its result is there, no run needed
   - `where: str = ""`: after a failure: the headset's state and what to do next
   - `parts: tuple[Part, ...] = ()`: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
+  - `shown: bool = True`: Listed in the plan (since 1.17). False for a task that only takes an answer the window asks before the start (a consent, a form, a plug-in): it runs in its place, asks there when nothing answered it early, and its notes and asks still show; its row and its progress do not.
 - `part_spans(parts: Sequence[Part]) -> list[tuple[float, float]]`: Return each part's (start, share) of its task's bar, by its estimate; one without counts as the others' mean.
 - class `Stage` (@dataclass(frozen=True)): A group of tasks the owner sees as one step, with one main button in the window.
   - `id: str`
@@ -816,7 +817,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `forget(self, stage_id: str) -> None`: Forget what was done from stage @p stage_id on (--restart).
   - `redact(self, text: str) -> str`: Return @p text with every secret value masked.
   - `check_argv(self, argv: Sequence[str]) -> None`: Refuse a command line that carries a secret value: secrets go on stdin only.
-  - `emit(self, event: dict) -> None`: Hand @p event to the UI.
+  - `emit(self, event: dict) -> None`: Hand @p event to the UI; a hidden task's status and progress stay in its log (Task.shown).
   - `write_log(self, task: Task, text: str) -> None`: Append @p text to out/install/<codename>/<task>.log.
   - `close_logs(self) -> None`: Close the tasks' log files.
   - `finish(self, status: str, task: Task | None, error: str = "", where: str = "", offer: str = "") -> str`: Emit the finished event (with what the window offers beside Retry, OFFER); return @p status.
@@ -1139,8 +1140,10 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
   - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict`: Build the system on the headset itself, from the maintenance stage 1, and put it in super.
   - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
+  - `half_inputs(self, boot: Path, only: str) -> None`: Check what install's half @p only needs before anything is written (the whole: install_inputs).
   - `format_userdata(self, *, always: bool) -> None`: Format userdata from the maintenance stage 1 when it holds no data yet, or @p always.
-  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True) -> None`: Install from the maintenance stage 1, then start the installed system.
+  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "") -> None`: Install from the maintenance stage 1, then start the installed system.
+  - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
   - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
   - `normal(self) -> None`: From the maintenance stage 1 into the installed system: clear the recovery request.
   - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).
@@ -1500,6 +1503,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `prepared(self, ctx: Context) -> bool`: Tell whether the headset was prepared before this run: this computer's maintenance system answers on it.
   - `flashed(self, ctx: Context) -> bool`: Tell whether the flash is done: the headset was prepared and recovery holds this run's maintenance image.
   - `flash_task(self, title: str, where: str) -> Task`: Return the task that writes this version's maintenance system to recovery and starts it (the flash step).
+  - `start_maintenance_task(self, title: str, where: str) -> Task`: Return the flash and the login as one task (since 1.17): this version's maintenance system, started.
   - `connect_task(self, where: str) -> Task`: Return the task that logs in to the maintenance system the flash started, here; it only reads.
   - static `wifi(ctx: Context) -> None`: Ask for Wi-Fi now, so the owner can leave during the install: the answer in memory, a skip in the state.
   - `ssh_key(self, ctx: Context) -> None`: Ask for the owner's own SSH public key: a file the settings name, which the install adds to its keys.

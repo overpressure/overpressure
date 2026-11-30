@@ -12,9 +12,6 @@ export interface TaskState extends PlanTask {
   /** The last progress event's fraction; null while unknown. */
   fraction: number | null;
   progress: string;
-  /** A task of parts: the part under way (from 0), and how far it is (null: unknown). */
-  part: number;
-  partFraction: number | null;
 }
 
 export interface StageState extends Omit<PlanStage, "tasks"> {
@@ -94,8 +91,6 @@ export function apply(state: RunState, event: RunEvent): void {
           status: "pending",
           fraction: null,
           progress: "",
-          part: 0,
-          partFraction: null,
         })),
       }));
       break;
@@ -106,8 +101,6 @@ export function apply(state: RunState, event: RunEvent): void {
         if (event.status !== "running") task.fraction = null;
         if (event.status === "running") {
           task.progress = "";
-          task.part = 0;
-          task.partFraction = null;
         }
       }
       break;
@@ -117,10 +110,6 @@ export function apply(state: RunState, event: RunEvent): void {
       if (task) {
         task.fraction = event.fraction;
         task.progress = event.text;
-        if (event.part !== undefined) {
-          task.part = event.part;
-          task.partFraction = event.part_fraction ?? null;
-        }
       }
       break;
     }

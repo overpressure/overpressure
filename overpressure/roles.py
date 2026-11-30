@@ -328,6 +328,19 @@ class Roles[S: DeviceSettings]:
 
         return Task("flash", title, run, "about 3 min", self.steps["flash"].writes, done=self.flashed, where=where)
 
+    def start_maintenance_task(self, title: str, where: str) -> Task:
+        """Return the flash and the login as one task (since 1.17): this version's maintenance system, started.
+
+        Skipped as the flash is: a recovery that holds it already, with its system answering.
+        """
+
+        def run(ctx: Context) -> None:
+            self.client(ctx).to_fastboot()
+            self.run_step(ctx, "flash")
+            self.client(ctx).connect()
+
+        return Task("flash", title, run, "about 4 min", self.steps["flash"].writes, done=self.flashed, where=where)
+
     def connect_task(self, where: str) -> Task:
         """Return the task that logs in to the maintenance system the flash started, here; it only reads."""
 

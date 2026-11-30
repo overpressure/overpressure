@@ -27,7 +27,7 @@ function plan(): RunEvent {
 }
 
 describe("a run's state", () => {
-  it("follows a task of parts: the part under way, its own fraction, the task's across them", () => {
+  it("shows a task of parts as one task: its fraction across them and what it does", () => {
     const state = initial(RUN);
     const parted = plan();
     if (parted.event !== "plan") throw new Error("a plan");
@@ -37,15 +37,11 @@ describe("a run's state", () => {
     ];
     apply(state, parted);
     const task = state.stages[1]!.tasks[0]!;
-    expect([task.part, task.partFraction]).toEqual([0, null]);
     apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
     apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.125, text: "sending", part: 0, part_fraction: 0.5 });
-    expect([task.part, task.partFraction, task.fraction]).toEqual([0, 0.5, 0.125]);
+    expect([task.fraction, task.progress]).toEqual([0.125, "sending"]);
     apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.25, text: "building", part: 1, part_fraction: null });
-    expect([task.part, task.partFraction, task.fraction, task.progress]).toEqual([1, null, 0.25, "building"]);
-    // Running again: from its first part.
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
-    expect([task.part, task.partFraction]).toEqual([0, null]);
+    expect([task.fraction, task.progress]).toEqual([0.25, "building"]);
   });
 
   it("shows an instruction until the engine says it is done, and never after the end", () => {

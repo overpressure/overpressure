@@ -551,6 +551,18 @@ class MaintenanceSystemTests(Harness):
         self.assertEqual(ui.statuses()["find"], "skipped")
         logged = [e["line"] for e in ui.events if e["event"] == "log"]
         self.assertIn("recovery holds an earlier maintenance system: this one is flashed", logged)
+        # As one task (1.17): the same order, one row, skipped as the flash is.
+        order.clear()
+        self.dev.connect.reset_mock()
+        plan = self.new_plan()
+        task = plan.start_maintenance_task("Start the maintenance system", "In fastboot or the maintenance system.")
+        self.assertEqual((task.id, task.writes), ("flash", True))
+        ui = self.run_tasks(task)
+        self.assertEqual(ui.finished()["status"], "done", ui.finished())
+        self.assertEqual(order, ["fastboot", "dev flash", "connect"])
+        self.dev.holds_dev_image.return_value = True
+        done = self.new_plan().start_maintenance_task("", "").done
+        self.assertTrue(done is not None and done(mock.Mock()))
         # A headset not prepared before is flashed without a look at its recovery.
         self.dev.reset_mock()
         self.dev.maintenance_running.return_value = False

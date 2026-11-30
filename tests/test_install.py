@@ -315,6 +315,37 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(progress_parse_part("progress part 2: x"), (1, "x"))
         self.assertIsNone(progress_parse_part("progress 50%: x"))
 
+    def test_a_hidden_task_runs_in_its_place_without_a_row(self):
+        # 1.17: a task that only takes an answer asked before the start: no row, no status or progress; its ask and
+        # its notes still reach the window, and the state records it as any other.
+        order: list[str] = []
+
+        def asks(ctx: Context) -> None:
+            order.append("asks")
+            ctx.progress(0.5, "asking")
+            ctx.note("kept")
+
+        ui = Recorder()
+        stages = (
+            Stage(
+                "a",
+                "A",
+                "",
+                (
+                    Task("hidden", "Hidden", asks, shown=False),
+                    Task("shown", "Shown", lambda _ctx: order.append("shown")),
+                ),
+            ),
+        )
+        engine = Engine(INFO, stages, ui, root=self.out, env=self.env, capture=self.capture)
+        self.assertEqual(engine.run(), "done")
+        self.assertEqual(order, ["asks", "shown"])
+        self.assertEqual([t["id"] for t in ui.events[0]["stages"][0]["tasks"]], ["shown"])
+        rows = {e["task"] for e in ui.events if e["event"] in ("task", "progress")}
+        self.assertEqual(rows, {"shown"})
+        self.assertIn(("note", "hidden"), [(e["event"], e.get("task")) for e in ui.events])
+        self.assertEqual(engine.status("hidden"), "done")
+
     def test_a_child_program_streams_its_lines_and_fails_with_its_error_line(self):
         def child(ctx: Context) -> None:
             ctx.run(["prog", "fail"])

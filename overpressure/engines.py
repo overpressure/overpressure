@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from overpressure import REPO, progress
 from overpressure.headset import INSTALL
-from overpressure.install import STOPPED_BETWEEN, STOPPED_NOTHING, Part, part_spans
+from overpressure.install import STOPPED_BETWEEN, STOPPED_NOTHING
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -107,19 +107,6 @@ class ChildEngine:
             self.proc.terminate()
 
 
-#: The demo's tasks of parts: the system's build and install, as the PICO 4's (its build tells nothing).
-DEMO_PARTS: dict[str, tuple[Part, ...]] = {
-    "system": (
-        Part("Send the downloads", "about 3 min"),
-        Part("Build the system", "about 8 min"),
-        Part("Write it to the headset", "about 3 min"),
-        Part("Start it", "about 1 min"),
-    ),
-}
-#: Each part's progress in the demo: None for one that tells nothing.
-DEMO_PART_TEXTS = ("{n} of 3006 MiB", None, "writing super: {n} of 1782 MiB", "starting the installed system")
-
-
 class DemoEngine:
     """A fake engine for --demo: every stage, a note, each kind of ask, progress, a failure and a retry.
 
@@ -133,9 +120,9 @@ class DemoEngine:
             "Check this computer",
             "What the install needs on this computer, fetched or explained.",
             (
-                ("doctor", "Programs this computer needs", "a few seconds", False),
-                ("tools", "Host tools", "about 1 min", False),
-                ("unlock-files", "Unlock files", "about 2 min", False),
+                ("doctor", "Check the rest of this computer", "a few seconds", False),
+                ("tools", "Download the host tools", "about 1 min", False),
+                ("unlock-files", "Download the unlock files", "about 2 min", False),
             ),
         ),
         (
@@ -153,10 +140,10 @@ class DemoEngine:
             "A backup first, then the bootloader is unlocked and the maintenance system made from the backup.",
             (
                 ("backup", "Back up the headset", "about 20 min", True),
-                ("abl", "Engineering bootloader", "about 1 min", True),
-                ("unlock", "Unlock", "about 1 min", True),
-                ("images", "Maintenance system and boot images", "about 5 min", False),
-                ("stage1", "Maintenance system", "about 2 min", True),
+                ("abl", "Write the engineering bootloader", "about 1 min", True),
+                ("unlock", "Unlock the bootloader", "about 1 min", True),
+                ("images", "Make the maintenance system and boot images", "about 5 min", False),
+                ("stage1", "Start the maintenance system", "about 2 min", True),
             ),
         ),
         (
@@ -164,8 +151,8 @@ class DemoEngine:
             "Install",
             "The headset builds the system itself, it goes on, then a check that it starts.",
             (
-                ("wifi", "Wi-Fi", "optional", True),
-                ("system", "Build and install the system", "about 15 min", True),
+                ("build", "Build the system on the headset", "about 13 min", True),
+                ("start", "Install it and start it", "about 2 min", True),
                 ("check", "Acceptance check", "about 2 min", False),
             ),
         ),
@@ -178,7 +165,7 @@ class DemoEngine:
                 "build",
                 "Prepare the upgrade",
                 "This version's maintenance system and boot images, made from your backup.",
-                (("images", "Maintenance system and boot images", "a few minutes", False),),
+                (("images", "Make the maintenance system and boot images", "a few minutes", False),),
             ),
             (
                 "install",
@@ -186,7 +173,8 @@ class DemoEngine:
                 "The headset builds the new system and it goes on; your data stays.",
                 (
                     ("stage1", "Update the maintenance system", "about 3 min", True),
-                    ("system", "Build and install the system", "about 10 min", True),
+                    ("build", "Build the system on the headset", "about 8 min", True),
+                    ("start", "Install it and start it", "about 2 min", True),
                     ("check", "Acceptance check", "about 2 min", False),
                 ),
             ),
@@ -344,10 +332,7 @@ class DemoEngine:
                         "estimate": e,
                         "writes": w,
                         "seconds": progress.estimate_seconds(e),
-                        "parts": [
-                            {"title": p.title, "estimate": p.estimate, "share": span[1]}
-                            for p, span in zip(DEMO_PARTS.get(i, ()), part_spans(DEMO_PARTS.get(i, ())), strict=True)
-                        ],
+                        "parts": [],
                     }
                     for i, n, e, w in tasks
                 ],
@@ -399,29 +384,6 @@ class DemoEngine:
         self._emit("task", stage=stage, task=task, status=PENDING)
         return STOPPED, (task, where)
 
-    def _parts(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:
-        """Walk TASK's parts as the engine reports them: each its own fraction, the bar across them."""
-        spans = part_spans(DEMO_PARTS[task])
-        steps = 6
-        for index, (start, share) in enumerate(spans):
-            for n in range(1, steps + 1):
-                if not self._pause(0.3, writes=True):
-                    return self._stopped(stage, task, STOPPED_NOTHING)
-                words = DEMO_PART_TEXTS[index % len(DEMO_PART_TEXTS)]
-                own = None if words is None or index == len(spans) - 1 else n / steps
-                self._emit(
-                    "progress",
-                    task=task,
-                    fraction=start + share * (own or 0.0),
-                    text=(words or "building pico4-base").format(n=n * 300),
-                    part=index,
-                    part_fraction=own,
-                )
-                self._emit("log", task=task, line=f"demo output {index + 1}.{n}")
-        self.done.add(task)
-        self._emit("task", stage=stage, task=task, status=DONE)
-        return None
-
     def _task(self, stage: str, task: str) -> tuple[str, tuple[str, str]] | None:  # noqa: C901, PLR0911, PLR0912  # the demo's script
         if task in self.done:
             self._emit("task", stage=stage, task=task, status=DONE)
@@ -449,7 +411,7 @@ class DemoEngine:
             decline="Cancel",
         ):
             return self._stopped(stage, task, STOPPED_NOTHING)
-        if task == "wifi":
+        if task == "build":  # the Wi-Fi form, asked in the first task that needs it (the window asks it early)
             reply = self._ask(
                 "wifi",
                 "form",
@@ -476,8 +438,6 @@ class DemoEngine:
                 3,
             ):
                 return self._stopped(stage, task, STOPPED_NOTHING)
-        if task in DEMO_PARTS:
-            return self._parts(stage, task)
         steps = 10
         for n in range(1, steps + 1):
             if not self._pause(0.3 if writes else 0.15, writes=writes):
