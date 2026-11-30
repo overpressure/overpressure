@@ -63,13 +63,13 @@ devices/<codename>`, which the headset's CI runs, checks it against the template
 `api` is the headset interface it was made for, `MAJOR.MINOR` ([the headset
 interface](#the-headset-interface)): `discover()` loads only a headset this overpressure runs, and lists the
 others as refused with the reason (`overpressure devices`). A new headset is made for the newest
-interface: from 1.8 its the recovery and installed system run on the [headset runtime](runtime.md).
+interface: its recovery and its installed system run on the [headset runtime](runtime.md).
 `.gitattributes` marks `headset.json` `export-subst`, so a release zip carries its commit and time.
 
 `version` is the headset's calendar version ([releasing.md](releasing.md#versions)): `main` carries the next
 release as a development version, which a release's version pull request turns into the release
-(`python .overpressure/scripts/release.py bump beta --version-file headset.json`, from an overpressure checkout in
-`.overpressure`).
+(`python scripts/release.py bump beta --version-file devices/<codename>/headset.json`, from the overpressure
+checkout's root).
 
 **Releases.** An annotated tag that is `headset.json`'s version (`2026.12.0b0`) makes a GitHub release with
 the source zip (`git archive`, one top folder) and its `.sha256`. A headset's
@@ -153,7 +153,7 @@ Most of what a headset on its stock Android kernel needs is generic:
 | Stock firmware: a boot image or partitions from the vendor's OTA, checked against the zip | `overpressure.ota` |
 | A file pinned by size and SHA-256 out of a vendor's remote zip (a loader, say), over HTTP ranges | `overpressure.ota.PinnedMember`, `fetch_pinned` |
 | A recovery: Alpine Linux in the stock boot image, kernel and device trees untouched | `overpressure.recovery_ramdisk` (a `Spec`: packages, overlay, prebuilt files) |
-| overpressure's recovery in that recovery and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
+| overpressure's recovery on that ramdisk and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
 | A boot image's ramdisk and command line changed, the result checked | `overpressure.bootimg.ramdisk_tree`, `with_ramdisk` |
 | adb and fastboot, fail-closed, every command naming the serial; the wait for Android's boot; a partition's size | `overpressure.android` |
 | Flashing through fastboot, big images sparse; the RAM boot | `overpressure.fastboot` (`flash`, `ram_boot`) |
@@ -191,8 +191,7 @@ backwards compatible, so an older headset release keeps installing:
 
 Today `v2`'s modules are overpressure's own, the same objects at run time, so a patch in a headset's test
 reaches every caller. Interface 1 is retired (overpressure 2026.11.0b1 was the last to run it): interface 2 is
-its last minor with every name of the maintenance system and stage 1 renamed for overpressure's recovery
-(`overpressure.recovery` with `Recovery` and `QualcommRecovery`, `overpressure.recovery_ramdisk`,
+its last minor with every name of overpressure's recovery in its new form (`overpressure.recovery` with `Recovery` and `QualcommRecovery`, `overpressure.recovery_ramdisk`,
 `Roles.start_recovery_task`, the look's `MAKER_RECOVERY` for the maker's own recovery).
 
 ### What a headset may use
@@ -215,7 +214,7 @@ same (the command line and the app are overpressure's to test).
 | The owner's answers: Wi-Fi (`ask`, `remember`, `held`, `problem`, `keyfile`, `COMMAND`: a NetworkManager keyfile over SSH's stdin), the owner's SSH key (`ask_public_key`); the headset's own battery before writes (`headset_refusal`) | `overpressure.wifi`, `overpressure.ssh`, `overpressure.power` |
 | Valve's kernel: the pinned release (`Release`, `release`, `fetch`, `current`, `mismatches`, `build`) and the contracts (`Contract`, `check`, `source_file`, `IN_PACKAGES`); a boot image with it (`command_line`, `keyed_words`, `appended`, `with_kernel`, `DEBUG`, `trace_words`) | `overpressure.kernelpin`, `overpressure.kernelimage` |
 | The image's packages: pacman's databases and closures (`Database`, `closure`, `repositories`, `lock`), the downloads before the install (`Prefetch`, `manifest`, `local`) | `overpressure.pacman`, `overpressure.prefetch` |
-| The headset runtime ([runtime.md](runtime.md)): the recovery and the installed system on it for a headset made for 1.8 or newer (`Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.recovery_ramdisk`, `overpressure.contract` |
+| The headset runtime ([runtime.md](runtime.md)): overpressure's recovery and the installed system on it (unless `Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.recovery_ramdisk`, `overpressure.contract` |
 | The executor's side: `overpressure.roles.Roles`, which a headset's plan derives from, holds the tasks every plan shares (its steps, the computer check, `find`, the consent, Wi-Fi, the SSH key and the Wi-Fi profile, the recovery's `flash_task` and `connect_task` with the done checks `prepared` and `flashed`, the EDL `backup`, the check workflow's `check_part`), with hooks (`client`, `link`, `step_values`, `saved_identity`, `capture_backup`, `verify_backup`, `before_edl`) and texts the headset words; `overpressure.recovery.Recovery` is the PC's side of its own systems by a `Profile` (its names: image prefix, folder, build tree, installer, reboot program, session, data label) and hooks (`authenticate`, `same_headset`, `partition_size`, `prepare_stock`, `before_login`, `link_retry`, `check_before_install`, `installed_started`, `build_epoch`, `build_commit`, `headset_folder`, `prefetch_cache`), with `Modes` (fastboot, the maker's system, our own; `before_leaving_stock`) and `InRun` (the replug waits); `overpressure.look.Look` the look, which a headset's look completes (`maker_system`, `bootloader`, `edl_workflows`); `overpressure.edl.QualcommHeadset` a Qualcomm headset's adb and EDL steps (`before_leaving_stock`), and `overpressure.recovery.QualcommRecovery` the two together, which a Qualcomm headset's development class derives from (EDL mode again from the maker's system or our own); `Recovery.image` its recovery image (`recovery_ramdisk_image`, `with_kernel`) and the restore's writes (`authorize_fastboot`); `overpressure.acceptance.AcceptanceRunner` its acceptance runner (`FINGERPRINT`, `STOCK`, `PREFLIGHT_SCRIPT`, `STATUS_MARKER`, `REBOOT`, `authorization`), to which it adds its checks of the installed system; `overpressure.devicecli.DeviceCommands` and `overpressure.devcli.DevCommands` its command lines, which a headset extends with its own words (`add_own`, `run_own`); the runtime's `overpressure-install` writes on the headset by its values (`OP_IMAGE_PREFIX`, `OP_HEADSET_DIR`, `OP_VENDOR_DIR`, `OP_WRITE_PARTS`, `OP_WIPE_PARTS`) | `overpressure.roles`, `overpressure.recovery`, `overpressure.look`, the runtime |
 | A task's parts: `Task.parts`, a tuple of `Part(title, estimate)`, its parts in order, one bar across them by their estimates (the window shows such a task as one task, its bar across its parts); the task tells which part begins with `ctx.begin_part(index)` (from 0) or its program's line `progress part N: text` (`progress.begin(N, text)`, from 1), and its progress lines then fill that part: the bar never goes back, and a part without them moves to and fro | `overpressure.install`, `overpressure.progress` |
 | The stock system's debug start after a restore: `Recovery.first_start_boot(stock)` gives the boot image of its first start with USB debugging on, made from its own (none by default: ValueError), which `restore(debug_start=True)` and `dev restore --debug-start` write in place of the backup's for the system part, and `Roles.restore_part(part, *options)` passes; a yes or no before the start, `Field(choice=True)`, a checkbox whose answer is `"1"` or `""` | `overpressure.recovery`, `overpressure.devcli`, `overpressure.roles`, `overpressure.install` |
@@ -323,7 +322,7 @@ action, a form; secret fields never leave the engine) and records what it finds 
 work whose output is already there. The engine keeps the state in `out/install/<codename>/`, resumes after
 a failure and drives the window through JSON events ([tool.md](tool.md#the-installer)). Reuse the
 headset's steps' command lines. Example:
-[devices/phoenix/tooling/install.py](https://github.com/overpressure/phoenix/blob/main/tooling/install.py).
+[devices/phoenix/tooling/installer/install.py](https://github.com/overpressure/phoenix/blob/main/tooling/installer/install.py).
 
 **More than the install.** `Headset.workflows()` returns the installer's workflows (`Workflow`: key,
 title, summary, whether it erases the headset), the install alone by default, and `Headset.plan(key)`
@@ -393,7 +392,7 @@ class ExampleRamBoot(RamBootTarget):
         return Fastboot("fastboot", self.settings.fastboot_serial)
 
     def image(self):  # the image to boot when none is given
-        return REPO / "out" / "example-recovery_ramdisk.img"
+        return REPO / "out" / "example-recovery.img"
 
     def enter(self):  # into fastboot, e.g. adb reboot bootloader
         ...
