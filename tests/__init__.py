@@ -26,6 +26,13 @@ def _no_download(tool: _tools.Tool) -> object:
 
 _look.DEFAULT_FETCH = _no_download
 
+# Nor does any keep this computer awake: a command the tests run through the command line holds nothing.
+import contextlib as _contextlib  # noqa: E402  # beside what it stands in for
+
+from overpressure import awake as _awake  # noqa: E402  # after the tools cache is set
+
+_awake.HOLD = lambda: _contextlib.nullcontext(enter_result=True)
+
 # The tests read no terminal: stdin is the null device, for this process and every child a test starts. On
 # Windows a child that inherits a pipe another thread has a read pending on waits for good (overpressure#41).
 _null = _os.open(_os.devnull, _os.O_RDONLY)

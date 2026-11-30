@@ -638,6 +638,15 @@ The same commands refuse to start (exit status 1) on a computer that runs on its
 `/sys/class/power_supply`, macOS's `pmset -g batt`). On mains, without a battery, or when the state cannot
 be read, they go on.
 
+**Awake to the end.** The same commands keep the computer from sleeping from their start to their end
+([overpressure/awake.py](../overpressure/awake.py)), not only while they write: a sleep while the headset builds
+its system from this computer's downloads breaks the install too. The window's runs and steps are these commands,
+so they hold it as well. Windows: `SetThreadExecutionState` (system required) on the command's thread; macOS:
+`caffeinate -i -w PID`; Linux: logind's `systemd-inhibit --mode=block` for sleep, idle and the lid switch (sleep
+and idle alone where polkit refuses the lid), around `tail --pid=PID`, so the lock ends with the command however
+it ends. The display may still turn off. Closing a laptop's lid still sleeps it on Windows and macOS: keep it open
+during a run. Without a way to hold it (Linux without systemd), the command says so once and goes on.
+
 **Never with administrator rights.** Every command, and the app's engine, refuses to start (exit status 1)
 with administrator rights: Run as administrator on Windows (an elevated token), `sudo` or root on Linux
 and macOS ([overpressure/elevated.py](../overpressure/elevated.py)). The error says how to start it
@@ -662,7 +671,7 @@ an administrator.
 | [overpressure/devicecli.py](../overpressure/devicecli.py) | the device command line (`DeviceCommands`, which a headset's extends with its own words): the identity's probe, the unlock state, the backup over EDL, a bootloader partition written and read back, the whole backup back |
 | [overpressure/devcli.py](../overpressure/devcli.py) | the development loop's command line (`DevCommands`): the maintenance image, the flash, the login, recovery and normal, the install, the restore, SSH |
 | [overpressure/look.py](../overpressure/look.py) | a look at a headset on USB without changing it (`Look`, which a headset's look derives from): EDL, the bootloader, the maker's system, our own system over SSH |
-| [overpressure/disclaimer.py](../overpressure/disclaimer.py), [power.py](../overpressure/power.py) | the disclaimer and the gate before a command that touches the headset (`--accept-disclaimer`, `OVERPRESSURE_ACCEPT_DISCLAIMER`); this computer's power: a battery below 30 % refuses those commands (Windows, Linux and macOS readers) |
+| [overpressure/disclaimer.py](../overpressure/disclaimer.py), [power.py](../overpressure/power.py), [awake.py](../overpressure/awake.py) | the disclaimer and the gate before a command that touches the headset (`--accept-disclaimer`, `OVERPRESSURE_ACCEPT_DISCLAIMER`); this computer's power: a battery below 30 % refuses those commands (Windows, Linux and macOS readers); the wake lock those commands hold to their end |
 | [overpressure/elevated.py](../overpressure/elevated.py) | administrator rights (an elevated token, root outside a container; not on GitHub Actions) refuse every command and the app's engine |
 | [overpressure/runner.py](../overpressure/runner.py) | the process a step is on this host (a Linux-root step's in the build container), its display, running and stopping it |
 | [overpressure/__main__.py](../overpressure/__main__.py) | the command line |
