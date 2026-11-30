@@ -1,9 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
+# POST token=TOKEN (the status page's: cgi-bin/token, lib.sh's web_token): the probe again.
 . /usr/libexec/overpressure/lib.sh
 printf 'Content-Type: text/plain; charset=utf-8\r\n\r\n'
 if [ "$REQUEST_METHOD" != POST ]; then
 	echo "use POST"
+	exit 0
+fi
+len=${CONTENT_LENGTH:-0}
+[ "$len" -gt 100 ] && len=100
+if ! web_allowed "$(head -c "$len")"; then
+	echo "refused: only the headset's own status page may run the probe (reload the page)"
 	exit 0
 fi
 "$OP_PROBE" 2>&1

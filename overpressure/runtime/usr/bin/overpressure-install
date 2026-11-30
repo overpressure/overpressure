@@ -316,8 +316,13 @@ build() {
 				"$mnt/$BUILD_DIR/src/$OP_HEADSET_DIR"
 	} || rc=1
 	# The system's file system straight onto its partition, from the build's image root: writable for this alone.
+	# A system partition that stays read-only fails the install as a failed write does (rc 2), past the cleanup
+	# below: the data partition is unmounted and read-only again, never left writable by die.
+	if [ $rc = 0 ] && [ -n "$sys" ] && ! (writable "$sys"); then
+		readonly_again "$sys"
+		rc=2
+	fi
 	if [ $rc = 0 ] && [ -n "$sys" ]; then
-		writable "$sys"
 		log "install: writing the system to $OP_SYSTEM_PART ($sys)"
 		# Its lines go to the PC as the build's do; its last names what the partition holds.
 		# Through the PC's connection too: a headset's before_build may download (the build's own downloads).

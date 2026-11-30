@@ -306,10 +306,17 @@ def _extract(data: bytes, target: Path) -> None:
             parts = PurePosixPath(info.filename).parts[1:]  # the archive's top folder (phoenix-1.0-beta/)
             if not parts or info.is_dir():
                 continue
-            if any(p in ("..", "") for p in parts) or info.filename.startswith("/"):
+            # A backslash or a drive's colon is a folder on Windows (..\ climbs out there), and whatever the name,
+            # the file must land inside the folder.
+            path = target.joinpath(*parts)
+            if (
+                any(p in ("..", "") for p in parts)
+                or info.filename.startswith("/")
+                or any(c in info.filename for c in "\\:")
+                or target.resolve() not in path.resolve().parents
+            ):
                 msg = f"unsafe path in the archive: {info.filename}"
                 raise ValueError(msg)
-            path = target.joinpath(*parts)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(archive.read(info))
             if (info.external_attr >> 16) & 0o111:

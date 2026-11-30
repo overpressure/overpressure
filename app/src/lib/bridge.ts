@@ -121,6 +121,12 @@ export async function closeWindow(): Promise<void> {
   await invoke("close_window");
 }
 
+/** Restart the app: after an update whose install failed, the version installed so far with a new engine. */
+export async function restartApp(): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("restart_app");
+}
+
 /** Keep the app's window open: the next close asks again. */
 export async function keepWindow(): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");

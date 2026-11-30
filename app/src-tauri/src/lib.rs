@@ -144,8 +144,8 @@ fn stop_engine(engine: &Engine) {
 
 /// Install the app's update the engine found (`app_update`): its manifest and its version (semver). The engine
 /// ends before the install, the app restarts with the new version. An error before the install (the check, the
-/// download, the signature) leaves everything as it was; one in the install leaves the engine ended, which the
-/// window says, asking for a restart of the app (the version installed so far).
+/// download, the signature) leaves everything as it was; one in the install leaves the engine ended, and the update
+/// dialog offers a restart of the app (`restart_app`: the version installed so far, with a new engine).
 #[tauri::command]
 async fn install_update(app: AppHandle, manifest: String, version: String) -> Result<(), String> {
     let handle = app.clone();
@@ -183,6 +183,13 @@ fn keep_window(closing: State<'_, Closing>) {
     closing.asked.store(false, Ordering::SeqCst);
 }
 
+/// Restart the app: after an update that failed in its install, whose engine has ended, the version installed so
+/// far starts again with a new one.
+#[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -206,7 +213,8 @@ pub fn run() {
             engine_send,
             close_window,
             keep_window,
-            install_update
+            install_update,
+            restart_app
         ])
         .build(tauri::generate_context!())
         .expect("the app could not start")
