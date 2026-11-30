@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Unlicense
-"""The executor's building blocks for a headset's workflows (since 1.16): the tasks every headset's plan shares.
+"""The executor's building blocks for a headset's workflows: the tasks every headset's plan shares.
 
 A headset's plan (Headset.plan) derives from Roles and lists its stages: its own tasks (its unlock, its probe) beside
 these, like a playbook beside the roles it uses. Roles runs the headset's steps (step_task), checks this computer
 (check_computer), finds the headset in its maker's system (find), asks for Wi-Fi and the owner's SSH key and writes
-the Wi-Fi profile, writes and starts the maintenance system with the done checks that let a run whose progress is
+the Wi-Fi profile, writes and starts overpressure's recovery with the done checks that let a run whose progress is
 gone go on (prepared, flashed), and runs the installed system's checks (check_part). What is the headset's own comes
-through hooks: client (its maintenance client in this task), step_values, and the texts below.
+through hooks: client (its recovery client in this task), step_values, and the texts below.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from .doctor import Check
     from .headset import Headset, Step
     from .localconfig import DeviceSettings
-    from .maintenance import Maintenance
+    from .recovery import Recovery
     from .usbaccess import UsbMode
 
 #: What a failure in a task that changes nothing says, unless it says more itself.
@@ -57,9 +57,19 @@ LINK_LOST_WHERE = (
     "The USB link to the headset dropped during the backup; nothing was written to it. Restart it, plug it in "
     "directly (no hub), then start the installer again: the backup goes on where it stopped."
 )
-#: What the restore's maintenance task remembers of where it found the headset: the stock system ran (its writes
-#: are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL);
-#: and what the stock bootloader's first write records.
+#: The restore's task that starts overpressure's recovery (restore_start_recovery), and the one that writes the stock
+#: system's own recovery back (the restore's part "recovery", a partition's name): their ids, the state's keys.
+START_RECOVERY, STOCK_RECOVERY = "start-recovery", "stock-recovery"
+
+
+def part_task(part: str) -> str:
+    """Return the id of the restore's task that writes its @p part (dev restore --only PART)."""
+    return STOCK_RECOVERY if part == "recovery" else part
+
+
+#: What the restore's task that starts overpressure's recovery remembers of where it found the headset: the stock
+#: system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the
+#: whole backup over EDL); and what the stock bootloader's first write records.
 STOCK_RAN = "pico-os"
 STOCK_STUCK = "pico-os-stuck"
 EDL_ONLY = "edl"
@@ -108,7 +118,7 @@ class Roles[S: DeviceSettings]:
     #: stock system and one in EDL mode only; the ask to enter EDL mode by hand; how long it waits for each.
     RESTORE_PLUG_IN: ClassVar[Ask | None] = None
     STOPPED_EARLY: ClassVar[str] = (
-        "The install stopped before it wrote the maintenance system: only the bootloader goes back."
+        "The install stopped before it wrote overpressure's recovery: only the bootloader goes back."
     )
     STUCK: ClassVar[str] = "The headset cannot start the stock system: its stock bootloader goes back first, over EDL."
     EDL_RESTORE: ClassVar[str] = "The headset is in EDL mode: the whole backup goes back over EDL."
@@ -148,12 +158,12 @@ class Roles[S: DeviceSettings]:
         self.stale_reader: Callable[[], int] | None = None  #: tests: what reads a broken session's leftovers
 
     # -- what a headset provides ----------------------------------------------------------------
-    def client(self, ctx: Context) -> Maintenance:
-        """Return the headset's maintenance client for a task's @p ctx: its waits ask for a replug (InRun)."""
+    def client(self, ctx: Context) -> Recovery:
+        """Return the headset's recovery client for a task's @p ctx: its waits ask for a replug (InRun)."""
         raise NotImplementedError
 
-    def link(self, ctx: Context) -> Maintenance:
-        """Return the headset's maintenance client for one command over its link, without a task's waits."""
+    def link(self, ctx: Context) -> Recovery:
+        """Return the headset's recovery client for one command over its link, without a task's waits."""
         return self.client(ctx)
 
     def before_edl(self, ctx: Context, settings: S) -> None:
@@ -292,35 +302,35 @@ class Roles[S: DeviceSettings]:
         """Tell whether the consent is needed no more: every write it covers is done."""
         return all(ctx.completed(task) for task in later)
 
-    # -- the maintenance system --------------------------------------------------------------------
+    # -- overpressure's recovery --------------------------------------------------------------------
     def prepared(self, ctx: Context) -> bool:
-        """Tell whether the headset was prepared before this run: this computer's maintenance system answers on it.
+        """Tell whether the headset was prepared before this run: this computer's recovery answers on it.
 
-        It was found, checked, backed up, unlocked and given that maintenance system then, by this computer: a run
+        It was found, checked, backed up, unlocked and given that recovery then, by this computer: a run
         whose progress is gone (a new release of the headset's tooling starts over) goes on with the install instead
-        of waiting for the maker's system, which may be gone. Asked once per run: without the maintenance system it
+        of waiting for the maker's system, which may be gone. Asked once per run: without overpressure's recovery it
         takes up to 10 s, and what this run flashes is checked by its own tasks.
         """
         if self._prepared is None:
-            self._prepared = self.client(ctx).maintenance_running() is True
+            self._prepared = self.client(ctx).recovery_running() is True
             if self._prepared:
-                ctx.log("this computer's maintenance system answers: the headset is prepared already")
+                ctx.log("overpressure's recovery from this computer answers: the headset is prepared already")
         return self._prepared
 
     def flashed(self, ctx: Context) -> bool:
-        """Tell whether the flash is done: the headset was prepared and recovery holds this run's maintenance image.
+        """Tell whether the flash is done: the headset was prepared and recovery holds this run's recovery image.
 
-        The image tasks make the images anew when the install starts over, so an earlier maintenance system is
+        The image tasks make the images anew when the install starts over, so an earlier recovery is
         flashed again (the install refuses to go on from it). Asked once, when the flash comes up, after them.
         """
         if self._flashed is None:
             self._flashed = self.prepared(ctx) and self.client(ctx).holds_dev_image() is True
             if self.prepared(ctx) and not self._flashed:
-                ctx.log("recovery holds an earlier maintenance system: this one is flashed")
+                ctx.log("recovery holds an earlier recovery: this one is flashed")
         return self._flashed
 
     def flash_task(self, title: str, where: str) -> Task:
-        """Return the task that writes this version's maintenance system to recovery and starts it (the flash step).
+        """Return the task that writes this version's recovery to recovery and starts it (the flash step).
 
         The way into fastboot runs here, where a wait that runs out asks for a replug and waits again; the step
         then finds the headset there and only writes.
@@ -332,8 +342,8 @@ class Roles[S: DeviceSettings]:
 
         return Task("flash", title, run, "about 3 min", self.steps["flash"].writes, done=self.flashed, where=where)
 
-    def start_maintenance_task(self, title: str, where: str) -> Task:
-        """Return the flash and the login as one task (since 1.17): this version's maintenance system, started.
+    def start_recovery_task(self, title: str, where: str) -> Task:
+        """Return the flash and the login as one task: this version's recovery, started.
 
         Skipped as the flash is: a recovery that holds it already, with its system answering.
         """
@@ -346,14 +356,14 @@ class Roles[S: DeviceSettings]:
         return Task("flash", title, run, "about 4 min", self.steps["flash"].writes, done=self.flashed, where=where)
 
     def connect_task(self, where: str) -> Task:
-        """Return the task that logs in to the maintenance system the flash started, here; it only reads."""
+        """Return the task that logs in to overpressure's recovery the flash started, here; it only reads."""
 
         def run(ctx: Context) -> None:
             self.client(ctx).connect()
 
         # Skipped only with the flash: a flash in this run restarts the headset, whose new system this logs in to.
         return Task(
-            "maintenance", "Connect to the maintenance system", run, "about 1 min", done=self.flashed, where=where
+            "connect-recovery", "Connect to overpressure's recovery", run, "about 1 min", done=self.flashed, where=where
         )
 
     # -- the owner's network and key ---------------------------------------------------------------
@@ -563,11 +573,11 @@ class Roles[S: DeviceSettings]:
         rows = android.device_rows(ctx.output([settings.tool("adb"), "devices"], 30, check=False), ("device",))
         return bool(settings.adb_serial) and settings.adb_serial in rows
 
-    def restore_maintenance(self, ctx: Context) -> None:
-        """Start the maintenance system from wherever the headset is, for the restore's writes (dev recovery).
+    def restore_start_recovery(self, ctx: Context) -> None:
+        """Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
 
         A headset that runs the stock system already has its stock system: the restore's writes are skipped
-        (STOCK_RAN). One whose install stopped before its maintenance system still has the stock system's: only the
+        (STOCK_RAN). One whose install stopped before overpressure's recovery still has the stock system's: only the
         stock bootloader goes back. One in EDL mode otherwise, where no bootloader starts any more, gets the whole
         backup over EDL (EDL_ONLY). Any other is taken to carry the installed system, also where another
         computer installed it.
@@ -593,7 +603,7 @@ class Roles[S: DeviceSettings]:
         ctx.remember("")
         self.client(ctx).recovery()
 
-    def back_in_fastboot(self, ctx: Context, dev: Maintenance) -> bool:
+    def back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool:
         """Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
 
         It leaves fastboot to start; within BACK_IN_FASTBOOT_SECONDS it is back there (it cannot start the stock
@@ -639,7 +649,7 @@ class Roles[S: DeviceSettings]:
             replug_until(ctx, "EDL mode", self.EDL_SECONDS, in_edl)
 
     def install_stopped_early(self) -> bool:
-        """Tell whether this computer's install stopped before it wrote the maintenance system, and none finished.
+        """Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
 
         Then the headset still has the stock system's own system, boot and recovery: the engineering bootloader and the
         unlock are all an install wrote before that step. Without such a record the headset is taken to carry
@@ -663,16 +673,16 @@ class Roles[S: DeviceSettings]:
         flash = tasks.get("flash")
         return not (isinstance(flash, dict) and flash.get("status") in install.COMPLETE)
 
-    def maintenance_done(self, ctx: Context) -> bool:
-        """Tell whether the restore needs no maintenance system (done, or the stock system is there) or one runs."""
-        if ctx.completed("recovery") or ctx.recall("maintenance") in (STOCK_RAN, STOCK_STUCK, EDL_ONLY):
+    def recovery_started(self, ctx: Context) -> bool:
+        """Tell whether the restore needs no recovery (done, or the stock system is there) or one runs."""
+        if ctx.completed(part_task("recovery")) or ctx.recall(START_RECOVERY) in (STOCK_RAN, STOCK_STUCK, EDL_ONLY):
             return True
-        return self.link(ctx).maintenance_running()
+        return self.link(ctx).recovery_running()
 
     def restore_part(self, part: str, *options: str) -> Callable[[Context], None]:
         """Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
 
-        @p options (since 1.16): dev restore's own, --debug-start for the system part where the headset has one.
+        @p options: dev restore's own, --debug-start for the system part where the headset has one.
         """
 
         def run(ctx: Context) -> None:
@@ -685,4 +695,6 @@ class Roles[S: DeviceSettings]:
     @staticmethod
     def restore_written(part: str) -> Callable[[Context], bool]:
         """Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL)."""
-        return lambda ctx: ctx.completed(part) or ctx.recall("maintenance") in (STOCK_RAN, STOCK_STUCK, EDL_ONLY)
+        return lambda ctx: (
+            ctx.completed(part_task(part)) or ctx.recall(START_RECOVERY) in (STOCK_RAN, STOCK_STUCK, EDL_ONLY)
+        )

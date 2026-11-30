@@ -137,13 +137,13 @@ class DemoEngine:
         (
             "prepare",
             "Prepare your headset",
-            "A backup first, then the bootloader is unlocked and the maintenance system made from the backup.",
+            "A backup first, then the bootloader is unlocked and overpressure's recovery made from the backup.",
             (
                 ("backup", "Back up the headset", "about 20 min", True),
                 ("abl", "Write the engineering bootloader", "about 1 min", True),
                 ("unlock", "Unlock the bootloader", "about 1 min", True),
-                ("images", "Make the maintenance system and boot images", "about 5 min", False),
-                ("stage1", "Start the maintenance system", "about 2 min", True),
+                ("images", "Make overpressure's recovery and boot images", "about 5 min", False),
+                ("recovery", "Start overpressure's recovery", "about 2 min", True),
             ),
         ),
         (
@@ -164,15 +164,15 @@ class DemoEngine:
             (
                 "build",
                 "Prepare the upgrade",
-                "This version's maintenance system and boot images, made from your backup.",
-                (("images", "Make the maintenance system and boot images", "a few minutes", False),),
+                "This version's recovery and boot images, made from your backup.",
+                (("images", "Make overpressure's recovery and boot images", "a few minutes", False),),
             ),
             (
                 "install",
                 "Install the upgrade",
                 "The headset builds the new system and it goes on; your data stays.",
                 (
-                    ("stage1", "Update the maintenance system", "about 3 min", True),
+                    ("recovery", "Update overpressure's recovery", "about 3 min", True),
                     ("build", "Build the system on the headset", "about 8 min", True),
                     ("start", "Install it and start it", "about 2 min", True),
                     ("check", "Acceptance check", "about 2 min", False),

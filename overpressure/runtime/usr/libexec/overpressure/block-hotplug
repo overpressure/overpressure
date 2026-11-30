@@ -13,7 +13,7 @@ handle() {
 	local name=$1 partname
 	case "$name" in loop* | ram* | zram* | dm-* | nbd*) return 0 ;; esac
 	[ -e "/sys/class/block/$name" ] || return 0
-	if [ "$(stage1_arg rw 0)" != 1 ]; then
+	if [ "$(boot_arg rw 0)" != 1 ]; then
 		# The node may be created a moment after the uevent; retry briefly.
 		for _ in 1 2 3 4 5; do
 			[ -b "/dev/$name" ] && break

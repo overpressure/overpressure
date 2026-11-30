@@ -2,7 +2,7 @@
 """A headset's downloads, on this computer before an install writes the headset.
 
 A headset that builds its own system (overpressure's build/build-on-headset.sh) would download what it needs while
-it builds, after its maintenance system replaced the stock one: a connection that dropped then stopped the install
+it builds, after overpressure's recovery replaced the stock one: a connection that dropped then stopped the install
 halfway. Prefetch downloads all of it first, here, where a failure changes nothing on the headset: the pinned
 commit of overpressure/packages, its release's packages, Holo's rootfs for the build host with the build host's
 packages, and Valve's package databases with every upstream package the headset's packages.lock names (and
@@ -12,7 +12,7 @@ an install sends them as they are and the build finds each in the cache it alrea
 Each file is checked: a package by the lock's or the release's SHA-256 (and the databases' for protobuf and the
 build host's packages), the rootfs by packages.sh's pin, SHA256SUMS by the headset's packages.json. A file that is
 there and whole is not downloaded again; a failed download stops here and the next run fetches only the rest.
-Files of an earlier pin are removed. Since interface 1.7.
+Files of an earlier pin are removed.
 """
 
 from __future__ import annotations

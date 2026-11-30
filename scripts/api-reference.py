@@ -5,7 +5,7 @@
     python scripts/api-reference.py            # write docs/api.md
     python scripts/api-reference.py --check    # exit 1 if docs/api.md differs from the code
 
-Each module of overpressure.api.v1 is an overpressure module as it is, so the reference lists that module's own
+Each module of overpressure.api.v2 is an overpressure module as it is, so the reference lists that module's own
 top-level names (no imported ones, none with a leading underscore): functions and classes with their signatures as
 written, their docstrings' first paragraph, dataclass fields and constants with their `#:` comments. It reads the
 source with ast and never imports it, so every Python and every host writes the same file.
@@ -21,7 +21,7 @@ import tokenize
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-API = REPO / "overpressure/api/v1"
+API = REPO / "overpressure/api/v2"
 OUTPUT = REPO / "docs/api.md"
 #: A constant's value is shown when its source is one line no longer than this.
 SHORT_VALUE = 60
@@ -147,7 +147,7 @@ def module_lines(name: str) -> tuple[str, list[str]]:
     """Return a module's summary (from its interface module) and its reference lines."""
     shim = ast.parse((API / f"{name}.py").read_text(encoding="utf-8"))
     summary = first_paragraph(shim)
-    summary = re.sub(r"^Headset interface 1: ", "", summary)
+    summary = re.sub(r"^Headset interface 2: ", "", summary)
     summary = re.sub(r" \(overpressure\.\w+\)", "", summary)
     path = REPO / "overpressure" / f"{name}.py"
     original = path.read_text(encoding="utf-8")
@@ -182,10 +182,10 @@ def reference() -> str:
     out = [
         "# Headset interface reference",
         "",
-        f"**TL;DR.** Every name a headset may use in headset interface {version}, `overpressure.api.v1`: its",
+        f"**TL;DR.** Every name a headset may use in headset interface {version}, `overpressure.api.v2`: its",
         "modules, and in each its functions and classes with their signatures, dataclass fields and constants, each",
         "with the first paragraph of its documentation. A headset imports only these",
-        "(`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).",
+        "(`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).",
         "The rules (a minor only adds, a break makes a new major) are in",
         "[adding-a-headset.md](adding-a-headset.md#the-headset-interface), what each minor added in",
         "[what a headset may use](adding-a-headset.md#what-a-headset-may-use): a headset made for an older minor",
@@ -197,14 +197,14 @@ def reference() -> str:
         "",
         "| Module | What it is |",
         "| --- | --- |",
-        f"| [`overpressure.api.v1`](#{anchor('overpressure.api.v1')}) | {first_paragraph(root)} |",
+        f"| [`overpressure.api.v2`](#{anchor('overpressure.api.v2')}) | {first_paragraph(root)} |",
     ]
     out.extend(f"| [`{name}`](#{anchor(name)}) | {summary} |" for name, (summary, _) in modules.items())
     out += [
         "",
-        "## overpressure.api.v1",
+        "## overpressure.api.v2",
         "",
-        "The interface's package itself ([source](../overpressure/api/v1/__init__.py)).",
+        "The interface's package itself ([source](../overpressure/api/v2/__init__.py)).",
         "",
     ]
     package = (REPO / "overpressure/__init__.py").read_text(encoding="utf-8")
@@ -217,7 +217,7 @@ def reference() -> str:
             "",
             f"## {name}",
             "",
-            f"`overpressure.api.v1.{name}`: {summary} ([source](../overpressure/{name}.py)).",
+            f"`overpressure.api.v2.{name}`: {summary} ([source](../overpressure/{name}.py)).",
             "",
         ]
         out.extend(lines or ["- no names of its own"])

@@ -32,10 +32,10 @@ class ApiReferenceTests(unittest.TestCase):
 
     def test_every_module_of_the_interface_has_a_section(self):
         text = self.text
-        for module in sorted((REPO / "overpressure/api/v1").glob("*.py")):
+        for module in sorted((REPO / "overpressure/api/v2").glob("*.py")):
             if module.stem != "__init__":
                 self.assertIn(f"\n## {module.stem}\n", text)
-                self.assertIn(f"`overpressure.api.v1.{module.stem}`:", text)
+                self.assertIn(f"`overpressure.api.v2.{module.stem}`:", text)
 
     def test_it_names_the_newest_interface(self):
         self.assertIn(f"headset interface {headset.API}, ", self.text)

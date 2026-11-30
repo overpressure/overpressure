@@ -1,4 +1,4 @@
-# Services of overpressure's maintenance system, run by /usr/libexec/overpressure/overpressure-init
+# Services of overpressure's recovery, run by /usr/libexec/overpressure/overpressure-init
 # (busybox inittab syntax; see also /usr/libexec/overpressure/svc).
 # /init has already done all one-time setup before exec'ing init.
 ::respawn:/usr/libexec/overpressure/svc udhcpd

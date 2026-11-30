@@ -11,7 +11,7 @@ write to a device is checked against it first, so a changed or truncated backup 
     overpressure backup delete NAME     the backup NAME deleted for good (never the way back)
     overpressure backup compact         the way back's zero runs given back to the disk
 
-A headset keeps several backups (since 1.14): each a verified folder beside the one its settings name, which
+A headset keeps several backups: each a verified folder beside the one its settings name, which
 is the way back, the backup a restore writes. A new backup, or an imported one, goes into a folder of its own
 there; another becomes the way back only when chosen (backup use), after it is checked whole. The way back,
 and the only backup of the headset, are never deleted.
@@ -272,7 +272,7 @@ def _extract(tar: tarfile.TarFile, name: str) -> IO[bytes] | None:
 # -- several backups: the list, the way back chosen, one deleted --------------------------------
 @dataclass(frozen=True)
 class Kept:
-    """A backup on this computer, as the list shows it (since 1.14)."""
+    """A backup on this computer, as the list shows it."""
 
     name: str  #: its folder's name
     folder: Path

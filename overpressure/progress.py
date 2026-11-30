@@ -5,7 +5,7 @@ A tool the installer runs tells it how far it is with lines of its own on stdout
 ``progress 42%: writing super``, ``progress 3/8: building pico4-monado`` (three of eight done)
 or ``progress: reading the partition table`` (how far is unknown). The installer turns them into
 progress events; a task without them is shown against its estimate ("about 20 min"), which
-estimate_seconds reads. A task of parts (install.Task.parts, since 1.16) is told which one begins with
+estimate_seconds reads. A task of parts (install.Task.parts) is told which one begins with
 ``progress part 2: building the system`` (its second): the lines after it fill that part of the task's bar.
 """
 

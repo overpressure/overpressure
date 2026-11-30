@@ -164,7 +164,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends shellcheck dash
-      # A headset's stage 1 runs on BusyBox ash: dash is the closest shell here.
+      # A headset's recovery runs on BusyBox ash: dash is the closest shell here.
       - name: Shell tests
         run: |
           for test in "devices/$CODENAME"/tests/test_*.sh; do

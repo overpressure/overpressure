@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Unlicense
-# Boot a headset's stage-1 ramdisk in an arm64 QEMU VM and run the runtime's self-test (overpressure.selftest=1).
+# Boot a headset's recovery ramdisk in an arm64 QEMU VM and run the runtime's self-test (overpressure.selftest=1).
 #
 #   tests/qemu/run-selftest.sh [initramfs.cpio.gz] [extra kernel args...]
 #
@@ -20,10 +20,10 @@ EXTRA="$*"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-# A GPT disk with Android-style partition names: stage1_test checks the read-only
-# enforcement and /dev/block/by-name; stage1_export receives the probe report.
+# A GPT disk with Android-style partition names: recovery_test checks the read-only
+# enforcement and /dev/block/by-name; recovery_export receives the probe report.
 truncate -s 32M "$WORK/disk.img"
-printf 'label: gpt\nstart=2048, size=8192, name="stage1_test"\nstart=10240, size=32768, name="stage1_export"\n' |
+printf 'label: gpt\nstart=2048, size=8192, name="recovery_test"\nstart=10240, size=32768, name="recovery_export"\n' |
 	sfdisk -q "$WORK/disk.img"
 
 echo ">> kernel : $KERNEL"

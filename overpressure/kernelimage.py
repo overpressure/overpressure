@@ -5,8 +5,7 @@ A headset on Valve's kernel boots it from an image whose header comes from one o
 recovery image, or one built from it): kernel and device tree replaced, the command line rewritten (the stock
 words Valve's kernel does not take dropped, the headset's words merged by their key, the bootloader's limit kept),
 archives appended to the ramdisk, the signature cleared, and the packed image parsed back to check it. A headset
-adds what is its own: its words, its stage 1's archives, AVB for a chained partition (avb.with_stock_vbmeta).
-Since interface 1.7.
+adds what is its own: its words, its the recovery's archives, AVB for a chained partition (avb.with_stock_vbmeta).
 """
 
 from __future__ import annotations

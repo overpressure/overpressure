@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""A headset on USB, looked at without changing it (Headset.assess): the executor's part, since 1.16.
+"""A headset on USB, looked at without changing it (Headset.assess): the executor's part.
 
 The quickest first, each bounded by seconds: the USB bus for EDL mode (enumeration only: an EDL loader's session
 would have to be ended by hand; without pyusb this system's own device listing, read once), the bootloader when the
@@ -21,9 +21,9 @@ from typing import TYPE_CHECKING, ClassVar
 from . import catalogue, install, ssh, tools
 from . import headset as headsets
 from .headset import Found
-from .maintenance import INSTALLED, PART_MARK
 from .process import run
 from .qualcomm import usb_count, usb_ids
+from .recovery import INSTALLED, PART_MARK
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 PORT_SECONDS = 1.5
 #: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused
 #: key, comes before it or alone): its first process (systemd: the installed system), whether it was started from
-#: recovery (the maintenance system), and its battery.
+#: recovery (overpressure's recovery), and its battery.
 ANSWERED = "overpressure-look"
 OWN_SYSTEM = (
     f"echo {ANSWERED}; cat /proc/1/comm; grep -qw {PART_MARK}recovery /proc/cmdline && echo recovery || echo boot; "
@@ -75,7 +75,7 @@ class Look:
     """One look at the headset @p settings name; tests pass fakes for the programs, the port and the bus."""
 
     settings: DeviceSettings
-    work: Path  #: this computer's SSH key for the headset (the maintenance client's work folder)
+    work: Path  #: this computer's SSH key for the headset (the recovery client's work folder)
     out: Path  #: the installer's records (install.OUT): what this computer installed
     codename: str
     runner: Callable[..., str] = run
@@ -113,7 +113,7 @@ class Look:
         """Fetch the pinned platform-tools when this computer has no adb of its own yet; return why it failed, or "".
 
         The install's first task fetches them, but the look comes before it: without adb the maker's system answers
-        nothing, and a fresh computer would take a headset in it for one that does not answer (since 1.17).
+        nothing, and a fresh computer would take a headset in it for one that does not answer.
         """
         if self.settings.platform_tools or tools.installed(tools.PLATFORM_TOOLS):
             return ""
@@ -161,7 +161,7 @@ class Look:
         return self._listed.count(ids)
 
     def own_system(self) -> Found | None:
-        """Return our own system when it answers on the USB network: installed, or the maintenance one."""
+        """Return our own system when it answers on the USB network: installed, or overpressure's recovery."""
         if not (self.port_open or port_open)(self.host, 22, PORT_SECONDS):
             return None
         release = install.installed_release(self.codename, self.out)
@@ -170,7 +170,7 @@ class Look:
         argv = ssh.argv(
             self.settings.ssh, self.work / "id_ed25519", self.work / "look_known_hosts", f"root@{self.host}", OWN_SYSTEM
         )
-        (self.work / "look_known_hosts").unlink(missing_ok=True)  # the maintenance system makes new keys each boot
+        (self.work / "look_known_hosts").unlink(missing_ok=True)  # overpressure's recovery makes new keys each boot
         try:
             output = [line.strip() for line in self.runner(argv, 10, check=False).splitlines()]
         except (OSError, subprocess.SubprocessError):
@@ -185,7 +185,7 @@ class Look:
             facts.insert(0, ("Running", "Installed system"))
             workflows: tuple[str, ...] = ("upgrade", "check", "restore")
         else:
-            facts.insert(0, ("Running", "Maintenance system"))
+            facts.insert(0, ("Running", "overpressure's recovery"))
             workflows = ("install", "restore")
         built = next((line.removeprefix(BUILT) for line in lines[2:] if line.startswith(BUILT)), "")
         if lines[0] == "systemd" and built and version and catalogue.version_key(version) is None:

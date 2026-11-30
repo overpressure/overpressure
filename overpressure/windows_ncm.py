@@ -2,7 +2,7 @@
 """Initialize the stock 4.19 NCM gadget for Windows, then release it to UsbNcm.
 
 Requires PyUSB and libusb-package (the project's dependencies) and the separately installed UsbDk driver.
-Only the headset's stage-1 gadget, by its exact USB serial, may receive configuration changes
+Only the headset's recovery's USB gadget, by its exact USB serial, may receive configuration changes
 or NCM setup.
 The caller must bound this process: a Windows driver open/close can stall.
 """
@@ -37,15 +37,15 @@ def command(python: str | os.PathLike[str], serial: str | None = None) -> list:
 def initialize(devices: list, serial: str, dispose: Callable[..., object]) -> dict:
     """Initialize the one gadget in DEVICES (PyUSB devices) if its serial is SERIAL; release it after."""
     if len(devices) != 1:
-        msg = f"Expected exactly one stage-1 gadget; found {len(devices)}"
+        msg = f"Expected exactly one recovery's USB gadget; found {len(devices)}"
         raise ValueError(msg)
     dev = devices[0]
     try:
         if dev.serial_number != serial:
-            msg = "Stage-1 gadget serial mismatch; refusing control requests"
+            msg = "Recovery gadget serial mismatch; refusing control requests"
             raise ValueError(msg)
         if dev.bNumConfigurations != 1:
-            msg = "Unexpected stage-1 gadget USB configuration count"
+            msg = "Unexpected recovery's USB gadget USB configuration count"
             raise ValueError(msg)
         cfg = dev[0]
         controls = [i for i in cfg if i.bInterfaceClass == USB_CLASS_CDC and i.bInterfaceSubClass == CDC_SUBCLASS_NCM]
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="check dependencies without opening a device")
-    mode.add_argument("--serial", help="exact USB serial of the stage-1 gadget, normally the fastboot serial")
+    mode.add_argument("--serial", help="exact USB serial of the recovery's USB gadget, normally the fastboot serial")
     args = parser.parse_args(argv)
     try:
         api, _helper, core, util = backend()

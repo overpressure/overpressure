@@ -121,7 +121,7 @@ def battery_problem() -> str:
     return problem(read())
 
 
-#: The least charge a headset may have for partition writes when it does not charge (since interface 1.6).
+#: The least charge a headset may have for partition writes when it does not charge.
 MIN_HEADSET_WRITE = 20
 
 
@@ -129,7 +129,7 @@ def headset_refusal(reading: str, minimum: int = MIN_HEADSET_WRITE) -> str:
     """Return why partition writes may not start on a headset's battery @p reading, or "" if they may.
 
     @p reading is its power_supply battery's capacity and status ("54 Discharging"), as a headset's Linux system
-    reports them. A reading that is not a percentage refuses nothing: the caller warns instead. Since interface 1.6.
+    reports them. A reading that is not a percentage refuses nothing: the caller warns instead.
     """
     words = reading.split()
     if not words or not words[0].isdigit():

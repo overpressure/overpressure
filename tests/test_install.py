@@ -905,7 +905,7 @@ class Workflows(Fake):
 
 
 class LookingWorkflows(Workflows):
-    """The same, with a check that only looks (interface 1.3)."""
+    """The same, with a check that only looks."""
 
     def workflows(self):
         return (*super().workflows(), Workflow("check", "Check", "d", changes=False))

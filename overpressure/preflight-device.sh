@@ -3,10 +3,10 @@
 # The acceptance runner's preflight (overpressure.acceptance) - runs ON the headset under the maker's Android
 # system, as the unprivileged adb shell user. Pushed and started by overpressure hwtest preflight.
 #
-# It runs the stage-1 root's Alpine programs on the maker's own kernel (through the musl loader, so nothing has
-# to be installed) and records the facts a maintenance system relies on. No root, no unlock needed; it only
+# It runs the recovery root's Alpine programs on the maker's own kernel (through the musl loader, so nothing has
+# to be installed) and records the facts a recovery relies on. No root, no unlock needed; it only
 # touches OP_PREFLIGHT_DIR and removes the unpacked files again. OP_REBOOT names the headset's restart program
-# in the stage-1 root; hook.sh in that folder, the headset's own (AcceptanceRunner.PREFLIGHT_HOOK), may define
+# in the recovery root; hook.sh in that folder, the headset's own (AcceptanceRunner.PREFLIGHT_HOOK), may define
 # headset_checks (more checks, with t and alp below) and headset_facts (more facts, echoed).
 # shellcheck shell=sh
 
@@ -51,7 +51,7 @@ done
 echo "kernel=$(uname -r) $(uname -m)"
 echo
 echo "== the Linux userspace on this kernel"
-# What the headset runtime runs in every maintenance system: BusyBox, its extras and dropbear.
+# What the headset runtime runs in every overpressure's recovery: BusyBox, its extras and dropbear.
 t "musl loader + busybox" alp "$R/bin/busybox" true
 t "busybox sh, arithmetic" alp "$R/bin/busybox" sh -c 'echo $((6*7))'
 t "busybox fractional sleep" alp "$R/bin/busybox" sleep 0.2
@@ -70,7 +70,7 @@ if [ -n "${OP_REBOOT:-}" ]; then
 fi
 headset_checks
 echo
-echo "== facts a maintenance system relies on (some may be hidden from the shell user)"
+echo "== facts a recovery relies on (some may be hidden from the shell user)"
 echo "udc: $(ls /sys/class/udc 2>&1 | tr '\n' ' ')"
 echo "leds: $(ls /sys/class/leds 2>&1 | tr '\n' ' ')"
 echo "drm: $(ls /sys/class/drm 2>&1 | tr '\n' ' ')"

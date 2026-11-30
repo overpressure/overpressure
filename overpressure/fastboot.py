@@ -99,7 +99,7 @@ class Fastboot:
         still finds the leaving headset and fails writing to it ("could not clear input pipe"), so nothing
         may be sent before the new session is listed. A restart too quick to be seen leaving goes on once
         @p leave seconds have passed: the return value says whether it was seen. A headset not back within
-        @p back seconds raises RuntimeError. Since interface 1.9.
+        @p back seconds raises RuntimeError.
         """
         self("reboot", "bootloader", timeout=120)
         end = clock.monotonic() + leave

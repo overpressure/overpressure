@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# overpressure's maintenance system - /init (PID 1)
+# overpressure's recovery - /init (PID 1)
 #
-# Runs from the boot image's ramdisk: the maintenance stage 1 in recovery, on the
+# Runs from the boot image's ramdisk: overpressure's recovery in recovery, on the
 # headset's stock kernel (an Android one, say), or a test image on Valve's. It
 # never writes to the headset's flash by itself: every block device is switched
 # to read-only as soon as it shows up.
@@ -30,7 +30,7 @@ mkdir -p "$OP_RUN"
 log "starting on $(uname -r) $(uname -m), cmdline: $(cat /proc/cmdline)"
 
 # -- /dev ---------------------------------------------------------------------
-if [ "$(stage1_arg devtmpfs 1)" = 1 ] && mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev 2>/dev/null; then
+if [ "$(boot_arg devtmpfs 1)" = 1 ] && mount -t devtmpfs -o mode=0755,nosuid devtmpfs /dev 2>/dev/null; then
 	log "/dev: devtmpfs"
 else
 	log "/dev: no devtmpfs in this kernel, populating with mdev"
@@ -63,7 +63,7 @@ ip link set lo up 2>/dev/null
 led boot
 
 # Kernel modules from the stock first-stage ramdisk, in Android's order.
-if [ -f /lib/modules/modules.load ] && [ "$(stage1_arg modules 1)" = 1 ]; then
+if [ -f /lib/modules/modules.load ] && [ "$(boot_arg modules 1)" = 1 ]; then
 	while read -r m; do
 		[ -n "$m" ] || continue
 		insmod "/lib/modules/$m" 2>/dev/null || log "insmod $m failed"
@@ -73,10 +73,10 @@ fi
 # -- USB, power management, probe ---------------------------------------------
 "$OP_LIB/usb-gadget" &
 "$OP_LIB/power" &
-if [ "$(stage1_arg probe 1)" = 1 ]; then
-	( wait_for "$OP_RUN/usb.done" 120; sleep "$(stage1_arg probe_delay 15)"; "$OP_PROBE" --boot ) &
+if [ "$(boot_arg probe 1)" = 1 ]; then
+	( wait_for "$OP_RUN/usb.done" 120; sleep "$(boot_arg probe_delay 15)"; "$OP_PROBE" --boot ) &
 fi
-if [ "$(stage1_arg selftest 0)" = 1 ]; then
+if [ "$(boot_arg selftest 0)" = 1 ]; then
 	"$OP_LIB/selftest" &
 fi
 

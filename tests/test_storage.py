@@ -24,7 +24,7 @@ class StoragePolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 storage.validate_mounts(value)
 
-    def test_stage_1_root_is_ram_and_a_zram_root_is_not_accepted(self):
+    def test_recovery_root_is_ram_and_a_zram_root_is_not_accepted(self):
         storage.validate_mounts("rootfs / rootfs rw 0 0\ntmpfs /run tmpfs rw 0 0")
         with self.assertRaises(ValueError):
             storage.validate_mounts("/dev/zram0 / ext4 rw,noatime,discard 0 0\ntmpfs /run tmpfs rw 0 0")

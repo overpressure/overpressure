@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Unlicense
 """overpressure's acceptance runner's scaffolding (overpressure.acceptance), against a fake headset.
 
-The fake headset answers adb, fastboot, SSH and HTTP as a headset's stock system, its bootloader and its stage 1
+The fake headset answers adb, fastboot, SSH and HTTP as a headset's stock system, its bootloader and its the recovery
 would; a test runner gives it generic words in place of a headset's own.
 """
 
@@ -60,7 +60,7 @@ class TestRunner(acceptance.AcceptanceRunner):
 
 
 class AcceptanceTests(unittest.TestCase):
-    def test_stage_1_proves_this_run_on_this_headset(self):
+    def test_recovery_proves_this_run_on_this_headset(self):
         serial = "0x1234abcd"
         chip = qualcomm.chip_id(serial)
         self.assertTrue(acceptance.proven(f"run-1\n{serial}", "run-1", chip))
@@ -200,7 +200,7 @@ class InstalledSystemTests(unittest.TestCase):
 
 
 class FlashRunTests(unittest.TestCase):
-    """flash-run end to end: the stock system, its bootloader and stage 1 faked, every command recorded."""
+    """flash-run end to end: the stock system, its bootloader and the recovery faked, every command recorded."""
 
     INFO: ClassVar[dict] = {"kernel": "Linux version 4.19.81 test", "stock": "test"}
 
@@ -209,7 +209,7 @@ class FlashRunTests(unittest.TestCase):
         # One source image for every test: Windows' real-time scan of a freshly written
         # boot image costs about a quarter of a second on its first read.
         cls.shared = tempfile.TemporaryDirectory()
-        cls.image = Path(cls.shared.name) / "stage1.img"
+        cls.image = Path(cls.shared.name) / "recovery_ramdisk.img"
         tree = cpio.Tree()
         tree.add_file("etc/overpressure/build-info", json.dumps(cls.INFO).encode())
         tree.add_file("init", b"#!/bin/sh\n", 0o755)
@@ -318,7 +318,7 @@ class FlashRunTests(unittest.TestCase):
         elif self.scenario == "restore-tamper":
             Path(self.runner.result["stock_boot"]["path"]).write_bytes(b"changed")
 
-    def fake_ssh(self, command: str) -> str:  # noqa: PLR0911  # one answer per command stage 1 answers
+    def fake_ssh(self, command: str) -> str:  # noqa: PLR0911  # one answer per command the recovery answers
         answers = {
             "cat /etc/overpressure/build-info": json.dumps({} if self.scenario == "build" else self.INFO),
             "uname -m": "aarch64",
@@ -515,7 +515,7 @@ class FlashRunTests(unittest.TestCase):
         self.assertEqual(self.execute(), 1)
         self.assertTrue(self.runner.result["boot_restore_required"])
         self.assertEqual(self.runner.result["recovery"], "failed")
-        # Only the initial stage-1 boot may reboot; a failed restoration stays in fastboot.
+        # Only the initial recovery boot may reboot; a failed restoration stays in fastboot.
         self.assertEqual(sum(cmd[0] == "fastboot" and cmd[-1] == "reboot" for cmd in self.calls), 1)
         self.assertTrue(self.runner.result["manual_restore_commands"])
 

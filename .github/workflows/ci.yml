@@ -161,7 +161,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends shellcheck dash
       - name: Shellcheck
         run: python3 scripts/run-shellcheck.py
-      # overpressure/build's POSIX parts run on a headset's stage 1 (BusyBox ash): dash is the closest shell here.
+      # overpressure/build's POSIX parts run on a headset's recovery (BusyBox ash): dash is the closest shell here.
       - name: Shell tests
         run: |
           for test in tests/test_*.sh; do
@@ -229,20 +229,31 @@ jobs:
           repository: overpressure/${{ matrix.headset }}
           ref: ${{ steps.ref.outputs.ref }}
           path: devices/${{ matrix.headset }}
+      # A headset made for a retired interface (headset.RETIRED) is refused by design: it moves to this one in a
+      # pull request of its own, so it is skipped with a note, not failed.
       - name: It loads
+        id: loads
         if: steps.ref.outputs.ref
+        env:
+          HEADSET: ${{ matrix.headset }}
+          REF: ${{ steps.ref.outputs.ref }}
         run: |
           found=$(uv run python -m overpressure devices)
           echo "$found"
+          if grep -q "was the last to run" <<< "$found"; then
+            echo "::notice::$HEADSET $REF is made for a retired headset interface: skipped until it moves to this one"
+            echo "retired=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           ! grep -q refused <<< "$found"
       - name: Its tests
-        if: steps.ref.outputs.ref
+        if: steps.ref.outputs.ref && steps.loads.outputs.retired != 'true'
         run: uv run python -m unittest discover -t . -s devices/${{ matrix.headset }}/tests
         env:
           PYTHONIOENCODING: utf-8
       # A release's types were checked by the type checker of its day; main's are checked by today's.
       - name: Its types
-        if: steps.ref.outputs.ref && matrix.state == 'main'
+        if: steps.ref.outputs.ref && steps.loads.outputs.retired != 'true' && matrix.state == 'main'
         run: uv run ty check devices/${{ matrix.headset }}
 
   # The marker that this tree passed, for the runs after this one.

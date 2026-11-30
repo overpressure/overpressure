@@ -175,7 +175,7 @@ class ReleaseTests(unittest.TestCase):
     PYPROJECT = (
         '[build-system]\nrequires = []\n\n[project]\nname = "x"\nversion = "2026.12.0b0"\n\n[tool.x]\nversion = "9"\n'
     )
-    HEADSET = '{\n "codename": "x",\n "version": "2026.12.0b0",\n "api": "1.5",\n "commit": "$Format:%H$"\n}\n'
+    HEADSET = '{\n "codename": "x",\n "version": "2026.12.0b0",\n "api": "2.0",\n "commit": "$Format:%H$"\n}\n'
     TODAY = dt.date(2026, 12, 3)
 
     def test_the_tag_must_be_a_calendar_release_and_the_projects_version(self):

@@ -38,7 +38,7 @@ check "headset address $IP on $IFACE" sh -c "ip addr show dev '$IFACE' | grep -q
 
 # overpressure.selftest_hostdelay=N: the "PC" ignores the link for N seconds, so
 # the headset's silent-link re-plug (usb-gadget watch) has to kick in.
-hostdelay=$(stage1_arg selftest_hostdelay 0)
+hostdelay=$(boot_arg selftest_hostdelay 0)
 if [ "$hostdelay" -gt 0 ]; then
 	log "SELFTEST: PC side stays silent for ${hostdelay}s"
 	sleep "$hostdelay"
@@ -91,14 +91,14 @@ check "web status page" sh -c "wget -qO- http://127.0.0.1/cgi-bin/status | grep 
 check "web boot log" sh -c "wget -qO- 'http://127.0.0.1/cgi-bin/log?boot' | grep -q 'USB: gadget bound'"
 
 # Storage must refuse writes.
-dev=$(readlink -f /dev/block/by-name/stage1_test 2>/dev/null)
+dev=$(readlink -f /dev/block/by-name/recovery_test 2>/dev/null)
 if [ -b "$dev" ]; then
-	ok "by-name link /dev/block/by-name/stage1_test -> $dev"
+	ok "by-name link /dev/block/by-name/recovery_test -> $dev"
 	check "$dev is read-only" [ "$(blockdev --getro "$dev")" = 1 ]
 	check "writing to $dev is refused" sh -c "! dd if=/dev/zero of='$dev' bs=4096 count=1 conv=fsync"
-	check "Android-style /dev/block/bootdevice/by-name path" [ -b /dev/block/bootdevice/by-name/stage1_test ]
+	check "Android-style /dev/block/bootdevice/by-name path" [ -b /dev/block/bootdevice/by-name/recovery_test ]
 else
-	bad "no /dev/block/by-name/stage1_test (attach the test disk)"
+	bad "no /dev/block/by-name/recovery_test (attach the test disk)"
 fi
 
 # Shell over USB serial (only kernels with CDC-ACM; not every stock one).
@@ -140,7 +140,7 @@ check "report browsable over http" sh -c "wget -qO- http://127.0.0.1/report/summ
 # writable on purpose (everything else stays read-only) and gets the tarball.
 # Newer kernels also treat a partition as read-only while its disk is, so
 # both have to be switched.
-exp=$(readlink -f /dev/block/by-name/stage1_export 2>/dev/null)
+exp=$(readlink -f /dev/block/by-name/recovery_export 2>/dev/null)
 if [ -b "$exp" ] && [ -s "$OP_RUN/report.tar.gz" ]; then
 	disk=$(basename "$(dirname "$(readlink -f "/sys/class/block/${exp##*/}")")")
 	blockdev --setrw "/dev/$disk" && blockdev --setrw "$exp" &&
@@ -155,5 +155,5 @@ else
 fi
 sync
 sleep 1
-[ "$(stage1_arg selftest_poweroff 1)" = 1 ] && "$OP_REBOOT" poweroff
+[ "$(boot_arg selftest_poweroff 1)" = 1 ] && "$OP_REBOOT" poweroff
 exit 0

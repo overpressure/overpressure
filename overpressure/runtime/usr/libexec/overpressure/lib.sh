@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Unlicense
 # shellcheck shell=dash
-# Shared helpers of overpressure's headset runtime (sourced, busybox ash): the maintenance system's
+# Shared helpers of overpressure's headset runtime (sourced, busybox ash): the recovery's
 # scripts and the installed system's (its preinit). The headset's values are in /etc/overpressure/headset.
 
 # The settings are for the scripts that source this file (SC2034: unused here).
@@ -58,8 +58,8 @@ web_allowed() {
 	esac
 }
 
-# stage1_arg NAME DEFAULT: value of overpressure.NAME=... from /proc/cmdline.
-stage1_arg() {
+# boot_arg NAME DEFAULT: value of overpressure.NAME=... from /proc/cmdline.
+boot_arg() {
 	local word key="overpressure.$1="
 	for word in $(cat /proc/cmdline 2>/dev/null); do
 		case "$word" in
@@ -99,7 +99,7 @@ write() {
 # Only LEDs named after a plain colour are touched; flash, torch, IR and
 # backlight LEDs are never changed.
 led() {
-	[ "$(stage1_arg led 1)" = 1 ] || return 0
+	[ "$(boot_arg led 1)" = 1 ] || return 0
 	local r=0 g=0 b=0 blink=0 d name v max
 	case "$1" in
 	boot) b=1 ;;

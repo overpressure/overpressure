@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Unlicense
-"""A headset's development loop on the command line (since 1.16): overpressure's maintenance client by hand.
+"""A headset's development loop on the command line: overpressure's recovery client by hand.
 
     overpressure --device CODENAME dev image|flash|connect|recovery|install|normal|installed|reboot|edl|restore ...
 
-  image              the maintenance image for recovery and the test boot image, in the work folder
-  flash              write the maintenance image to recovery (fastboot) and start it
-  connect            log in to the maintenance system
-  recovery           into the maintenance system, until normal
+  image              the recovery image for recovery and the test boot image, in the work folder
+  flash              write the recovery image to recovery (fastboot) and start it
+  connect            log in to overpressure's recovery
+  recovery           into overpressure's recovery, until normal
   install            the headset builds its system and installs it: boot, super, data; starts it (--packages DIR:
                      with the changed recipes of that checkout of overpressure/packages; --only build|start: one
                      half, the system into super or the rest from that build)
-  normal             from the maintenance system into the installed system
+  normal             from overpressure's recovery into the installed system
   installed          connect to the running installed system
   reboot             what misc and boot select, also from fastboot
-  edl                into EDL mode from the maker's system, the maintenance system or the installed system
+  edl                into EDL mode from the maker's system, overpressure's recovery or the installed system
   restore            back to the stock system from the backup: system, boot, recovery, fresh data
   restore-partition  one partition from the backup
   ssh COMMAND...     run a command on the headset
@@ -30,10 +30,10 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .maintenance import BUILD_ONLY, RESTORABLE, RESTORE_PARTS, START_ONLY
+from .recovery import BUILD_ONLY, RESTORABLE, RESTORE_PARTS, START_ONLY
 
 if TYPE_CHECKING:
-    from .maintenance import Maintenance
+    from .recovery import Recovery
 
 
 #: The command line's help: this module's own words.
@@ -49,8 +49,8 @@ class DevCommands:
     PLAIN: tuple[str, ...] = ("image", "flash", "connect", "reboot", "normal", "recovery", "installed")
 
     # -- what a headset provides -------------------------------------------------------------------
-    def make(self) -> Maintenance:
-        """Return the headset's maintenance client, with its settings."""
+    def make(self) -> Recovery:
+        """Return the headset's recovery client, with its settings."""
         raise NotImplementedError
 
     def add_own(self, sub: argparse._SubParsersAction) -> None:
@@ -60,7 +60,7 @@ class DevCommands:
         """Run one of the headset's own commands that needs no headset; None when it is none."""
         return None
 
-    def run_own(self, dev: Maintenance, args: argparse.Namespace) -> int | None:  # noqa: ARG002  # a headset's own use them
+    def run_own(self, dev: Recovery, args: argparse.Namespace) -> int | None:  # noqa: ARG002  # a headset's own use them
         """Run one of the headset's own commands; None when it is none."""
         return None
 
@@ -103,7 +103,7 @@ class DevCommands:
         restore.add_argument(
             "--only",
             choices=RESTORE_PARTS,
-            help="one part of an installed system's restore, the headset in the maintenance system (recovery: or in "
+            help="one part of an installed system's restore, the headset in overpressure's recovery (recovery: or in "
             "fastboot)",
         )
         restore.add_argument(
@@ -120,7 +120,7 @@ class DevCommands:
         self.add_own(sub)
         return ap
 
-    def dispatch(self, dev: Maintenance, args: argparse.Namespace) -> int:
+    def dispatch(self, dev: Recovery, args: argparse.Namespace) -> int:
         """Run one command on @p dev; return its exit status."""
         own = self.run_own(dev, args)
         if own is not None:

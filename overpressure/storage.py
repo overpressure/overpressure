@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Unlicense
 """The read-only storage policy a headset's Linux stages enforce, checked from what they report.
 
-A stage 1 runs from RAM with every physical block device switched read-only, so a test or a crash
+A recovery runs from RAM with every physical block device switched read-only, so a test or a crash
 cannot change the headset's partitions. An installed system keeps its image read-only too, and
 writes only to its data partition. A run reads the block devices' read-only flags (lines
 `BLOCK NAME 0|1`) and /proc/mounts from the headset and refuses anything else.
@@ -58,7 +58,7 @@ def data_device(mounts: str, mount_point: str = DATA) -> str:
 
 
 def validate_mounts(output: str, *, installed: bool = False, data: str = DATA) -> None:
-    """Refuse a writable device-backed mount: stage 1 runs from RAM, the installed system read-only.
+    """Refuse a writable device-backed mount: the recovery runs from RAM, the installed system read-only.
 
     The installed system's one writable device is the one at @p data, wherever it is bound.
     """

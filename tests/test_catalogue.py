@@ -112,20 +112,20 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "is not the published"):
             self.add(version="0.9")
         main = "https://codeload.github.com/overpressure/phoenix/zip/refs/heads/main"
-        self.github.files[main] = archive("2.0-dev", api="2.0")  # its zip says more than the tag's file did
-        with self.assertRaisesRegex(RuntimeError, "needs headset interface 2.0"):
+        self.github.files[main] = archive("2.0-dev", api="3.0")  # its zip says more than the tag's file did
+        with self.assertRaisesRegex(RuntimeError, "needs headset interface 3.0"):
             self.add(channel=catalogue.PREVIEW)
         self.assertEqual(self.version(), "1.0")
         self.assertEqual(sorted(p.name for p in (self.root / "devices").iterdir()), ["phoenix"])
 
     def test_releases_this_overpressure_cannot_run_are_marked_and_never_picked(self):
         self.github = Published(
-            ("v2.0", False, archive("2.0", api="2.0")), ("v1.1", False, archive("1.1")), ("v0.5", False, archive("0.5"))
+            ("v2.0", False, archive("2.0", api="3.0")), ("v1.1", False, archive("1.1")), ("v0.5", False, archive("0.5"))
         )
         found = catalogue.releases(catalogue.CATALOGUE["phoenix"], self.github.get)
         self.assertEqual([bool(r.problem) for r in found], [True, False, False])
         self.assertEqual(self.add().version, "1.1")  # the newest that runs here
-        with self.assertRaisesRegex(LookupError, r"release 2\.0: it needs headset interface 2\.0"):
+        with self.assertRaisesRegex(LookupError, r"release 2\.0: it needs headset interface 3.0"):
             self.add(version="2.0")
         self.assertEqual(getattr(catalogue.oldest_supported(found), "tag", None), "v0.5")
         out = io.StringIO()
@@ -246,10 +246,13 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(refusal("phoenix", {"codename": "phoenix", "version": "1.0", "api": API}), "")
         self.assertIn("no headset.json", refusal("phoenix", {}))
         self.assertIn("names 'other'", refusal("phoenix", {"codename": "other", "api": API}))
-        self.assertIn("update overpressure", refusal("phoenix", {"codename": "phoenix", "api": "2.0"}))
+        self.assertIn("update overpressure", refusal("phoenix", {"codename": "phoenix", "api": "3.0"}))
 
     def test_a_minor_adds_and_a_major_breaks(self):
-        with mock.patch.dict(headset.SUPPORTED, {1: 3, 2: 1}, clear=True), mock.patch.dict(headset.RETIRED, {0: "0.9"}):
+        with (
+            mock.patch.dict(headset.SUPPORTED, {1: 3, 2: 1}, clear=True),
+            mock.patch.dict(headset.RETIRED, {0: "0.9"}, clear=True),
+        ):
             for api in (1, "1.0", "1.3", "2.1"):  # a bare 1 is 1.0
                 self.assertEqual(headset.api_problem(api), "", api)
             self.assertIn("runs 1.0 to 1.3, 2.0 to 2.1: update overpressure", headset.api_problem("1.4"))

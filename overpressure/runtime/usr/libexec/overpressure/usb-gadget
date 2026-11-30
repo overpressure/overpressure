@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# USB gadget of overpressure's maintenance system (configfs), with the headset's strings.
+# USB gadget of overpressure's recovery (configfs), with the headset's strings.
 #
 #   usb-gadget         set up the gadget and the network (run once by /init)
 #   usb-gadget watch   follow the link state: log, status LED, bounded re-plug
@@ -15,7 +15,7 @@ C=$G/configs/c.1
 
 find_udc() {
 	local i=0 timeout
-	timeout=$(stage1_arg udc_timeout 60)
+	timeout=$(boot_arg udc_timeout 60)
 	while [ "$i" -lt "$timeout" ]; do
 		if [ -d /sys/kernel/config/usb_gadget ]; then
 			UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
@@ -77,7 +77,7 @@ setup() {
 
 	# -- network ---------------------------------------------------------------
 	net_fn=""
-	for f in $(stage1_arg usbnet ncm,rndis,ecm | tr , ' '); do
+	for f in $(boot_arg usbnet ncm,rndis,ecm | tr , ' '); do
 		if mkdir "$G/functions/$f.usb0" 2>/dev/null; then
 			net_fn=$f.usb0
 			break
@@ -103,7 +103,7 @@ setup() {
 
 	# -- serial shell -------------------------------------------------------------
 	ser_fn=""
-	for f in $(stage1_arg usbserial acm | tr , ' '); do
+	for f in $(boot_arg usbserial acm | tr , ' '); do
 		[ "$f" = none ] && break
 		if mkdir "$G/functions/$f.usb0" 2>/dev/null; then
 			ser_fn=$f.usb0
@@ -152,8 +152,8 @@ setup() {
 				[ -e "$n" ] && iface=${n##*/} && break
 			done
 		fi
-		ip=$(stage1_arg ip "$OP_IP")
-		host_ip=$(stage1_arg host_ip "$OP_HOST_IP")
+		ip=$(boot_arg ip "$OP_IP")
+		host_ip=$(boot_arg host_ip "$OP_HOST_IP")
 		if [ -n "$iface" ] && ip addr add "$ip/$OP_PREFIX" dev "$iface" && ip link set "$iface" up; then
 			log "USB: network $iface up, headset $ip, PC gets $host_ip via DHCP (dev $dev_mac host $host_mac)"
 			{
@@ -212,7 +212,7 @@ watch() {
 	if [ -z "$UDC" ]; then
 		exec sleep 2147483647
 	fi
-	kick_after=$(stage1_arg usbkick 20)
+	kick_after=$(boot_arg usbkick 20)
 	last=""
 	seen=0
 	kicks=0

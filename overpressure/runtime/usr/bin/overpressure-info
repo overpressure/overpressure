@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# Print a short status summary of the maintenance system, also its login banner.
+# Print a short status summary of overpressure's recovery, also its login banner.
 # Every line starts with "#": if a terminal ever echoes this text back into
 # the shell, it is a comment, not a command.
 . /usr/libexec/overpressure/lib.sh
@@ -9,7 +9,7 @@ info() { sed -n "s/^ *\"$1\": \"\(.*\)\",\{0,1\}$/\1/p" /etc/overpressure/build-
 [ -f "$OP_RUN/net.env" ] && . "$OP_RUN/net.env"
 link=$(cat "$OP_RUN/usb.link" 2>/dev/null)
 ro="read-only"
-[ "$(stage1_arg rw 0)" = 1 ] && ro="WRITABLE (overpressure.rw=1)"
+[ "$(boot_arg rw 0)" = 1 ] && ro="WRITABLE (overpressure.rw=1)"
 if [ -f "$OP_RUN/report.tar.gz" ]; then
 	report="$OP_RUN/report.tar.gz (also http://${IP:-$OP_IP}/)"
 else

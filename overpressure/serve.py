@@ -56,7 +56,7 @@ from .headset import INSTALL, Found, Headset, Registry, discover
 from .steps import DemoProcess, StepProcess, Steps, browse, demo_checks
 
 #: The protocol's major and minor version: a new request or field raises the minor, a change the major.
-PROTOCOL = (0, 12)
+PROTOCOL = (1, 0)
 #: What the app remembers (the version whose disclaimer was seen), beside the window's (out/window.json).
 STATE = "out/app.json"
 APPEARANCES = ("system", "light", "dark")

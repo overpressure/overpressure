@@ -3,7 +3,7 @@
 
 Valve's package databases are tar archives with xz, which Python reads on every host: they say which repository
 holds each locked file, its SHA-256 and size, and what a package depends on (closure). A headset's prefetch takes
-its downloads from them (overpressure.prefetch). Since interface 1.7.
+its downloads from them (overpressure.prefetch).
 """
 
 from __future__ import annotations

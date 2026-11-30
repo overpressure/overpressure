@@ -40,7 +40,7 @@ devices/<codename>/   a clone of overpressure/<codename>
   tests/           its host tests (with an __init__.py), run by python -m unittest
   docs/            its documents
   .github/         its CI (against overpressure's main) and its release workflow
-  ...              whatever its images need (stage 1, userspace, sources, scripts)
+  ...              whatever its images need (the recovery, userspace, sources, scripts)
 ```
 
 Its `README.md` is for owners, not developers, and follows [the template](headset-readme-template.md): the same
@@ -54,7 +54,7 @@ devices/<codename>`, which the headset's CI runs, checks it against the template
  "codename": "example",
  "name": "Example VR 1",
  "version": "2026.12.0.dev0",
- "api": "1.8",
+ "api": "2.0",
  "commit": "$Format:%H$",
  "date": "$Format:%ct$"
 }
@@ -63,7 +63,7 @@ devices/<codename>`, which the headset's CI runs, checks it against the template
 `api` is the headset interface it was made for, `MAJOR.MINOR` ([the headset
 interface](#the-headset-interface)): `discover()` loads only a headset this overpressure runs, and lists the
 others as refused with the reason (`overpressure devices`). A new headset is made for the newest
-interface: from 1.8 its stage 1 and installed system run on the [headset runtime](runtime.md).
+interface: from 1.8 its the recovery and installed system run on the [headset runtime](runtime.md).
 `.gitattributes` marks `headset.json` `export-subst`, so a release zip carries its commit and time.
 
 `version` is the headset's calendar version ([releasing.md](releasing.md#versions)): `main` carries the next
@@ -93,18 +93,16 @@ before it merges, once overpressure's has. The workflows' pins agree: uv is the 
 setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../tests/test_workflows.py)).
 
 A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts, which
-overpressure runs with its folder (since 1.16: the build on the headset, which puts its file system straight into
-`super`, the kernel step through `kernelpin.STEP`, the weekly `upgrade-check.sh`): its `userspace/build.sh` gives its prefix (`PREFIX`,
+overpressure runs with its folder: its `userspace/build.sh` gives its prefix (`PREFIX`,
 `SUPER_MIB`), the units and ELF dependencies it leaves out and its adaptation hooks (`headset_snapshot`,
 `headset_files`, `headset_system`, `headset_session`), its `userspace/build-on-headset-hook.sh` what runs beside the
 build on the headset (`before_build`, `after_build`; an older headset's `scripts/build-on-headset-hook.sh` counts too),
 and its `kernel.json` pins its release of overpressure/linux and, under `build`, gives its device tree, config
 fragment and host name, which `build-kernel.sh` builds the kernel with (an older headset's `kernel/build-tree.sh`,
-which sets them and sources `build-kernel-tree.sh`, counts too). Made for interface 1.8 or newer, its system takes the
+which sets them and sources `build-kernel-tree.sh`, counts too). Its system takes the
 [headset runtime](runtime.md)'s share: `overpressure-base` from overpressure/packages and the runtime's library and
 recovery files, and its `etc/overpressure/headset`. How the images are built is otherwise the headset's own
-business. The PICO 4 keeps an
-Alpine stage 1 on its stock kernel as the maintenance environment and boots its userspace, built from Valve's Holo packages, on
+business. The PICO 4 keeps overpressure's recovery (Alpine) and boots its userspace, built from Valve's Holo packages, on
 Valve's kernel, which its `kernel.json` pins.
 
 ## The organization's part
@@ -154,8 +152,8 @@ Most of what a headset on its stock Android kernel needs is generic:
 | Its dependency checks: settings, EDL backup and tools, adb and fastboot, Windows' USB link (the build container is checked for every headset) | `overpressure.doctor` |
 | Stock firmware: a boot image or partitions from the vendor's OTA, checked against the zip | `overpressure.ota` |
 | A file pinned by size and SHA-256 out of a vendor's remote zip (a loader, say), over HTTP ranges | `overpressure.ota.PinnedMember`, `fetch_pinned` |
-| A stage 1: Alpine Linux in the stock boot image, kernel and device trees untouched | `overpressure.stage1` (a `Spec`: packages, overlay, prebuilt files) |
-| The maintenance system in that stage 1 and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
+| A recovery: Alpine Linux in the stock boot image, kernel and device trees untouched | `overpressure.recovery_ramdisk` (a `Spec`: packages, overlay, prebuilt files) |
+| overpressure's recovery in that recovery and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
 | A boot image's ramdisk and command line changed, the result checked | `overpressure.bootimg.ramdisk_tree`, `with_ramdisk` |
 | adb and fastboot, fail-closed, every command naming the serial; the wait for Android's boot; a partition's size | `overpressure.android` |
 | Flashing through fastboot, big images sparse; the RAM boot | `overpressure.fastboot` (`flash`, `ram_boot`) |
@@ -173,15 +171,15 @@ Most of what a headset on its stock Android kernel needs is generic:
 ## The headset interface
 
 A headset imports overpressure only through `overpressure.api.vMAJOR`, the interface's module for its major
-version: `from overpressure.api.v1 import REPO, qualcomm` and `from overpressure.api.v1.headset import
+version: `from overpressure.api.v2 import REPO, qualcomm` and `from overpressure.api.v2.headset import
 Step`. Its `headset.json` names the version it was made for, `"api": "MAJOR.MINOR"`. overpressure stays
 backwards compatible, so an older headset release keeps installing:
 
 - **A minor version only adds.** A new name, a new optional argument or a new field raises the minor of its
-  major in `SUPPORTED` ([overpressure/headset.py](../overpressure/headset.py)). A headset made for `1.2` runs
-  on every overpressure that runs `1.2` or a later `1.x`.
-- **A change that breaks anything makes a new major.** `overpressure.api.v2` gets the new interface, and
-  `v1`'s modules become adapters that keep interface 1's names and behaviour on top of it. Both stay in
+  major in `SUPPORTED` ([overpressure/headset.py](../overpressure/headset.py)). A headset made for `2.2` runs
+  on every overpressure that runs `2.2` or a later `2.x`.
+- **A change that breaks anything makes a new major.** `overpressure.api.v3` gets the new interface, and
+  `v2`'s modules become adapters that keep interface 2's names and behaviour on top of it. Both stay in
   `SUPPORTED` until the old major is retired, at the earliest in the release after its headsets moved on.
 - **A retired major** leaves `SUPPORTED` for `RETIRED`, with the last overpressure version that ran it: a
   release made for it is refused with that version to use.
@@ -191,16 +189,19 @@ backwards compatible, so an older headset release keeps installing:
 - **Downloads take what runs.** `headset releases` marks each release this overpressure cannot run, with the
   reason; `stable` and `beta` take the newest that runs; the window lists only those.
 
-Today `v1`'s modules are overpressure's own, the same objects at run time, so a patch in a headset's test
-reaches every caller.
+Today `v2`'s modules are overpressure's own, the same objects at run time, so a patch in a headset's test
+reaches every caller. Interface 1 is retired (overpressure 2026.11.0b1 was the last to run it): interface 2 is
+its last minor with every name of the maintenance system and stage 1 renamed for overpressure's recovery
+(`overpressure.recovery` with `Recovery` and `QualcommRecovery`, `overpressure.recovery_ramdisk`,
+`Roles.start_recovery_task`, the look's `MAKER_RECOVERY` for the maker's own recovery).
 
 ### What a headset may use
 
 A headset declares; overpressure draws and runs. A headset has no UI code: the app builds every page from what
 the headset declares:
 its steps, its plan's stages and tasks, the questions it asks, the notes it writes and its finished page.
-Interface 1 is what `overpressure.api.v1` exports: this list groups it by purpose and names the minor that added
-each part, and [the reference](api.md) lists every module and name with its signature. A headset's tests use the
+Interface 2 is what `overpressure.api.v2` exports: this list groups it by purpose, and [the reference](api.md)
+lists every module and name with its signature. A headset's tests use the
 same (the command line and the app are overpressure's to test).
 
 | What | Where |
@@ -209,27 +210,27 @@ same (the command line and the app are overpressure's to test).
 | The installer: `Stage`, `Task`, `Ask`, `Field`, `Failed`, `NoBackup` and the `Context` a task runs in (`run`, `output`, `progress`, `note`, `log`, `ask`, `settings`, `set_setting`, `remember`, `recall`, `clock`, `memory`, `completed`) | `overpressure.install` |
 | Words for the window's backup controls: `HOW_TO_IMPORT`, `HOW_TO_EXPORT`, `missing(folder, needed_for)` | `overpressure.backup` |
 | Settings and checks: `DeviceSettings`, `load`, `update`; `Check`, `Host` and the check states; `UsbMode` | `overpressure.localconfig`, `overpressure.doctor`, `overpressure.usbaccess` |
-| Waits for the headset in a new USB mode, since 1.6: `replug_until` (a wait that runs out asks for a replug, or for the link's fix), `replug`, `link_ask`; what the USB bus holds (`seen`) and a listing that leaves a device out (`unusable`); adb's and fastboot's device lists (`device_rows`) | `overpressure.install`, `overpressure.usbaccess`, `overpressure.android` |
-| The headset's USB network link on Linux, since 1.6: its `Gadget` (IDs, product, network, lease, NetworkManager profile), `links`, `problem` and its fix; the doctor's `link_check` | `overpressure.usblink`, `overpressure.doctor` |
-| The owner's answers, since 1.6: Wi-Fi (`ask`, `remember`, `held`, `problem`, `keyfile`, `COMMAND`: a NetworkManager keyfile over SSH's stdin), the owner's SSH key (`ask_public_key`); the headset's own battery before writes (`headset_refusal`) | `overpressure.wifi`, `overpressure.ssh`, `overpressure.power` |
-| Valve's kernel, since 1.7: the pinned release (`Release`, `release`, `fetch`, `current`, `mismatches`, `build`) and the contracts (`Contract`, `check`, `source_file`, `IN_PACKAGES`); a boot image with it (`command_line`, `keyed_words`, `appended`, `with_kernel`, `DEBUG`, `trace_words`) | `overpressure.kernelpin`, `overpressure.kernelimage` |
-| The image's packages, since 1.7: pacman's databases and closures (`Database`, `closure`, `repositories`, `lock`), the downloads before the install (`Prefetch`, `manifest`, `local`) | `overpressure.pacman`, `overpressure.prefetch` |
-| The headset runtime, since 1.8 ([runtime.md](runtime.md)): stage 1 and the installed system on it for a headset made for 1.8 or newer (`Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.stage1`, `overpressure.contract` |
-| The executor's side, since 1.16: `overpressure.roles.Roles`, which a headset's plan derives from, holds the tasks every plan shares (its steps, the computer check, `find`, the consent, Wi-Fi, the SSH key and the Wi-Fi profile, the maintenance system's `flash_task` and `connect_task` with the done checks `prepared` and `flashed`, the EDL `backup`, the check workflow's `check_part`), with hooks (`client`, `link`, `step_values`, `saved_identity`, `capture_backup`, `verify_backup`, `before_edl`) and texts the headset words; `overpressure.maintenance.Maintenance` is the PC's side of its own systems by a `Profile` (its names: image prefix, folder, build tree, installer, reboot program, session, data label) and hooks (`authenticate`, `same_headset`, `partition_size`, `prepare_stock`, `before_login`, `link_retry`, `check_before_install`, `installed_started`, `build_epoch`, `build_commit`, `headset_folder`, `prefetch_cache`), with `Modes` (fastboot, the maker's system, our own; `before_leaving_stock`) and `InRun` (the replug waits); `overpressure.look.Look` the look, which a headset's look completes (`maker_system`, `bootloader`, `edl_workflows`); `overpressure.edl.QualcommHeadset` a Qualcomm headset's adb and EDL steps (`before_leaving_stock`), and `overpressure.maintenance.QualcommMaintenance` the two together, which a Qualcomm headset's development class derives from (EDL mode again from the maker's system or our own); `Maintenance.image` its maintenance image (`stage1_image`, `with_kernel`) and the restore's writes (`authorize_fastboot`); `overpressure.acceptance.AcceptanceRunner` its acceptance runner (`FINGERPRINT`, `STOCK`, `PREFLIGHT_SCRIPT`, `STATUS_MARKER`, `REBOOT`, `authorization`), to which it adds its checks of the installed system; `overpressure.devicecli.DeviceCommands` and `overpressure.devcli.DevCommands` its command lines, which a headset extends with its own words (`add_own`, `run_own`); the runtime's `overpressure-install` writes on the headset by its values (`OP_IMAGE_PREFIX`, `OP_HEADSET_DIR`, `OP_VENDOR_DIR`, `OP_WRITE_PARTS`, `OP_WIPE_PARTS`) | `overpressure.roles`, `overpressure.maintenance`, `overpressure.look`, the runtime |
-| A task's parts, since 1.16: `Task.parts`, a tuple of `Part(title, estimate)`, its parts in order, one bar across them by their estimates (since 1.17 the window shows such a task as one task, its bar across its parts); the task tells which part begins with `ctx.begin_part(index)` (from 0) or its program's line `progress part N: text` (`progress.begin(N, text)`, from 1), and its progress lines then fill that part: the bar never goes back, and a part without them moves to and fro | `overpressure.install`, `overpressure.progress` |
-| The stock system's debug start after a restore, since 1.16: `Maintenance.first_start_boot(stock)` gives the boot image of its first start with USB debugging on, made from its own (none by default: ValueError), which `restore(debug_start=True)` and `dev restore --debug-start` write in place of the backup's for the system part, and `Roles.restore_part(part, *options)` passes; a yes or no before the start, `Field(choice=True)`, a checkbox whose answer is `"1"` or `""` | `overpressure.maintenance`, `overpressure.devcli`, `overpressure.roles`, `overpressure.install` |
-| The install's downloads and parts, since 1.16: `Maintenance.install(send_downloads=False)` and `dev install --download-on-headset` send none of this PC's downloads (the headset fetches everything through its connection); the install's parts are `SEND`, `BUILD` (the build on the headset, whose end makes the file system on the system partition) and `START` (the boot image, the keys, the stock system's files, the start); every event the engine writes for the window carries its `time` (seconds); `doctor.run(headset, builds=False)` runs none of the build container's checks, which start the container, and `Roles` passes it where the plan installs no builds (`doctor.BUILDS` in `NOT_INSTALLED`); the look's version of an installed branch carries the commit it was built from (the image's `/usr/share/PREFIX/version`), as the app's headset page shows the support's after its branch | `overpressure.maintenance`, `overpressure.devcli`, `overpressure.install`, `overpressure.look` |
-| Tasks without a row, and the install in halves, since 1.17: `Task(shown=False)` runs in its place but is not listed (its status and progress stay in its log; its asks and notes show), for a task that only takes an answer the window asks before the start; `Maintenance.install(only=BUILD_ONLY)` and `dev install --only build` build the system into super and stop, `only=START_ONLY` and `--only start` go on from that build (the boot image, the keys, the stock system's files, the start), so each half is a task of its own; `Roles.start_maintenance_task(title, where)` flashes the maintenance system and logs in to it as one task. The window shows no parts: a task of parts shows as one task. A doctor check's role, `Check.role`: `OWNER` (the default: what this computer must have), `INSTALLER` (what the installer downloads or records itself) or `DEVELOPMENT` (what only development needs); `doctor.owners(checks)` is the owner's view, which `overpressure doctor` and the installer's computer check show (`--development`: every check), and the shared checks carry their roles (the serials, the backup, the tools and the loader the installer's, the build container and Windows' NCM development's); `doctor.window_check` is gone. The look fetches the pinned platform-tools (`Look.fetch`, by default `look.DEFAULT_FETCH`) when a headset is on USB and this computer has no adb yet; a failed download is the look's note (`look.NO_TOOLS`). An install's build records `maintenance.BUILDING` before its first write, and `restore()` then brings everything back as after an install; `restore(only="system" or "data")` writes only from the maintenance stage 1 in recovery | `overpressure.install`, `overpressure.maintenance`, `overpressure.devcli`, `overpressure.roles`, `overpressure.doctor`, `overpressure.look` |
-| Every question before the start, since 1.15: `Headset.questions(workflow, found)` names the asks a workflow needs (a consent, a form, something to do first), leaving out an action the latest look (`found`, None when there is none) shows done, which the app's server then answers for the engine; which the app asks on its ready page and the engine takes with `--early` (`ctx.ask` of one of them asks nothing); a form's `Field.setting` fills it in from the owner's settings (`wifi_ssid`, `wifi_password`, `ssh_public_key`); a consent's `Ask.consent` is the sentence the start button agrees to ("I agree that …"); what the owner does mid-run with the headset is no question but `ctx.instruct_until(ask, what, seconds, operation)`, which shows it and waits until the headset shows it is done, as `replug_until` now does with its replug | `overpressure.headset`, `overpressure.install` |
-| A headset's own folders and several backups, since 1.14: `Settings.CODENAME` puts each default under `backup/` or `assets/` into the headset's own folder there (`own_place`; `SHARED`), `load` finds a file not moved yet where it is, and `take_over` moves what an earlier release kept in the shared folders, once, from `Headset.settle_files` (which overpressure calls as it starts, `settle`); a headset's backups are the folders beside its way back (`backup.kept`, `Kept`), one of which `backup.use` checks whole before `Headset.adopt_backup` names it, `backup.delete` deletes one that is neither the way back nor the headset's only backup, and an import becomes the way back only when there is none (`backup.adopts`) | `overpressure.localconfig`, `overpressure.backup`, `overpressure.headset` |
-| Settings without `.env`, since 1.13: `load` reads the defaults, the records (`records`, `record`: `RECORDS`), the owner's settings (`owner_settings`, `save_owner_settings`: `OWNER_FILE`, `OWNER`) and a developer's `.env` and environment; `update` without a path records; `migrate` and `retire` move an earlier `.env` out (`RETIRED`), leaving where programs came from (`DEVELOPER`) | `overpressure.localconfig` |
-| An EDL loader freed after a session that broke mid-transfer, since 1.12: `unstick` reads what it still sends (`drain_session` with `ComReader`, Qualcomm's serial driver on Windows, or `UsbReader.queued`), then restarts it normally, and the caller enters EDL mode again from the system that starts; nothing is sent to it before the restart | `overpressure.qualcomm` |
-| A new super's layout, since 1.12: `op_list` reads a full OTA's `dynamic_partitions_op_list`, `build` writes the metadata of its partitions (each one read-only extent, aligned on the disk) for a `Layout`; `partitions` reads it back | `overpressure.lp` |
-| A catalog build's mirrors, since 1.12: `sources` (its url, then its `mirrors`) and `fastest` (the host that serves a range of the archive fastest, a host with another size left out) | `overpressure.ota` |
-| A look at the plugged-in headset without changing it, since 1.11: `Headset.assess` returns a `Found` (its state, one of `STATES`: `ABSENT`, `MAKER`, `OVERPRESSURE`, `BOOTLOADER`, `RECOVERY`, `EDL`, `UNKNOWN`; what runs, short facts, the workflows that fit, a note), and the app offers what fits | `overpressure.headset` |
-| A whole backup written back over EDL, since 1.10: `write_back_plan` (LUN by LUN from the maps, `WIPED` zeroed at their start, `NOT_KEPT` left alone), `backup_lun_sectors` and `storage_sectors` with `check_storage` (the LUNs' own sizes against the backup's), `write_back` (each write read back and compared), `Write` | `overpressure.qualcomm` |
-| The bootloader's restart, since 1.9: `Fastboot.restart_bootloader` returns once the headset has left fastboot and is listed again (macOS's fastboot otherwise writes to the leaving headset) | `overpressure.fastboot` |
-| Paths and programs: `REPO`, bounded waits and running tools (a failed one raises `CommandFailed`, a `RuntimeError` with the whole `output`; since 1.5), progress lines, a step's command line, the pinned host tools, HTTPS downloads (`read`, `urlopen`, `answers`, `DownloadError`; since 1.5) | `overpressure.api.v1` itself, `.process`, `.progress`, `.runner`, `.tools`, `.web` |
+| Waits for the headset in a new USB mode: `replug_until` (a wait that runs out asks for a replug, or for the link's fix), `replug`, `link_ask`; what the USB bus holds (`seen`) and a listing that leaves a device out (`unusable`); adb's and fastboot's device lists (`device_rows`) | `overpressure.install`, `overpressure.usbaccess`, `overpressure.android` |
+| The headset's USB network link on Linux: its `Gadget` (IDs, product, network, lease, NetworkManager profile), `links`, `problem` and its fix; the doctor's `link_check` | `overpressure.usblink`, `overpressure.doctor` |
+| The owner's answers: Wi-Fi (`ask`, `remember`, `held`, `problem`, `keyfile`, `COMMAND`: a NetworkManager keyfile over SSH's stdin), the owner's SSH key (`ask_public_key`); the headset's own battery before writes (`headset_refusal`) | `overpressure.wifi`, `overpressure.ssh`, `overpressure.power` |
+| Valve's kernel: the pinned release (`Release`, `release`, `fetch`, `current`, `mismatches`, `build`) and the contracts (`Contract`, `check`, `source_file`, `IN_PACKAGES`); a boot image with it (`command_line`, `keyed_words`, `appended`, `with_kernel`, `DEBUG`, `trace_words`) | `overpressure.kernelpin`, `overpressure.kernelimage` |
+| The image's packages: pacman's databases and closures (`Database`, `closure`, `repositories`, `lock`), the downloads before the install (`Prefetch`, `manifest`, `local`) | `overpressure.pacman`, `overpressure.prefetch` |
+| The headset runtime ([runtime.md](runtime.md)): the recovery and the installed system on it for a headset made for 1.8 or newer (`Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.recovery_ramdisk`, `overpressure.contract` |
+| The executor's side: `overpressure.roles.Roles`, which a headset's plan derives from, holds the tasks every plan shares (its steps, the computer check, `find`, the consent, Wi-Fi, the SSH key and the Wi-Fi profile, the recovery's `flash_task` and `connect_task` with the done checks `prepared` and `flashed`, the EDL `backup`, the check workflow's `check_part`), with hooks (`client`, `link`, `step_values`, `saved_identity`, `capture_backup`, `verify_backup`, `before_edl`) and texts the headset words; `overpressure.recovery.Recovery` is the PC's side of its own systems by a `Profile` (its names: image prefix, folder, build tree, installer, reboot program, session, data label) and hooks (`authenticate`, `same_headset`, `partition_size`, `prepare_stock`, `before_login`, `link_retry`, `check_before_install`, `installed_started`, `build_epoch`, `build_commit`, `headset_folder`, `prefetch_cache`), with `Modes` (fastboot, the maker's system, our own; `before_leaving_stock`) and `InRun` (the replug waits); `overpressure.look.Look` the look, which a headset's look completes (`maker_system`, `bootloader`, `edl_workflows`); `overpressure.edl.QualcommHeadset` a Qualcomm headset's adb and EDL steps (`before_leaving_stock`), and `overpressure.recovery.QualcommRecovery` the two together, which a Qualcomm headset's development class derives from (EDL mode again from the maker's system or our own); `Recovery.image` its recovery image (`recovery_ramdisk_image`, `with_kernel`) and the restore's writes (`authorize_fastboot`); `overpressure.acceptance.AcceptanceRunner` its acceptance runner (`FINGERPRINT`, `STOCK`, `PREFLIGHT_SCRIPT`, `STATUS_MARKER`, `REBOOT`, `authorization`), to which it adds its checks of the installed system; `overpressure.devicecli.DeviceCommands` and `overpressure.devcli.DevCommands` its command lines, which a headset extends with its own words (`add_own`, `run_own`); the runtime's `overpressure-install` writes on the headset by its values (`OP_IMAGE_PREFIX`, `OP_HEADSET_DIR`, `OP_VENDOR_DIR`, `OP_WRITE_PARTS`, `OP_WIPE_PARTS`) | `overpressure.roles`, `overpressure.recovery`, `overpressure.look`, the runtime |
+| A task's parts: `Task.parts`, a tuple of `Part(title, estimate)`, its parts in order, one bar across them by their estimates (the window shows such a task as one task, its bar across its parts); the task tells which part begins with `ctx.begin_part(index)` (from 0) or its program's line `progress part N: text` (`progress.begin(N, text)`, from 1), and its progress lines then fill that part: the bar never goes back, and a part without them moves to and fro | `overpressure.install`, `overpressure.progress` |
+| The stock system's debug start after a restore: `Recovery.first_start_boot(stock)` gives the boot image of its first start with USB debugging on, made from its own (none by default: ValueError), which `restore(debug_start=True)` and `dev restore --debug-start` write in place of the backup's for the system part, and `Roles.restore_part(part, *options)` passes; a yes or no before the start, `Field(choice=True)`, a checkbox whose answer is `"1"` or `""` | `overpressure.recovery`, `overpressure.devcli`, `overpressure.roles`, `overpressure.install` |
+| The install's downloads and parts: `Recovery.install(send_downloads=False)` and `dev install --download-on-headset` send none of this PC's downloads (the headset fetches everything through its connection); the install's parts are `SEND`, `BUILD` (the build on the headset, whose end makes the file system on the system partition) and `START` (the boot image, the keys, the stock system's files, the start); every event the engine writes for the window carries its `time` (seconds); `doctor.run(headset, builds=False)` runs none of the build container's checks, which start the container, and `Roles` passes it where the plan installs no builds (`doctor.BUILDS` in `NOT_INSTALLED`); the look's version of an installed branch carries the commit it was built from (the image's `/usr/share/PREFIX/version`), as the app's headset page shows the support's after its branch | `overpressure.recovery`, `overpressure.devcli`, `overpressure.install`, `overpressure.look` |
+| Tasks without a row, and the install in halves: `Task(shown=False)` runs in its place but is not listed (its status and progress stay in its log; its asks and notes show), for a task that only takes an answer the window asks before the start; `Recovery.install(only=BUILD_ONLY)` and `dev install --only build` build the system into super and stop, `only=START_ONLY` and `--only start` go on from that build (the boot image, the keys, the stock system's files, the start), so each half is a task of its own; `Roles.start_recovery_task(title, where)` flashes overpressure's recovery and logs in to it as one task. The window shows no parts: a task of parts shows as one task. A doctor check's role, `Check.role`: `OWNER` (the default: what this computer must have), `INSTALLER` (what the installer downloads or records itself) or `DEVELOPMENT` (what only development needs); `doctor.owners(checks)` is the owner's view, which `overpressure doctor` and the installer's computer check show (`--development`: every check), and the shared checks carry their roles (the serials, the backup, the tools and the loader the installer's, the build container and Windows' NCM development's); The look fetches the pinned platform-tools (`Look.fetch`, by default `look.DEFAULT_FETCH`) when a headset is on USB and this computer has no adb yet; a failed download is the look's note (`look.NO_TOOLS`). An install's build records `recovery.BUILDING` before its first write, and `restore()` then brings everything back as after an install; `restore(only="system" or "data")` writes only from overpressure's recovery in recovery | `overpressure.install`, `overpressure.recovery`, `overpressure.devcli`, `overpressure.roles`, `overpressure.doctor`, `overpressure.look` |
+| Every question before the start: `Headset.questions(workflow, found)` names the asks a workflow needs (a consent, a form, something to do first), leaving out an action the latest look (`found`, None when there is none) shows done, which the app's server then answers for the engine; which the app asks on its ready page and the engine takes with `--early` (`ctx.ask` of one of them asks nothing); a form's `Field.setting` fills it in from the owner's settings (`wifi_ssid`, `wifi_password`, `ssh_public_key`); a consent's `Ask.consent` is the sentence the start button agrees to ("I agree that …"); what the owner does mid-run with the headset is no question but `ctx.instruct_until(ask, what, seconds, operation)`, which shows it and waits until the headset shows it is done, as `replug_until` does with its replug | `overpressure.headset`, `overpressure.install` |
+| A headset's own folders and several backups: `Settings.CODENAME` puts each default under `backup/` or `assets/` into the headset's own folder there (`own_place`; `SHARED`), `load` finds a file not moved yet where it is, and `take_over` moves what an earlier release kept in the shared folders, once, from `Headset.settle_files` (which overpressure calls as it starts, `settle`); a headset's backups are the folders beside its way back (`backup.kept`, `Kept`), one of which `backup.use` checks whole before `Headset.adopt_backup` names it, `backup.delete` deletes one that is neither the way back nor the headset's only backup, and an import becomes the way back only when there is none (`backup.adopts`) | `overpressure.localconfig`, `overpressure.backup`, `overpressure.headset` |
+| Settings without `.env`: `load` reads the defaults, the records (`records`, `record`: `RECORDS`), the owner's settings (`owner_settings`, `save_owner_settings`: `OWNER_FILE`, `OWNER`) and a developer's `.env` and environment; `update` without a path records; `migrate` and `retire` move an earlier `.env` out (`RETIRED`), leaving where programs came from (`DEVELOPER`) | `overpressure.localconfig` |
+| An EDL loader freed after a session that broke mid-transfer: `unstick` reads what it still sends (`drain_session` with `ComReader`, Qualcomm's serial driver on Windows, or `UsbReader.queued`), then restarts it normally, and the caller enters EDL mode again from the system that starts; nothing is sent to it before the restart | `overpressure.qualcomm` |
+| A new super's layout: `op_list` reads a full OTA's `dynamic_partitions_op_list`, `build` writes the metadata of its partitions (each one read-only extent, aligned on the disk) for a `Layout`; `partitions` reads it back | `overpressure.lp` |
+| A catalog build's mirrors: `sources` (its url, then its `mirrors`) and `fastest` (the host that serves a range of the archive fastest, a host with another size left out) | `overpressure.ota` |
+| A look at the plugged-in headset without changing it: `Headset.assess` returns a `Found` (its state, one of `STATES`: `ABSENT`, `MAKER`, `OVERPRESSURE`, `BOOTLOADER`, `MAKER_RECOVERY` (the maker's recovery), `EDL`, `UNKNOWN`; what runs, short facts, the workflows that fit, a note), and the app offers what fits | `overpressure.headset` |
+| A whole backup written back over EDL: `write_back_plan` (LUN by LUN from the maps, `WIPED` zeroed at their start, `NOT_KEPT` left alone), `backup_lun_sectors` and `storage_sectors` with `check_storage` (the LUNs' own sizes against the backup's), `write_back` (each write read back and compared), `Write` | `overpressure.qualcomm` |
+| The bootloader's restart: `Fastboot.restart_bootloader` returns once the headset has left fastboot and is listed again (macOS's fastboot otherwise writes to the leaving headset) | `overpressure.fastboot` |
+| Paths and programs: `REPO`, bounded waits and running tools (a failed one raises `CommandFailed`, a `RuntimeError` with the whole `output`), progress lines, a step's command line, the pinned host tools, HTTPS downloads (`read`, `urlopen`, `answers`, `DownloadError`) | `overpressure.api.v2` itself, `.process`, `.progress`, `.runner`, `.tools`, `.web` |
 | Formats and devices: everything in the table above, and `avb`, `compress`, `cpio`, `kernelinfo`, `payload` | the modules named there |
 
 Two rules keep the window the core's own:
@@ -246,7 +247,7 @@ Two rules keep the window the core's own:
 [`overpressure.headset.Headset`](../overpressure/headset.py):
 
 ```python
-from overpressure.api.v1.headset import Command, Headset, Info, Param, Step
+from overpressure.api.v2.headset import Command, Headset, Info, Param, Step
 
 
 class Example(Headset):
@@ -264,7 +265,7 @@ class Example(Headset):
                 "Boot image",
                 "Image",
                 ("build", "--firmware", "{firmware}"),
-                "The stage-1 boot image.",
+                "The recovery boot image.",
                 (Param("firmware", "Firmware", "1.0", "choice", ("1.0", "1.1")),),
             ),
             Step("flash", "Flash", "Headset", ("dev", "flash"), "Writes the boot image.", writes=True),
@@ -291,7 +292,7 @@ HEADSET = Example()
   from `DeviceSettings`: `adb_serial`, `fastboot_serial`, `edl_serial`, `identity` (default
   `backup/<codename>/device.json`), `backup` (`backup/<codename>/stock`), `loader`
   (`assets/<codename>/firehose.elf`), `edl`, `ncm_python` and `ssh_public_key`, with `edl_program()` and `ncm()`
-  resolving the tools. Name its `CODENAME` (since 1.14): its defaults under `backup/` and `assets/` are then in
+  resolving the tools. Name its `CODENAME`: its defaults under `backup/` and `assets/` are then in
   its own folders there, so that several headsets share one computer; without it they are the shared
   `backup/stock`, `backup/device.json` and `assets/firehose.elf`. The headset adds only its own fields ([the
   PICO 4's](https://github.com/overpressure/phoenix/blob/main/tooling/localconfig.py)).
@@ -307,9 +308,9 @@ headset, and its image holds every Linux tool of the builds. A headset with `Dev
 rest from the shared checks: `env_check`, `serial_checks`, `backup_check`, `loader_check`,
 `edl_tool_check`, `tool_checks` (adb, fastboot), `ncm_checks` (Windows' USB link) and `usb_check`
 (Linux's USB access to each of `Headset.usb_modes()`: the `UsbMode`s, vendor and product ID, its tools open,
-such as adb, fastboot and EDL; a USB network needs none; since interface 1.1 a mode that carries a drive is
+such as adb, fastboot and EDL; a USB network needs none; a mode that carries a drive is
 `storage=True`, whose udev watch is turned off, `label` its USB product string, and `access=False` when no tool
-opens it: a headset that uses them declares `"api": "1.1"`). Example:
+opens it). Example:
 [devices/phoenix/tooling/doctor.py](https://github.com/overpressure/phoenix/blob/main/tooling/doctor.py).
 
 ## The installer
@@ -327,10 +328,9 @@ headset's steps' command lines. Example:
 **More than the install.** `Headset.workflows()` returns the installer's workflows (`Workflow`: key,
 title, summary, whether it erases the headset), the install alone by default, and `Headset.plan(key)`
 each one's stages; with more than one, the window asks which. `Headset.workflow_problem(key)` says why one
-cannot run now. Since interface 1.3, `Workflow.changes=False` marks one that only looks, such as a check: it
-starts afresh on every run and leaves the other workflows' progress and the record of what was installed as
-they are (a headset that marks one declares `"api": "1.3"`, or offers it only where `Workflow` has the
-field). The PICO 4 has an upgrade, the way back to stock and a check of the headset.
+cannot run now. `Workflow.changes=False` marks one that only looks, such as a check: it starts afresh on every
+run and leaves the other workflows' progress and the record of what was installed as they are. The PICO 4 has
+an upgrade, the way back to stock and a check of the headset.
 
 **The backup as one file.** `Headset.backup_set()` returns the backup, the identity, the other files and
 the settings the way back needs on another computer (`BackupSet`), and `Headset.adopt_backup()`
@@ -339,12 +339,10 @@ window's backup card work.
 
 **Logs for a bug report.** The window's *Save logs…* (`overpressure support-bundle FILE`) writes one
 zip with the installer's records of the headset (each step's log, every workflow's state) and this computer's
-system, the serial settings' values and the home folder masked in every text file. Since interface 1.2,
-`Headset.support_files(folder)` adds the headset's own files there: its tools' logs, its device's own bundle
-(a headset that adds them declares `"api": "1.2"`). Since interface 1.4, `Headset.support_masks()` names what else
-the zip must not show, each value with what it becomes, such as a code derived from the headset's chip that its
-tools log: masked in every text file as the serials are (an older overpressure never asks, so a headset can
-offer it on `"api": "1.2"`).
+system, the serial settings' values and the home folder masked in every text file.
+`Headset.support_files(folder)` adds the headset's own files there: its tools' logs, its device's own bundle.
+`Headset.support_masks()` names what else the zip must not show, each value with what it becomes, such as a code
+derived from the headset's chip that its tools log: masked in every text file as the serials are.
 
 **What the window says** comes from the headset; the generic window names no product, OS or store:
 
@@ -357,7 +355,7 @@ offer it on `"api": "1.2"`).
   only what makes sense right after it. The PICO 4's:
 
 ```python
-from overpressure.api.v1.headset import Action, AfterInstall
+from overpressure.api.v2.headset import Action, AfterInstall
 
 
 def after_install(self):
@@ -379,13 +377,13 @@ by returning a target from `Headset.ram_boot()`, a subclass of
 `ram_boot_step(default_image)` among its steps.
 
 ```python
-from overpressure.api.v1 import REPO
-from overpressure.api.v1.fastboot import Fastboot, RamBootTarget
+from overpressure.api.v2 import REPO
+from overpressure.api.v2.fastboot import Fastboot, RamBootTarget
 
 
 class ExampleRamBoot(RamBootTarget):
     up_timeout = 120
-    refused_hint = "Boot stage 1 from a partition instead: overpressure dev flash."
+    refused_hint = "Boot the recovery from a partition instead: overpressure dev flash."
 
     def __init__(self, settings):  # the headset's settings (localconfig)
         self.settings = settings
@@ -395,7 +393,7 @@ class ExampleRamBoot(RamBootTarget):
         return Fastboot("fastboot", self.settings.fastboot_serial)
 
     def image(self):  # the image to boot when none is given
-        return REPO / "out" / "example-stage1.img"
+        return REPO / "out" / "example-recovery_ramdisk.img"
 
     def enter(self):  # into fastboot, e.g. adb reboot bootloader
         ...

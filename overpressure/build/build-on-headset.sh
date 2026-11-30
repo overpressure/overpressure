@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# Build a headset's system on the headset itself, from its maintenance system. BASE/src holds the build part the PC
+# Build a headset's system on the headset itself, from overpressure's recovery. BASE/src holds the build part the PC
 # sends (overpressure's package, the headset's folder in devices/); the build scripts run in a build host on the data
 # partition: Holo Core aarch64's rootfs (the one the pinned overpressure/packages builds in) with python, made once
-# per Holo snapshot. POSIX sh: a stage 1 has no bash.
+# per Holo snapshot. POSIX sh: a recovery has no bash.
 #
 #   overpressure/build/build-on-headset.sh BASE HEADSET                  the build: the image root and its manifest
 #   overpressure/build/build-on-headset.sh BASE HEADSET --system DEVICE  then the system's file system on DEVICE
@@ -12,7 +12,7 @@
 #   BASE/cache  the tree's cache/         BASE/out    the build's manifest
 #   BASE/downloads  what the PC downloaded for the build that no cache below keeps
 #
-# The maintenance system's installer runs both (overpressure-install build): --system once it has made the
+# The recovery's installer runs both (overpressure-install build): --system once it has made the
 # partition writable, which it sets read-only again after. HEADSET is the headset's folder under BASE/src
 # (devices/CODENAME); its userspace/build-on-headset-hook.sh (an older headset's scripts/build-on-headset-hook.sh),
 # when it has one, defines before_build (run in the build host's namespace before the build, a fan program, say) and

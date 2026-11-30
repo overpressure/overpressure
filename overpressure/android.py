@@ -67,10 +67,7 @@ def release_usb(adb: str, runner: Callable[[list[str]], object], platform: str |
 
 
 def device_rows(output: str, states: Sequence[str] = ("device", "unauthorized", "offline")) -> dict[str, str]:
-    """Return the serial and state of each device that adb's or fastboot's devices lists in @p states, in its order.
-
-    Since interface 1.6.
-    """
+    """Return the serial and state of each device that adb's or fastboot's devices lists in @p states, in its order."""
     rows = {}
     for line in output.splitlines():
         words = line.split()

@@ -356,7 +356,7 @@ def unusable(output: str, mode: UsbMode) -> bool:
     """Tell whether adb's or fastboot's listing (@p output) leaves out a device of @p mode this user may not use.
 
     A device the tool may open read-only is listed as "no permissions"; one it may not even read is not listed
-    at all, so the USB bus is asked too (Linux: before udev grants it, or without a rule). Since interface 1.6.
+    at all, so the USB bus is asked too (Linux: before udev grants it, or without a rule).
     """
     listed = android.device_rows(output, ("device", "fastboot"))
     return listing_denied(output) or (not listed and bool(denied(mode)))
@@ -366,7 +366,6 @@ def seen(modes: Sequence[UsbMode], *, platform: str = sys.platform, sysfs: Path 
     """Return what this computer's USB bus holds of a headset's @p modes (Linux), for a log; else empty.
 
     It tells a headset that is not on the bus from one that is, but which adb or fastboot does not list yet.
-    Since interface 1.6.
     """
     if platform != "linux":
         return ""

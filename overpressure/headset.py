@@ -44,11 +44,11 @@ if TYPE_CHECKING:
 #: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
-SUPPORTED: dict[int, int] = {1: 17}
+SUPPORTED: dict[int, int] = {2: 0}
 #: The newest interface: what a new headset is made for.
 API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"
 #: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
-RETIRED: dict[int, str] = {}
+RETIRED: dict[int, str] = {1: "2026.11.0b1"}
 #: A headset folder's description of itself: devices/<codename>/headset.json.
 MANIFEST = "headset.json"
 #: The interface from which a headset runs on overpressure's runtime (docs/runtime.md) unless it says otherwise:
@@ -153,7 +153,7 @@ class Workflow:
     title: str  #: the window's card and the stepper's caption
     summary: str  #: what it does and what it keeps or erases, in one or two sentences
     erases: bool = False  #: it erases the headset's data
-    #: It changes the headset (interface 1.3). One that only looks, such as a check, starts afresh every time and
+    #: It changes the headset. One that only looks, such as a check, starts afresh every time and
     #: leaves the other workflows' progress, and the record of what was installed, as they are.
     changes: bool = True
 
@@ -167,20 +167,20 @@ class Action:
     workflow: str = ""  #: the workflow it starts instead (its start page)
 
 
-#: The states a look at the headset finds it in (Found.state, since 1.11).
+#: The states a look at the headset finds it in (Found.state).
 ABSENT = "absent"  #: nothing on USB that is this headset
 MAKER = "maker"  #: its maker's system runs (PICO OS, Horizon OS, ...)
-OVERPRESSURE = "overpressure"  #: overpressure's system runs: installed, or its maintenance system
+OVERPRESSURE = "overpressure"  #: overpressure's system runs: installed, or overpressure's recovery
 BOOTLOADER = "bootloader"  #: in its bootloader (fastboot)
-RECOVERY = "recovery"  #: its maker's recovery
+MAKER_RECOVERY = "maker-recovery"  #: its maker's recovery (PICO OS's, say): not overpressure's
 EDL = "edl"  #: the SoC's emergency download mode (Qualcomm EDL)
 UNKNOWN = "unknown"  #: there, but not readable: what it runs is not known
-STATES = (ABSENT, MAKER, OVERPRESSURE, BOOTLOADER, RECOVERY, EDL, UNKNOWN)
+STATES = (ABSENT, MAKER, OVERPRESSURE, BOOTLOADER, MAKER_RECOVERY, EDL, UNKNOWN)
 
 
 @dataclass(frozen=True)
 class Found:
-    """What a look at the headset found, without changing it (Headset.assess, since 1.11).
+    """What a look at the headset found, without changing it (Headset.assess).
 
     state is one of STATES; system and version name what runs ("PICO OS", "5.13.8"); facts are short
     label-value pairs for the owner ("Bootloader", "Locked"). workflows are the workflows that fit this
@@ -304,7 +304,7 @@ class Headset(ABC):
         return self.install_plan() if workflow == INSTALL else ()
 
     def questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]:  # noqa: ARG002  # a headset's own lists them
-        """Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
+        """Return what WORKFLOW asks the owner, answered before it starts: none by default.
 
         The app shows them on the ready page and hands the answers to the engine (install --early): a task's
         ctx.ask() of one of them takes its answer without asking. A consent, a form (a field's setting fills it in
@@ -320,7 +320,7 @@ class Headset(ABC):
         return ""
 
     def assess(self) -> Found | None:
-        """Look at the headset on USB without changing it (since 1.11): what it runs and what fits that.
+        """Look at the headset on USB without changing it: what it runs and what fits that.
 
         Only reads: a device list, a property, a getvar, a file over SSH; never a write, a reboot or a session
         that has to be ended (an EDL loader). It returns within seconds, ABSENT when no headset is there.
@@ -349,7 +349,7 @@ class Headset(ABC):
         raise ValueError(msg)
 
     def settle_files(self) -> None:  # noqa: B027  # optional: only a headset that moved its files has any
-        """Move its files from where an earlier release kept them, once (since 1.14); nothing by default.
+        """Move its files from where an earlier release kept them, once; nothing by default.
 
         overpressure calls it as it starts and after a download, before anything reads them: the PICO 4's backup
         moves from the shared backup/ into its own folder there (localconfig.take_over). It must be quick, and a
@@ -357,14 +357,14 @@ class Headset(ABC):
         """
 
     def support_files(self, folder: Path) -> None:  # noqa: B027  # optional: a headset's own adds its files there
-        """Add the headset's own files for a bug report into FOLDER (since 1.2): its logs, its device's bundle.
+        """Add the headset's own files for a bug report into FOLDER: its logs, its device's bundle.
 
         overpressure's support bundle (overpressure/support.py) already holds the installer's records and masks
         this computer's identifiers in every text file; the headset adds what only it knows. None by default.
         """
 
     def support_masks(self) -> dict[str, str]:
-        """Return what else a bug report must not show, each value with what it becomes (since 1.4).
+        """Return what else a bug report must not show, each value with what it becomes.
 
         Identifiers only the headset knows, such as a code derived from its chip, which its tools write into
         their logs: the support bundle masks them in every text file as it masks the serials. None by default.
@@ -513,7 +513,7 @@ def import_fresh(name: str, files: Iterable[Path]) -> ModuleType:
 
 
 def settle(registry: Registry, *, checkout: bool = False) -> None:
-    """Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files, since 1.14).
+    """Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files).
 
     A headset that cannot move them now keeps them where they are, and its next start tries again. A
     development checkout's files stay as they are (its tests run the command line there) unless CHECKOUT says
