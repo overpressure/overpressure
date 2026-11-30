@@ -631,5 +631,44 @@ class WriteBackTests(unittest.TestCase):
         self.assertEqual(len(self.commands), 6)  # the GPTs and xbl of LUN 1, nothing of LUN 0
 
 
+#: edl-ng 1.6 on Windows right after the headset appeared in EDL mode (the reporter's measurement).
+TOO_EARLY = (
+    "[ERROR] CreateFile(COM5) failed with Win32 error 170\n"
+    "[ERROR] Handshake failed: Expected Sahara HELLO, received EndImageTx\n"
+)
+
+
+class FirstSessionTests(unittest.TestCase):
+    def setUp(self):
+        self.slept: list[float] = []
+        self.clock = type("Clock", (), {"sleep": lambda _self, s: self.slept.append(s), "monotonic": lambda _s: 0.0})()
+
+    def run_first(self, outputs: list[str]) -> tuple[str, int]:
+        left = list(outputs)
+        with contextlib.redirect_stdout(io.StringIO()):
+            output = qualcomm.first_session(lambda: left.pop(0), self.clock)
+        return output, len(outputs) - len(left)
+
+    def test_a_session_too_early_runs_again_until_it_names_the_serial(self):
+        self.assertEqual(self.run_first([TOO_EARLY, TOO_EARLY, "Serial Number: EDL1"]), ("Serial Number: EDL1", 3))
+        self.assertEqual(self.slept, [qualcomm.FIRST_SESSION_WAIT] * 2)
+
+    def test_it_runs_a_bounded_number_of_times(self):
+        output, ran = self.run_first([TOO_EARLY] * 5)
+        self.assertEqual((output, ran), (TOO_EARLY, qualcomm.FIRST_SESSION_TRIES))
+
+    def test_a_stale_session_or_a_lost_link_is_the_callers(self):
+        stale = "[ERROR] Cannot proceed: Device mode is Unknown or could not be determined.\n"
+        lost = TOO_EARLY + "[ERROR] QUD write to COM8 timed out.\n"
+        for output in (stale, lost, "Serial Number: EDL1", "[INFO]  Detected device mode: Firehose"):
+            self.assertEqual(self.run_first([output, "Serial Number: EDL1"]), (output, 1), output)
+        self.assertEqual(self.slept, [])
+        self.assertTrue(qualcomm.no_session(TOO_EARLY))
+        self.assertTrue(qualcomm.no_session(stale))
+
+    def test_edl_mode_names_its_windows_driver(self):
+        self.assertIn("qcser.inf", qualcomm.EDL_MODE.driver)
+
+
 if __name__ == "__main__":
     unittest.main()

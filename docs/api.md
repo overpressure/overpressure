@@ -56,7 +56,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`ssh`](#ssh) | SSH with the project's key |
 | [`storage`](#storage) | the read-only storage policy |
 | [`tools`](#tools) | the pinned host tools |
-| [`usbaccess`](#usbaccess) | USB access on Linux, a headset's USB modes |
+| [`usbaccess`](#usbaccess) | USB access on Linux and Windows, a headset's USB modes |
 | [`usblink`](#usblink) | a headset's USB network link on a Linux computer |
 | [`web`](#web) | HTTPS downloads |
 | [`wifi`](#wifi) | the owner's Wi-Fi for a headset's installed system |
@@ -361,7 +361,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `run_own(self, args: argparse.Namespace, identity: dict | None) -> bool`: Run one of the headset's own commands; tell whether it was one (@p identity: read for WITH_IDENTITY).
   - `parser(self) -> argparse.ArgumentParser`: Return the device command line's parser.
   - static `add_identity(p: argparse.ArgumentParser) -> None`: Add what a command that reads the saved identity and the backup takes.
-  - `default_tools(self, args: argparse.Namespace) -> None`: Fill an --adb or --fastboot not given with the settings' tool, as the installer runs it.
+  - `default_tools(self, args: argparse.Namespace) -> None`: Fill an --adb, --fastboot or --edl not given with the settings' tool, as the installer runs it.
+  - static `require_client(args: argparse.Namespace) -> None`: Refuse a run whose EDL client is not there, by name and with the fix, before anything is made or read.
   - `dispatch(self, args: argparse.Namespace) -> None`: Run one device command; previews unless --execute.
   - `main(self, argv: list[str] | None = None) -> int`: Run the device command line; errors end in a message and exit code 1.
 
@@ -402,6 +403,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `ncm_checks(host: Host, settings: DeviceSettings) -> list[Check]`: Windows only: the Python with pyusb and libusb-package, and UsbDk behind it.
 - `link_check(host: Host, gadget: usblink.Gadget, needed_for: str = HEADSET, found: Sequence[usblink.Link] | None = None) -> list[Check]`: Linux only, while the headset's own system is plugged in: its USB network link has the headset's lease.
 - `usb_check(host: Host, modes: Sequence[usbaccess.UsbMode], needed_for: str = HEADSET, *, dirs: Sequence[Path] = usbaccess.RULE_DIRS, release: Path = usbaccess.OS_RELEASE, groups: Iterable[str] | None = None) -> list[Check]`: Linux only: check that the installed udev rules let this user open each of the headset's USB @p modes.
+- `driver_check(host: Host, modes: Sequence[usbaccess.UsbMode], needed_for: str = HEADSET, *, inf: Path | None = None) -> list[Check]`: Windows only: check that a driver package is installed for each of the headset's USB @p modes that needs one.
 - `PACKAGE_FIX`: The pinned packages (pyproject.toml) and what works without them.
 - `package_checks(host: Host) -> list[Check]`: Check the pinned Python packages: brotli for the stock OTA, pyusb with libusb for EDL devices, truststore.
 - `host_checks(host: Host, *, builds: bool = True) -> list[Check]`: Return the checks every headset's workflow shares; @p builds False leaves out the build container's.
@@ -1243,7 +1245,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 `overpressure.api.v2.qualcomm`: Qualcomm: SoC ID, EDL, partition maps, verified writes ([source](../overpressure/qualcomm.py)).
 
 - `EDL_USB = ("05c6", "9008")`
-- `EDL_MODE = UsbMode("EDL mode", *EDL_USB)`: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule.
+- `EDL_MODE`: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule and Windows through Qualcomm's serial driver (its own has none for it).
 - `U32_MAX = 0xFFFFFFFF`
 - `chip_id(value: str) -> int`: Return the SoC ID (/sys/devices/soc0/serial_number), decimal or 0x-hexadecimal, as a 32-bit number.
 - `usb_count(vendor: int, product: int) -> int | None`: Return how many USB devices have @p vendor and @p product, None when pyusb or libusb is missing.
@@ -1271,6 +1273,11 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `failed_output(exc: BaseException) -> str`: Return the whole output of the command behind @p exc: an `output` on it or on what caused it, else its text.
 - `unanswered(output: str) -> bool`: Tell whether edl-ng's @p output says the device in EDL mode did not answer (a stale EDL session).
 - `HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"`: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session.
+- `FIRST_SESSION_TRIES = 3`: How often a read-only first session that met a device not answering yet runs, and the seconds between.
+- `FIRST_SESSION_WAIT = 5.0`
+- `too_early(output: str) -> bool`: Tell whether edl-ng's @p output says it met the device before its handshake (Windows, just after it came).
+- `no_session(output: str) -> bool`: Tell whether edl-ng's @p output says it got no session: a lost link, no answer, or a handshake too early.
+- `first_session(session: Callable[[], str], clock: Timing, *, tries: int = FIRST_SESSION_TRIES, wait: float = FIRST_SESSION_WAIT) -> str`: Return the output of a read-only @p session, run again while it met the device too early (too_early).
 - `serial_shown(output: str) -> bool`: Tell whether edl-ng's @p output names the device's serial.
 - `fresh_edl_argv(program: str | Path, loader: str | Path) -> list[str | Path]`: Return the edl-ng command that restarts the device into a fresh EDL session (Firehose's reset_to_edl).
 - `reboot_argv(program: str | Path, loader: str | Path) -> list[str | Path]`: Return the edl-ng command that leaves EDL with a normal restart (Firehose's reset): Android starts.
@@ -1622,7 +1629,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## usbaccess
 
-`overpressure.api.v2.usbaccess`: USB access on Linux, a headset's USB modes ([source](../overpressure/usbaccess.py)).
+`overpressure.api.v2.usbaccess`: USB access on Linux and Windows, a headset's USB modes ([source](../overpressure/usbaccess.py)).
 
 - `RULE_DIRS`: Where udev reads rules; a file in an earlier folder hides one of the same name in a later one.
 - `SEAT_LATE = "73-seat-late.rules"`: uaccess takes effect only when tagged before this file, which turns the tag into the user's access.
@@ -1641,6 +1648,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `access: bool = True`
   - `storage: bool = False`
   - `label: str = ""`
+  - `driver: str = ""`
   - `rule(self) -> str`: Return the udev rule that grants the logged-in user this mode's device.
   - `storage_rule(self) -> str`: Return the udev rule that turns off udev's watch on this mode's drives.
 - class `NoAccessError(PermissionError, Final)`: The user may not use a connected device of the headset; the message says what to install.
@@ -1665,6 +1673,13 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `since: float | None = None`
   - `see(self, is_denied: bool, text: Callable[[], str]) -> None`: Record whether the device is denied now; raise NoAccessError with @p text once it stayed so.
 - `require(mode: UsbMode, modes: Sequence[UsbMode], clock: Timing, *, grace: float = GRACE, denied_now: Callable[[], bool] | None = None) -> None`: Return once a connected device of @p mode may be used; raise NoAccessError if it stays denied for @p grace s.
+- `INF_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "INF"`: Where Windows keeps the driver packages installed beside its own, each as oem<N>.inf.
+- `hardware_id(mode: UsbMode) -> str`: Return the hardware ID Windows matches a driver to for @p mode's device: USB, then VID_xxxx&PID_yyyy.
+- `inf_text(path: Path) -> str`: Return an INF file's text: UTF-16 after its byte order mark, else read byte by byte (IDs are ASCII).
+- `missing_drivers(modes: Sequence[UsbMode], *, inf: Path | None = None) -> list[UsbMode]`: Return the modes that need a driver (UsbMode.driver) and that no installed driver package names (Windows).
+- `LISTING: Callable[[list[str], float], str] = run`: What runs Windows' device listing (PowerShell's Get-PnpDevice) for driverless; the tests list no device.
+- `driverless(mode: UsbMode, *, platform: str = sys.platform, command: Callable[[list[str], float], str] | None = None) -> int`: Return how many connected devices of @p mode Windows holds without a working driver; 0 elsewhere.
+- `driver_message(mode: UsbMode) -> str`: Return, in plain words, that Windows has no driver for the headset in @p mode, and the fix.
 
 ## usblink
 

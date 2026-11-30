@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Unlicense
-"""Whether this Linux user may use the headset's USB devices, and what the owner installs when not.
+"""Whether this computer may use the headset's USB devices, and what the owner installs when not.
 
 adb, fastboot and edl-ng open a USB device's file under /dev/bus/usb, which Linux gives only root
 unless a udev rule grants it. The Android udev rules that distributions package (android-udev on
 Arch, android-udev-rules on Debian) grant the logged-in user every device they list
 (TAG+="uaccess"). overpressure runs nothing as root: it reads the installed rules, says which
 package to install (or which rule to add where no package covers a mode), and checks a connected
-device before a tool needs it. Other systems need no rule: Windows has its drivers, macOS lets
-every user open USB devices.
+device before a tool needs it. macOS lets every user open USB devices. Windows needs a driver for a
+mode it has none of its own for (UsbMode.driver: fastboot's, EDL's): without one the device is on the bus,
+but no tool sees it. overpressure reads which driver packages are installed and whether a connected device
+got one, and names the package; it installs none itself.
 
 A mode that carries a drive (one the headset changes under the host) needs one more rule on Linux: udev watches every
 disk and, when one is closed after a write, processes it again. On a drive the headset changes under
@@ -26,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import android
-from .process import Final
+from .process import Final, run
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -68,6 +70,8 @@ class UsbMode:
     @p access: a tool opens the device itself (adb, fastboot, edl-ng), so the user needs access to it.
     @p storage: it carries a drive, whose udev watch is turned off; @p label, its USB product string,
     narrows that rule to the headset where the IDs are generic ones.
+    @p driver: the driver package Windows needs for it and where to get it, in words; empty where Windows has
+    one itself (adb's interface brings Microsoft's OS descriptors, which bind Windows' own WinUSB).
     """
 
     name: str
@@ -76,6 +80,7 @@ class UsbMode:
     access: bool = True
     storage: bool = False
     label: str = ""
+    driver: str = ""
 
     def rule(self) -> str:
         """Return the udev rule that grants the logged-in user this mode's device."""
@@ -356,10 +361,11 @@ def unusable(output: str, mode: UsbMode) -> bool:
     """Tell whether adb's or fastboot's listing (@p output) leaves out a device of @p mode this user may not use.
 
     A device the tool may open read-only is listed as "no permissions"; one it may not even read is not listed
-    at all, so the USB bus is asked too (Linux: before udev grants it, or without a rule).
+    at all, so the USB bus is asked too (Linux: before udev grants it, or without a rule; Windows: without a
+    driver).
     """
     listed = android.device_rows(output, ("device", "fastboot"))
-    return listing_denied(output) or (not listed and bool(denied(mode)))
+    return listing_denied(output) or (not listed and (bool(denied(mode)) or bool(driverless(mode))))
 
 
 def seen(modes: Sequence[UsbMode], *, platform: str = sys.platform, sysfs: Path = SYSFS, dev: Path = DEV) -> str:
@@ -379,8 +385,11 @@ def message(
 ) -> str:
     """Return why a connected device of @p mode cannot be used, and the fix, in plain words.
 
-    Rules that grant it but have not reached the connected device yet need only the trigger.
+    Rules that grant it but have not reached the connected device yet need only the trigger. A device that Windows
+    holds without a driver needs that driver (driver_message).
     """
+    if driverless(mode):
+        return driver_message(mode)
     missing, files = missing_modes(modes, dirs=dirs)
     if mode not in missing:
         how = f"{TRIGGER} (or unplug the headset and plug it in again)"
@@ -461,3 +470,80 @@ def require(
         if clock.monotonic() >= end:
             raise NoAccessError(message(mode, modes))
         clock.sleep(0.5)
+
+
+# -- Windows' drivers ------------------------------------------------------------------------------
+#: Where Windows keeps the driver packages installed beside its own, each as oem<N>.inf.
+INF_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "INF"
+
+
+def hardware_id(mode: UsbMode) -> str:
+    """Return the hardware ID Windows matches a driver to for @p mode's device: USB, then VID_xxxx&PID_yyyy."""
+    return f"USB{chr(92)}VID_{mode.vendor.upper()}&PID_{mode.product.upper()}"
+
+
+def inf_text(path: Path) -> str:
+    """Return an INF file's text: UTF-16 after its byte order mark, else read byte by byte (IDs are ASCII)."""
+    data = path.read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    return data.decode("latin-1")
+
+
+def missing_drivers(modes: Sequence[UsbMode], *, inf: Path | None = None) -> list[UsbMode]:
+    """Return the modes that need a driver (UsbMode.driver) and that no installed driver package names (Windows).
+
+    Each package installed beside Windows' own lies in @p inf (INF_DIR) as oem<N>.inf and names the hardware IDs it
+    drives, so the headset need not be connected.
+    """
+    wanted = [mode for mode in modes if mode.driver]
+    if not wanted:
+        return []
+    try:
+        files = sorted((inf or INF_DIR).glob("oem*.inf"))
+    except OSError:
+        files = []
+    found: set[UsbMode] = set()
+    for path in files:
+        try:
+            text = inf_text(path)
+        except OSError:
+            continue
+        found.update(
+            mode
+            for mode in wanted
+            if re.search(re.escape(hardware_id(mode)) + r"(?![0-9A-F])", text, re.IGNORECASE) is not None
+        )
+    return [mode for mode in wanted if mode not in found]
+
+
+#: What runs Windows' device listing (PowerShell's Get-PnpDevice) for driverless; the tests list no device.
+LISTING: Callable[[list[str], float], str] = run
+
+
+def driverless(
+    mode: UsbMode, *, platform: str = sys.platform, command: Callable[[list[str], float], str] | None = None
+) -> int:
+    """Return how many connected devices of @p mode Windows holds without a working driver; 0 elsewhere.
+
+    Get-PnpDevice lists such a device with a status other than OK (no driver: CM_PROB_FAILED_INSTALL, error 28);
+    adb, fastboot and edl-ng do not see it at all. Enumeration only: no device is opened. @p command runs the
+    listing (LISTING by default).
+    """
+    if platform != "win32" or not mode.driver:
+        return 0
+    pattern = hardware_id(mode) + chr(92) + "*"  # the device itself, not its interfaces (&MI_nn)
+    script = f"Get-PnpDevice -PresentOnly | Where-Object {{ $_.InstanceId -like '{pattern}' }} | % Status"
+    try:
+        output = (command or LISTING)(["powershell", "-NoProfile", "-Command", script], 30)
+    except (OSError, RuntimeError, ValueError):
+        return 0
+    return sum(1 for line in output.splitlines() if line.strip() and line.strip() != "OK")
+
+
+def driver_message(mode: UsbMode) -> str:
+    """Return, in plain words, that Windows has no driver for the headset in @p mode, and the fix."""
+    return (
+        f"The headset is in {mode.name}, but Windows has no driver for it ({hardware_id(mode)}), so this computer "
+        f"cannot use it. Install {mode.driver}, then unplug the headset and plug it in again."
+    )

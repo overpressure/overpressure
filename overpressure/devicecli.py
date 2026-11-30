@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -195,8 +196,12 @@ class DeviceCommands:
         for name in ("backup", "stage", "restore-abl", "restore-all"):
             p = sub.add_parser(name, help="preview by default; --execute operates on the headset")
             self.add_identity(p)
-            p.add_argument("--edl", default="edl", help="path to the separately installed EDL executable")
-            p.add_argument("--edl-backend", choices=("bkerler", "edl-ng"), default="bkerler")
+            p.add_argument(
+                "--edl",
+                help="the EDL client to run (default: edl-ng as the settings name it, the one overpressure tools "
+                "fetches; edl for --edl-backend bkerler)",
+            )
+            p.add_argument("--edl-backend", choices=("bkerler", "edl-ng"), default="edl-ng")
             p.add_argument("--edl-script", help="alternative: path to bkerler/edl's top-level edl.py")
             p.add_argument("--edl-python", default=sys.executable, help="Python environment for --edl-script")
             p.add_argument("--loader", required=True, help="user-supplied compatible signed Firehose ELF")
@@ -244,10 +249,31 @@ class DeviceCommands:
         p.add_argument("--confirm-device", help="saved ADB serial; EDL physical identity must be checked manually")
 
     def default_tools(self, args: argparse.Namespace) -> None:
-        """Fill an --adb or --fastboot not given with the settings' tool, as the installer runs it."""
+        """Fill an --adb, --fastboot or --edl not given with the settings' tool, as the installer runs it.
+
+        The EDL client is edl-ng, the one overpressure tools fetches; bkerler/edl's is edl on PATH.
+        """
         for tool in ("adb", "fastboot"):
             if hasattr(args, tool) and getattr(args, tool) is None:
                 setattr(args, tool, self.settings().tool(tool))
+        if hasattr(args, "edl") and args.edl is None:
+            args.edl = str(self.settings().edl_program()) if args.edl_backend == "edl-ng" else "edl"
+
+    @staticmethod
+    def require_client(args: argparse.Namespace) -> None:
+        """Refuse a run whose EDL client is not there, by name and with the fix, before anything is made or read."""
+        if args.edl_script:
+            return  # bkerler/edl's script through --edl-python, which runs this
+        program = android.executable(args.edl)
+        if shutil.which(program) or Path(program).is_file():
+            return
+        fix = (
+            "overpressure tools fetches edl-ng, or pass --edl PATH"
+            if args.edl_backend == "edl-ng"
+            else "install bkerler/edl, or pass --edl PATH"
+        )
+        msg = f"the EDL client {args.edl} is not there: {fix}"
+        raise FileNotFoundError(msg)
 
     def dispatch(self, args: argparse.Namespace) -> None:  # noqa: C901, PLR0911, PLR0912, PLR0915  # one branch per command, as verified on hardware
         """Run one device command; previews unless --execute."""
@@ -279,6 +305,8 @@ class DeviceCommands:
 
         identity = self.read_identity(args.identity)
         confirm(args, identity)
+        if getattr(args, "execute", False) and hasattr(args, "edl"):
+            self.require_client(args)
         if args.command == "backup":
             # What a stopped edl-ng backup of this headset already read whole: skipped, so it goes on from there.
             done = {lun: qualcomm.dumped(args.backup, lun) for lun in args.edl_luns or []} if args.resume else {}

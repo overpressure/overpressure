@@ -33,8 +33,16 @@ if TYPE_CHECKING:
     from .process import Timing
 
 EDL_USB = ("05c6", "9008")  # Qualcomm HS-USB QDLoader 9008
-#: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule.
-EDL_MODE = UsbMode("EDL mode", *EDL_USB)
+#: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule and Windows through
+#: Qualcomm's serial driver (its own has none for it).
+EDL_MODE = UsbMode(
+    "EDL mode",
+    *EDL_USB,
+    driver=(
+        "Qualcomm's serial driver for it (qcser.inf, the Qualcomm HS-USB QDLoader 9008), signed, from the Microsoft "
+        "Update Catalog (catalog.update.microsoft.com, search for VID_05C6&PID_9008)"
+    ),
+)
 U32_MAX = 0xFFFFFFFF
 
 
@@ -184,9 +192,10 @@ def edl_command(args: argparse.Namespace, *words: str, memory: str = "ufs") -> l
         return [executable(args.edl), "--memory", memory.capitalize(), "--loader", str(loader), operation, *words[1:]]
     # Windows Git checkouts may materialize edlclient's entrypoint symlink as
     # plain text. Calling its top-level script avoids that broken entrypoint.
-    tool = [executable(args.edl)]
     if args.edl_script:
         tool = [executable(args.edl_python), str(Path(args.edl_script).resolve())]
+    else:
+        tool = [executable(args.edl)]
     return [*tool, *words, f"--memory={memory.lower()}", f"--loader={loader}"]
 
 
@@ -535,6 +544,49 @@ def unanswered(output: str) -> bool:
 #: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial
 #: ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session.
 HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"
+
+
+#: What edl-ng meets on Windows right after the device appeared, before the device's Sahara HELLO: the Qualcomm
+#: serial port still busy (CreateFile's Win32 error 170), or the handshake getting another packet (EndImageTx).
+_TOO_EARLY = re.compile(r"Win32 error 170\b|Handshake failed: Expected Sahara HELLO")
+#: How often a read-only first session that met a device not answering yet runs, and the seconds between.
+FIRST_SESSION_TRIES = 3
+FIRST_SESSION_WAIT = 5.0
+
+
+def too_early(output: str) -> bool:
+    """Tell whether edl-ng's @p output says it met the device before its handshake (Windows, just after it came)."""
+    return _TOO_EARLY.search(output) is not None
+
+
+def no_session(output: str) -> bool:
+    """Tell whether edl-ng's @p output says it got no session: a lost link, no answer, or a handshake too early."""
+    return link_lost(output) or unanswered(output) or too_early(output)
+
+
+def first_session(
+    session: Callable[[], str],
+    clock: Timing,
+    *,
+    tries: int = FIRST_SESSION_TRIES,
+    wait: float = FIRST_SESSION_WAIT,
+) -> str:
+    """Return the output of a read-only @p session, run again while it met the device too early (too_early).
+
+    Right after the headset appears in EDL mode, Windows' Qualcomm serial port can still be busy and the device's
+    handshake then fails; a session a few seconds later answers, without a restart of the headset (measured with
+    edl-ng 1.6). Only a read may run again: @p session must write nothing. A session that names the serial, that
+    lost its link mid-transfer, that finds no mode at all (a stale session), or that still meets the device too
+    early after @p tries is the caller's: a stale session is freed, or the owner restarts the headset.
+    """
+    output = session()
+    for _ in range(tries - 1):
+        if serial_shown(output) or link_lost(output) or not too_early(output):
+            break
+        print(f"   the headset in EDL mode does not answer yet: trying again in {wait:.0f} s", flush=True)
+        clock.sleep(wait)
+        output = session()
+    return output
 
 
 def serial_shown(output: str) -> bool:

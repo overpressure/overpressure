@@ -10,7 +10,8 @@ the host (Python, its pinned packages, OpenSSH) and the build container, where
 every Linux-root step runs (its engine installed and running, its image, the aarch64 handler; the
 image holds every Linux tool of the builds by construction); a headset adds its own through
 Headset.dependencies(), built from the checks here that every Qualcomm Android headset shares (its
-DeviceSettings, the EDL backup and tools, adb and fastboot, the Windows USB link) and its own.
+DeviceSettings, the EDL backup and tools, adb and fastboot, the USB access: udev rules on Linux, drivers on
+Windows; the Windows USB link) and its own.
 """
 
 from __future__ import annotations
@@ -323,6 +324,26 @@ def usb_check(  # noqa: PLR0913  # the host and the modes; where the rules and t
         )
     fix = usbaccess.fix(missing, release=release, files=files, watched=watched)
     return [Check(name, needed_for, MISSING, "; ".join(details), fix)]
+
+
+def driver_check(
+    host: Host, modes: Sequence[usbaccess.UsbMode], needed_for: str = HEADSET, *, inf: Path | None = None
+) -> list[Check]:
+    """Windows only: check that a driver package is installed for each of the headset's USB @p modes that needs one.
+
+    Without it the headset is on the bus in that mode, but adb, fastboot and edl-ng do not see it, and a workflow
+    that takes it there stops half-way; the check reads the installed packages (usbaccess.missing_drivers), so the
+    headset need not be connected. overpressure installs no driver itself.
+    """
+    wanted = [mode for mode in modes if mode.driver]
+    if host.platform != "win32" or not wanted:
+        return []
+    missing = usbaccess.missing_drivers(wanted, inf=inf)
+    name = "USB drivers for the headset"
+    if not missing:
+        return [Check(name, needed_for, OK, "installed for " + ", ".join(mode.name for mode in wanted))]
+    detail = "no driver for " + ", ".join(f"{mode.name} ({usbaccess.hardware_id(mode)})" for mode in missing)
+    return [Check(name, needed_for, MISSING, detail, "; ".join(f"install {mode.driver}" for mode in missing))]
 
 
 #: The pinned packages (pyproject.toml) and what works without them.

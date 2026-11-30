@@ -26,6 +26,14 @@ def _no_download(tool: _tools.Tool) -> object:
 
 _look.DEFAULT_FETCH = _no_download
 
+# Nor does any ask Windows which of the headset's devices lack a driver: the tests' computer lists none.
+from overpressure import usbaccess as _usbaccess  # noqa: E402  # beside what it stands in for
+
+_usbaccess.LISTING = lambda _argv, _timeout: ""
+# Nor has it any driver package installed: Windows' INF folder is an empty one.
+_usbaccess.INF_DIR = _Path(_tempfile.mkdtemp(prefix="overpressure-inf-"))
+_atexit.register(_shutil.rmtree, _usbaccess.INF_DIR, ignore_errors=True)
+
 # Nor does any keep this computer awake: a command the tests run through the command line holds nothing.
 import contextlib as _contextlib  # noqa: E402  # beside what it stands in for
 

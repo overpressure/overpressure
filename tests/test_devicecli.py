@@ -96,11 +96,13 @@ class WorkflowTests(unittest.TestCase):
         self.image = self.root / "engineering.elf"
         self.image.write_bytes(b"engineering")
         self.readback = self.root / "readback.bin"
+        # The EDL client is there (require_client): the programs themselves are fakes of devicecli.run.
+        self.enterContext(patch.object(devicecli.shutil, "which", return_value="edl"))
 
     def args(self, command: str) -> list[str]:
         args = [command, "--identity", str(self.identity), "--backup", str(self.backup)]
         if command != "seal":
-            args += ["--loader", str(self.loader)]
+            args += ["--loader", str(self.loader), "--edl-backend", "bkerler"]
         if command in ("stage", "restore-abl"):
             args += ["--partition", "abl", "--readback", str(self.readback)]
         if command == "stage":
@@ -127,6 +129,37 @@ class WorkflowTests(unittest.TestCase):
         # Relative tool paths become absolute: CreateProcess rejects "venv/python.exe".
         self.assertEqual(command[:3], [str(Path("venv/python.exe").resolve()), str(script.resolve()), "rl"])
         self.assertIn("--memory=ufs", command)
+
+    def test_the_default_client_is_edl_ng_as_the_settings_name_it(self):
+        args = COMMANDS.parser().parse_args(
+            ["backup", "--identity", str(self.identity), "--backup", str(self.backup), "--loader", str(self.loader)]
+        )
+        COMMANDS.default_tools(args)
+        self.assertEqual(args.edl_backend, "edl-ng")
+        self.assertEqual(args.edl, str(COMMANDS.settings().edl_program()))
+        args = COMMANDS.parser().parse_args([*self.args("backup")])
+        COMMANDS.default_tools(args)
+        self.assertEqual(args.edl, "edl")  # bkerler/edl's, on PATH
+
+    def test_a_missing_client_is_refused_by_name_before_the_backup_folder_is_made(self):
+        fresh = self.root / "fresh"
+        args = [
+            *("backup", "--identity", str(self.identity), "--backup", str(fresh), "--loader", str(self.loader)),
+            *("--edl", str(self.root / "missing" / "edl-ng.exe"), "--edl-luns", "4", "0"),
+            *("--execute", "--confirm-device", "ABC"),
+        ]
+        err = io.StringIO()
+        with (
+            patch.object(devicecli.shutil, "which", return_value=None),
+            patch.object(devicecli, "run_dump") as dump,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            self.assertEqual(COMMANDS.main(args), 1)
+        dump.assert_not_called()
+        self.assertIn("the EDL client", err.getvalue())
+        self.assertIn("edl-ng.exe is not there: overpressure tools fetches edl-ng", err.getvalue())
+        self.assertFalse(fresh.exists())
 
     def test_native_backend_requires_explicit_luns_and_keeps_commands_read_only(self):
         base = [*self.args("backup"), "--edl-backend", "edl-ng", "--edl", "native tool.exe"]
@@ -482,6 +515,7 @@ class RestoreAllTests(unittest.TestCase):
         return "OK"
 
     def call(self, *extra: str) -> tuple[int, str]:
+        self.enterContext(patch.object(devicecli.shutil, "which", return_value="edl-ng"))
         args = [
             "restore-all",
             *("--identity", str(self.identity), "--backup", str(self.backup), "--loader", str(self.loader)),
