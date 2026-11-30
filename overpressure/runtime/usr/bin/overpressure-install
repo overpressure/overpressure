@@ -320,7 +320,8 @@ build() {
 		writable "$sys"
 		log "install: writing the system to $OP_SYSTEM_PART ($sys)"
 		# Its lines go to the PC as the build's do; its last names what the partition holds.
-		SOURCE_DATE_EPOCH=$epoch OVERPRESSURE_COMMIT=$commit \
+		# Through the PC's connection too: a headset's before_build may download (the build's own downloads).
+		SOURCE_DATE_EPOCH=$epoch OVERPRESSURE_COMMIT=$commit ALL_PROXY=$proxy \
 			sh "$mnt/$BUILD_DIR/src/overpressure/build/build-on-headset.sh" "$mnt/$BUILD_DIR" \
 			"$mnt/$BUILD_DIR/src/$OP_HEADSET_DIR" --system "$sys" | tee "$STATE/system.log" || rc=2
 		built=$(tail -n 1 "$STATE/system.log")
