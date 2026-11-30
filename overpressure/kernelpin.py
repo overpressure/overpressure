@@ -12,7 +12,6 @@ The contracts are what no build checks: a name or a path one side uses and the o
 V4L2 control, a sysfs name). Each side is a list of (file, pattern): the kernel's side reads the pinned commit's
 files from GitHub, without its history (source_file, kept per commit); the headset's its own files or, behind
 IN_PACKAGES, those of the overpressure/packages commit it pins. A renamed side fails before anything is installed.
-Since interface 1.7.
 """
 
 from __future__ import annotations
@@ -132,7 +131,7 @@ STEP = "overpressure/build/build-kernel-step.sh"
 def build_argv(step: str, work: str, *, headset: str = "") -> list[str]:
     """Return the command line that runs the kernel build @p step (a script) here, in the build container.
 
-    With @p headset (the headset's folder in the repository, since 1.16), @p step is overpressure's STEP, which takes
+    With @p headset (the headset's folder in the repository), @p step is overpressure's STEP, which takes
     the folder first; an older headset names its own script, which takes only @p work.
     """
     return [

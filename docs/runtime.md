@@ -1,7 +1,7 @@
 # The headset runtime
 
 **TL;DR.** The headset runtime is the part of a headset's Linux that every headset shares. It covers the
-maintenance system in `recovery`, where the installed system is built, written and rescued. It also covers the
+overpressure's recovery in `recovery`, where the installed system is built, written and rescued. It also covers the
 installed system's first process and policies. The runtime keeps every disk read-only, sets up the same USB link
 to the PC in both systems, and returns to the bootloader on its own when no PC uses it. The installed system gets
 two more jobs: counting boots that never finish and laying the data partition onto the read-only image.
@@ -9,22 +9,22 @@ two more jobs: counting boots that never finish and laying the data partition on
 A headset gives the runtime its values in one file and brings its own programs: its writer, its reboot
 program, its probe and the hooks of its first process. The runtime comes from three places:
 
-- [overpressure/runtime/](../overpressure/runtime/): the maintenance system;
+- [overpressure/runtime/](../overpressure/runtime/): overpressure's recovery;
 - [`common/overpressure-base`](https://github.com/overpressure/packages/tree/main/common/overpressure-base) in
   overpressure/packages: the installed system's share;
 - [overpressure/contract.py](../overpressure/contract.py): the PC's side of it.
 
-It is part of the headset interface since 1.8. A headset made for 1.8 or newer (`api` in its `headset.json`) runs on it
+It is part of the headset interface. A headset made for 1.8 or newer (`api` in its `headset.json`) runs on it
 without saying so; one made for an older interface brings its own `/init`, PID 1 and preinit, as phoenix's releases
-before 1.8 do. A headset may still decide either way: `stage1.Spec(runtime=...)` for the maintenance system, `RUNTIME=1`
+before 1.8 do. A headset may still decide either way: `recovery_ramdisk.Spec(runtime=...)` for overpressure's recovery, `RUNTIME=1`
 or `RUNTIME=0` in its `userspace/build.sh` for the installed system.
 
 | | |
 | --- | --- |
-| Maintenance system | [overpressure/runtime/](../overpressure/runtime/) under the headset's stage-1 overlay |
+| overpressure's recovery | [overpressure/runtime/](../overpressure/runtime/) under the headset's recovery overlay |
 | Installed system | `overpressure-base` and the runtime's library and recovery files |
-| Headset's values | `/etc/overpressure/headset` in both systems, from the headset's stage-1 overlay |
-| PC's side | `overpressure.contract` (`overpressure.api.v1.contract`) |
+| Headset's values | `/etc/overpressure/headset` in both systems, from the headset's recovery overlay |
+| PC's side | `overpressure.contract` (`overpressure.api.v2.contract`) |
 
 ## The names
 
@@ -32,7 +32,7 @@ or `RUNTIME=0` in its `userspace/build.sh` for the installed system.
 | --- | --- |
 | State (tmpfs): logs, the USB link's files, the deadline's marks | `/run/overpressure` |
 | Programs | `/usr/libexec/overpressure` |
-| Settings: the headset's values, a test run's identity and deadlines, the maintenance system's build | `/etc/overpressure` |
+| Settings: the headset's values, a test run's identity and deadlines, the recovery's build | `/etc/overpressure` |
 | Kernel command line words | `overpressure.NAME=VALUE`; a bare `overpressure.NAME` means `=1` |
 | Shell variables of the runtime's library | `OP_*` |
 | Log lines | `overpressure:` in the kernel log, `overpressure[UPTIME]:` in pstore's `pmsg` |
@@ -42,7 +42,7 @@ A headset's own programs, units and files keep its own names (the PICO 4's `pico
 ## The headset's values
 
 The runtime's library, [lib.sh](../overpressure/runtime/usr/libexec/overpressure/lib.sh), sources
-`/etc/overpressure/headset`. The headset's stage-1 overlay carries the file. The installed system's image build
+`/etc/overpressure/headset`. The headset's recovery overlay carries the file. The installed system's image build
 installs the same file at the same path. A value the file leaves out keeps the library's default.
 
 | Variable | Default | Meaning |
@@ -52,21 +52,21 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_IP`, `OP_HOST_IP`, `OP_PREFIX` | `172.16.42.1`, `172.16.42.2`, `24` | the USB link's addresses (overridden by `overpressure.ip=` and `overpressure.host_ip=`) |
 | `OP_USB_MANUFACTURER`, `OP_USB_PRODUCT` | `overpressure`, `overpressure Linux` | the gadget's strings, which the PC's tooling finds the headset by |
 | `OP_REBOOT` | `reboot` | the reboot program; takes `bootloader`, `recovery`, `poweroff` or nothing |
-| `OP_PROBE` | `overpressure-probe` | the hardware probe the maintenance system runs after the USB setup (`--boot`) |
+| `OP_PROBE` | `overpressure-probe` | the hardware probe overpressure's recovery runs after the USB setup (`--boot`) |
 | `OP_DATA_PART`, `OP_DATA_LABEL`, `OP_DATA_MARKER` | `userdata`, `overpressure-data`, `.overpressure-initialized` | the installed system's data partition, its ext4 label, the marker of its first boot |
 | `OP_IMAGE_PREFIX` | `overpressure` | the image's name (`PREFIX` in the headset's `userspace/build.sh`): the system's label `PREFIX-system`, and the build folder `var/tmp/PREFIX-build` |
 | `OP_HEADSET_DIR` | none | the headset's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
 | `OP_VENDOR_DIR` | `var/lib/PREFIX-stock` | where the stock system's files the installed system needs go on the data partition |
 | `OP_WRITE_PARTS`, `OP_SYSTEM_PART`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `super`, `userdata metadata`, `misc` | what `overpressure-install` may write, where the build makes the system's file system (one of them), what the way back wipes, and the bootloader message's partition |
 
-## The maintenance system
+## overpressure's recovery
 
-The maintenance system installs, upgrades and restores the installed system, and nothing else. It does that without
+overpressure's recovery installs, upgrades and restores the installed system, and nothing else. It does that without
 anyone at the headset: the PC's tooling drives it. On the headset it offers no more than its state and a small
 recovery menu: restart, the bootloader, a staged update, a reset of the owner's data, power off. Any other use of
 the headset belongs to the installed system or the stock system.
 
-The stage-1 build puts [overpressure/runtime/](../overpressure/runtime/) into the ramdisk under the headset's
+The recovery build puts [overpressure/runtime/](../overpressure/runtime/) into the ramdisk under the headset's
 overlay, and the headset's files replace the runtime's where both have one. The headset's overlay holds
 at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
 
@@ -90,7 +90,7 @@ others above): it writes an image from the PC's stream (`boot`), read back, form
 the SSH keys and the install ID, the stock system's files, builds the system there and makes its file system
 straight on `OP_SYSTEM_PART` from the build's image root, checked by `e2fsck` from the partition, wipes
 the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
-`pico4-install`). The PC's side is [overpressure/maintenance.py](../overpressure/maintenance.py).
+`pico4-install`). The PC's side is [overpressure/recovery.py](../overpressure/recovery.py).
 
 | Step | What happens |
 | --- | --- |
@@ -109,7 +109,7 @@ which waits for its prerequisites and rate-limits restarts. SIGTERM to PID 1 sto
 SIGUSR2 stop, then halt or power off. `overpressure-mount-ro PARTITION` mounts a stock partition read-only for
 inspection.
 
-The maintenance system logs every step to the kernel log, to `/run/overpressure/boot.log` and to pstore's `pmsg`,
+overpressure's recovery logs every step to the kernel log, to `/run/overpressure/boot.log` and to pstore's `pmsg`,
 which survives a warm reboot. Its services log to `/run/overpressure/svc-NAME.log`.
 
 ## The recovery deadline
@@ -129,7 +129,7 @@ every 2 s and calls `OP_REBOOT bootloader` when
 
 The installed system's boot image passes `overpressure.autoreboot=0`, so there the deadline only covers test runs.
 
-A hang that stops every process stops `recovery-watch` too. For that the maintenance system arms the SoC's
+A hang that stops every process stops `recovery-watch` too. For that overpressure's recovery arms the SoC's
 watchdog as the installed system's systemd does (`RuntimeWatchdogSec=30s`): its `watchdog` service runs busybox's
 `watchdog -T 30 -t 10 /dev/watchdog`, pinging every 10 s, and the kernel resets the headset when the pings stop. A
 kernel without `/dev/watchdog` leaves the service idle.
@@ -172,7 +172,7 @@ Hooks are bash fragments sourced in name order. They can call `log` and `fail`.
 [boot-attempts](https://github.com/overpressure/packages/blob/main/common/overpressure-base/boot-attempts) counts,
 in `/data/.overpressure-boot-attempts`, boots that started systemd but never reached the graphical target: a
 panic, or a hang that the watchdog ended (`RuntimeWatchdogSec=30s`). `overpressure-boot-ok.service` clears the
-count at the graphical target. After two unfinished boots, the next one goes to the maintenance system, and a
+count at the graphical target. After two unfinished boots, the next one goes to overpressure's recovery, and a
 boot from there has the same tries again. A boot into `OP_BOOT_UNIT` neither counts nor clears.
 
 ### The storage policy
@@ -193,7 +193,7 @@ There are two exceptions:
 
 `overpressure-usb-link.service`
 ([usb-link](https://github.com/overpressure/packages/blob/main/common/overpressure-base/usb-link)) sets up the
-gadget the maintenance system sets up: the same IDs, strings, serial number and MAC addresses. The PC sees one
+gadget overpressure's recovery sets up: the same IDs, strings, serial number and MAC addresses. The PC sees one
 device in both systems. The gadget records its interface, MAC and address in `/run/overpressure/usb-link.env`.
 
 The other parts of the link:
@@ -229,7 +229,7 @@ makes both read-only again.
 | Word | Default | Meaning |
 | --- | --- | --- |
 | `overpressure.rw` | `0` | `1` leaves block devices writable |
-| `overpressure.autoreboot` | `300` | seconds without a usable connection before the maintenance system reboots to the bootloader; `0` never |
+| `overpressure.autoreboot` | `300` | seconds without a usable connection before overpressure's recovery reboots to the bootloader; `0` never |
 | `overpressure.usbnet` | `ncm,rndis,ecm` | the network functions to try, in order |
 | `overpressure.usbserial` | `acm` | the serial shell's function; `none` disables it |
 | `overpressure.usbkick` | `20` | seconds of silence on a configured link before a software replug (at most 2); `0` never |
@@ -247,7 +247,7 @@ makes both read-only again.
 | `overpressure.failover` | `recovery` | where a failed start of the installed system reboots to; `reboot`: plainly |
 | `overpressure.emergency_delay` | `30` | seconds emergency and rescue mode wait before the bootloader |
 
-A headset adds its own words under its own prefix, or under `overpressure.` for what its stage-1 overlay reads (the
+A headset adds its own words under its own prefix, or under `overpressure.` for what its recovery overlay reads (the
 PICO 4's `overpressure.part`, `overpressure.kernel`, `overpressure.test_run`).
 
 ## The PC's side
@@ -257,7 +257,7 @@ PICO 4's `overpressure.part`, `overpressure.kernel`, `overpressure.test_run`).
 - the paths: `RUN`, `LIB`, `ETC`;
 - the recovery deadline's files: `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`,
   `TEST_TIMEOUT`;
-- `BUILD_INFO`, the maintenance system's build;
+- `BUILD_INFO`, the recovery's build;
 - `HEADSET`, the headset's values;
 - the words: `WORD` and `word(name, value)`.
 
@@ -270,5 +270,5 @@ PICO 4's `overpressure.part`, `overpressure.kernel`, `overpressure.test_run`).
 - `scripts/run-shellcheck.py` checks every runtime script.
 - `overpressure-base`'s build runs its tests: boot attempts, `steamos-readonly`, the USB link's internet route,
   SSH and the watchdog.
-- A headset's maintenance system and installed system are tested on the headset (the PICO 4's
+- A overpressure's recovery on the headset and installed system are tested on the headset (the PICO 4's
   [hardware-testing.md](https://github.com/overpressure/phoenix/blob/main/docs/hardware-testing.md)).

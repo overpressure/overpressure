@@ -79,7 +79,7 @@ def fastest(
 
     A host that answers with another size than @p size (another archive), an error or no answer within
     PROBE_SECONDS is left out; what is read from the one chosen is checked as everywhere else (CRC-32, pins).
-    Raises OSError when no host answers. Since interface 1.12.
+    Raises OSError when no host answers.
     """
     best, best_rate = "", 0.0
     start = max(0, size // 2 - probe // 2)

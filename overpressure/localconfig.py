@@ -7,7 +7,7 @@ Qualcomm Android headset's workflow names (serials, EDL backup, loader, tools). 
 each over the one before:
 
 - the defaults: fixed places (backup/stock, assets/...) and the tools overpressure fetches or ships. A headset
-  that names its CODENAME (since 1.14) keeps its own there: backup/<codename>/, assets/<codename>/, so that
+  that names its CODENAME keeps its own there: backup/<codename>/, assets/<codename>/, so that
   several headsets share one computer; take_over moves what an earlier release kept in the shared places;
 - the records (out/records.json): what the installer finds out, such as the serials, by key. update() and
   the installer's set_setting write them; nothing else does;
@@ -61,7 +61,7 @@ DEVELOPER = (
 )
 #: What a migrated .env is kept as.
 RETIRED = ".env.old"
-#: The folders of private files in which each headset has a folder of its own (CODENAME, since 1.14).
+#: The folders of private files in which each headset has a folder of its own (CODENAME).
 SHARED = ("backup", "assets")
 #: A folder in backup/ holding one of these is a backup (finished, or a capture under way), not a headset's folder.
 BACKUP_MARKS = ("manifest.json", "unfinished.json")
@@ -72,7 +72,7 @@ class Settings:
     """The settings every headset shares; a headset adds its own fields and PREFIX."""
 
     PREFIX: ClassVar[str] = "OVERPRESSURE_"
-    #: Its codename (since 1.14): each default under backup/ or assets/ is in its own folder there. Empty: the
+    #: Its codename: each default under backup/ or assets/ is in its own folder there. Empty: the
     #: places every headset shared before, which one headset alone can use.
     CODENAME: ClassVar[str] = ""
 
@@ -391,7 +391,7 @@ def retire(root: Path | None = None) -> Path | None:
 def take_over(cls: type[Settings], root: Path | None = None) -> list[str]:
     """Move what an earlier release of the headset CLS kept in the shared backup/ and assets/ into its own folders.
 
-    For the headset whose files were there before it named its CODENAME (since 1.14): its backups (an unfinished
+    For the headset whose files were there before it named its CODENAME: its backups (an unfinished
     one too) and identity records in backup/ go into backup/<codename>/, the files its settings name by default
     in assets/ into assets/<codename>/; another headset's own folder stays. Each is a rename on the same disk:
     nothing is copied or deleted, nothing there is replaced, and what cannot move now (a file in use) stays

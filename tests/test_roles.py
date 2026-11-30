@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Unlicense
 """overpressure.roles: the tasks every headset's plan shares, on a fake headset and its maker's system.
 
-Finding the headset, the backup over EDL and its stale sessions, the maintenance system's done checks, the owner's
+Finding the headset, the backup over EDL and its stale sessions, the recovery's done checks, the owner's
 Wi-Fi and SSH key, this computer's checks, the check workflow's rows and the way back to the stock system; beside
-them the maintenance client's serial in a run (maintenance.InRun) and edl-ng's partition table (qualcomm).
+them the recovery client's serial in a run (recovery.InRun) and edl-ng's partition table (qualcomm).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, override
 from unittest import mock
 
-from overpressure import doctor, install, localconfig, maintenance, qualcomm, roles, ssh, usbaccess, wifi
+from overpressure import doctor, install, localconfig, qualcomm, recovery, roles, ssh, usbaccess, wifi
 from overpressure.doctor import Check
 from overpressure.headset import Headset, Info, Step
 from overpressure.install import Ask, Context, Engine, Stage, Task
@@ -57,7 +57,7 @@ class FakeSettings(localconfig.DeviceSettings):
 
 
 class FakeHeadset(Headset):
-    """A headset whose steps are the maintenance system's flash, the installed system's check and the restore."""
+    """A headset whose steps are the recovery's flash, the installed system's check and the restore."""
 
     info = INFO
 
@@ -66,7 +66,7 @@ class FakeHeadset(Headset):
 
     def steps(self) -> Sequence[Step]:
         return (
-            Step("flash", "Maintenance system", "Headset", ("dev", "flash"), writes=True),
+            Step("flash", "overpressure's recovery", "Headset", ("dev", "flash"), writes=True),
             Step("check", "Check", "Headset", ("dev", "check")),
             Step("restore", "Restore", "Headset", ("dev", "restore"), writes=True),
         )
@@ -93,11 +93,11 @@ class Plan(roles.Roles[FakeSettings]):
 
     def __init__(self, root: Path, dev: mock.Mock, *, edl_count: Callable[[], int], trail: list[str]) -> None:
         super().__init__(FakeHeadset(), root=root, work=root / "out" / "dev", computer=list, edl_count=edl_count)
-        self.dev: Any = dev  #: the maintenance client every task gets
+        self.dev: Any = dev  #: the recovery client every task gets
         self.trail = trail  #: what happened, in order: the hooks' calls beside the commands
 
     @override
-    def client(self, ctx: Context) -> maintenance.Maintenance:
+    def client(self, ctx: Context) -> recovery.Recovery:
         return self.dev
 
     @override
@@ -128,8 +128,8 @@ class Plan(roles.Roles[FakeSettings]):
         ctx.run(["fake-verify", folder])
 
 
-class Run(maintenance.InRun[FakeSettings]):
-    """The maintenance client inside an installer task; fastboot lists one device."""
+class Run(recovery.InRun[FakeSettings]):
+    """The recovery client inside an installer task; fastboot lists one device."""
 
     def __init__(self, ctx: Context, settings: FakeSettings) -> None:
         self.ctx = ctx
@@ -220,7 +220,7 @@ class Harness(unittest.TestCase):
         self.override: Callable[[str], tuple[int, str] | None] = lambda _text: None
         self.spawn_override: Callable[[list[str], Callable[[str], None]], int | None] = lambda _argv, _line: None
         self.dev = mock.Mock()
-        self.dev.maintenance_running.return_value = False
+        self.dev.recovery_running.return_value = False
         self.dev.ssh_argv.side_effect = lambda command: ["ssh", "root@fake", command]
         self.plan = self.new_plan()
 
@@ -503,34 +503,34 @@ class BackupTests(Harness):
         self.assertNotIn("--resume", dump)
 
 
-class MaintenanceSystemTests(Harness):
-    """The maintenance system's flash and login, and the done checks of a headset prepared before this run."""
+class RecoverySystemTests(Harness):
+    """The recovery's flash and login, and the done checks of a headset prepared before this run."""
 
     def tasks(self) -> tuple[Task, ...]:
         return (
             Task("find", "Find the headset", self.plan.find, done=self.plan.prepared, where=roles.UNCHANGED),
-            self.plan.flash_task("Maintenance system", "In fastboot or starting the maintenance system."),
-            self.plan.connect_task("In the maintenance system."),
+            self.plan.flash_task("overpressure's recovery", "In fastboot or starting overpressure's recovery."),
+            self.plan.connect_task("In overpressure's recovery."),
         )
 
     def test_a_prepared_headset_is_asked_once_and_goes_on_without_the_stock_system(self):
-        # Its progress is gone (a new release starts over), and this computer's maintenance system answers: the
+        # Its progress is gone (a new release starts over), and overpressure's recovery from this computer answers: the
         # stock system may be gone, so nothing may wait for it, and recovery holds this run's image already.
-        self.dev.maintenance_running.return_value = True
+        self.dev.recovery_running.return_value = True
         self.dev.holds_dev_image.return_value = True
         ui = self.run_tasks(*self.tasks())
         self.assertEqual(ui.finished()["status"], "done", ui.finished())
         self.assertFalse([e for e in ui.events if e["event"] == "ask"])
         self.assertEqual((self.captured, self.spawned), ([], []))
-        self.assertEqual(ui.statuses(), {"find": "skipped", "flash": "skipped", "maintenance": "skipped"})
-        self.dev.maintenance_running.assert_called_once_with()  # asked once per run: it may take 10 s
+        self.assertEqual(ui.statuses(), {"find": "skipped", "flash": "skipped", "connect-recovery": "skipped"})
+        self.dev.recovery_running.assert_called_once_with()  # asked once per run: it may take 10 s
         self.dev.holds_dev_image.assert_called_once_with()
         self.dev.to_fastboot.assert_not_called()
         self.dev.connect.assert_not_called()
 
     def test_the_flash_waits_for_fastboot_here_and_the_login_follows_it(self):
-        # Prepared, but recovery holds an earlier maintenance system, which the install would refuse.
-        self.dev.maintenance_running.return_value = True
+        # Prepared, but recovery holds an earlier recovery, which the install would refuse.
+        self.dev.recovery_running.return_value = True
         self.dev.holds_dev_image.return_value = False
         order: list[str] = []
         self.dev.to_fastboot.side_effect = lambda: order.append("fastboot")
@@ -550,22 +550,22 @@ class MaintenanceSystemTests(Harness):
         self.dev.connect.assert_called_once_with()
         self.assertEqual(ui.statuses()["find"], "skipped")
         logged = [e["line"] for e in ui.events if e["event"] == "log"]
-        self.assertIn("recovery holds an earlier maintenance system: this one is flashed", logged)
+        self.assertIn("recovery holds an earlier recovery: this one is flashed", logged)
         # As one task (1.17): the same order, one row, skipped as the flash is.
         order.clear()
         self.dev.connect.reset_mock()
         plan = self.new_plan()
-        task = plan.start_maintenance_task("Start the maintenance system", "In fastboot or the maintenance system.")
+        task = plan.start_recovery_task("Start overpressure's recovery", "In fastboot or overpressure's recovery.")
         self.assertEqual((task.id, task.writes), ("flash", True))
         ui = self.run_tasks(task)
         self.assertEqual(ui.finished()["status"], "done", ui.finished())
         self.assertEqual(order, ["fastboot", "dev flash", "connect"])
         self.dev.holds_dev_image.return_value = True
-        done = self.new_plan().start_maintenance_task("", "").done
+        done = self.new_plan().start_recovery_task("", "").done
         self.assertTrue(done is not None and done(mock.Mock()))
         # A headset not prepared before is flashed without a look at its recovery.
         self.dev.reset_mock()
-        self.dev.maintenance_running.return_value = False
+        self.dev.recovery_running.return_value = False
         self.assertFalse(self.new_plan().flashed(mock.Mock()))
         self.dev.holds_dev_image.assert_not_called()
 
@@ -727,13 +727,13 @@ class RestoreTests(Harness):
 
     def test_the_restore_takes_the_installed_path_unless_the_stock_system_runs(self):
         ctx = self.ctx()
-        self.plan.restore_maintenance(ctx)
+        self.plan.restore_start_recovery(ctx)
         self.assertEqual(ctx.ask.call_args.args[0], Plan.RESTORE_PLUG_IN)
         ctx.remember.assert_called_once_with("")
         self.dev.recovery.assert_called_once_with()
         self.dev.reset_mock()
         ctx = self.ctx(f"List of devices attached\n{ADB}\tdevice\n")
-        self.plan.restore_maintenance(ctx)
+        self.plan.restore_start_recovery(ctx)
         self.assertEqual(self.dev.method_calls, [])
         ctx.note.assert_called_once_with(f"{STOCK} runs on the headset already: only its bootloader is left.")
         ctx.remember.assert_called_once_with(roles.STOCK_RAN)
@@ -741,26 +741,26 @@ class RestoreTests(Harness):
         for recalled, completed, done in ((roles.STOCK_RAN, False, True), ("", True, True), ("", False, False)):
             ctx.recall.return_value, ctx.completed.return_value = recalled, completed
             self.assertEqual(self.plan.restore_written("system")(ctx), done, (recalled, completed))
-        # The maintenance system: not needed, or running already.
+        # overpressure's recovery: not needed, or running already.
         ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_RAN, False
-        self.assertTrue(self.plan.maintenance_done(ctx))
+        self.assertTrue(self.plan.recovery_started(ctx))
         ctx.recall.return_value = ""
         for running in (True, False):
-            self.dev.maintenance_running.return_value = running
-            self.assertEqual(self.plan.maintenance_done(ctx), running)
+            self.dev.recovery_running.return_value = running
+            self.assertEqual(self.plan.recovery_started(ctx), running)
 
     def test_a_restore_after_an_install_that_stopped_early_writes_only_the_bootloader(self):
-        # The install stopped before it wrote the maintenance system: the stock system is still there.
+        # The install stopped before it wrote overpressure's recovery: the stock system is still there.
         self.stopped({"backup": {"status": "done"}, "stage-abl": {"status": "failed"}})
         ctx = self.ctx()
         self.dev.start_from_fastboot.return_value = True
         with mock.patch.object(self.plan, "back_in_fastboot", return_value=False):  # the stock system starts
-            self.plan.restore_maintenance(ctx)
+            self.plan.restore_start_recovery(ctx)
         self.dev.start_from_fastboot.assert_called_once_with()
         self.dev.recovery.assert_not_called()
         ctx.remember.assert_called_once_with(roles.STOCK_RAN)  # the system, data and recovery are skipped
         self.assertEqual([c.args[0] for c in ctx.note.call_args_list], [Plan.STOPPED_EARLY])
-        # Once the install wrote the maintenance system, or an install ever finished, the system was replaced.
+        # Once the install wrote overpressure's recovery, or an install ever finished, the system was replaced.
         for tasks, more in (
             ({"flash": {"status": "done"}, "install": {"status": "failed"}}, {}),
             ({"stage-abl": {"status": "failed"}}, {"completed": {"release": "1.0-beta", "at": "2026"}}),
@@ -768,24 +768,24 @@ class RestoreTests(Harness):
             self.stopped(tasks, **more)
             ctx.reset_mock()
             self.dev.reset_mock()
-            self.plan.restore_maintenance(ctx)
+            self.plan.restore_start_recovery(ctx)
             self.dev.recovery.assert_called_once_with()
             ctx.remember.assert_called_once_with("")
 
     def test_a_headset_found_in_edl_gets_its_whole_backup_over_edl_instead_of_the_other_writes(self):
         self.edl = 1
         ctx = self.ctx()
-        self.plan.restore_maintenance(ctx)
+        self.plan.restore_start_recovery(ctx)
         self.dev.recovery.assert_not_called()
         self.dev.start_from_fastboot.assert_not_called()
         ctx.remember.assert_called_once_with(roles.EDL_ONLY)
         ctx.note.assert_called_once_with(Plan.EDL_RESTORE)
-        ctx.recall.side_effect = lambda task: roles.EDL_ONLY if task == "maintenance" else ""
+        ctx.recall.side_effect = lambda task: roles.EDL_ONLY if task == roles.START_RECOVERY else ""
         ctx.completed.return_value = False
-        self.assertTrue(self.plan.maintenance_done(ctx))
+        self.assertTrue(self.plan.recovery_started(ctx))
         for part in ("system", "data", "recovery"):
             self.assertTrue(self.plan.restore_written(part)(ctx), part)
-        self.dev.maintenance_running.assert_not_called()
+        self.dev.recovery_running.assert_not_called()
 
     def test_a_headset_that_boots_back_into_fastboot_is_stuck(self):
         # After an early stop every start ends in fastboot: the stock bootloader goes back first, over EDL.
@@ -793,19 +793,19 @@ class RestoreTests(Harness):
         ctx = self.ctx()
         self.dev.start_from_fastboot.return_value = True
         with mock.patch.object(self.plan, "back_in_fastboot", return_value=True) as back:
-            self.plan.restore_maintenance(ctx)
+            self.plan.restore_start_recovery(ctx)
         back.assert_called_once_with(ctx, self.dev)
         ctx.remember.assert_called_once_with(roles.STOCK_STUCK)
         self.assertEqual([c.args[0] for c in ctx.note.call_args_list], [Plan.STOPPED_EARLY, Plan.STUCK])
         self.dev.recovery.assert_not_called()
         ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_STUCK, False
-        self.assertTrue(self.plan.maintenance_done(ctx))
+        self.assertTrue(self.plan.recovery_started(ctx))
         self.assertTrue(all(self.plan.restore_written(part)(ctx) for part in ("system", "data", "recovery")))
         # A headset the owner put into EDL already counts as stuck, without starting it.
         ctx.reset_mock()
         self.dev.reset_mock()
         self.edl = 1
-        self.plan.restore_maintenance(ctx)
+        self.plan.restore_start_recovery(ctx)
         self.dev.start_from_fastboot.assert_not_called()
         ctx.remember.assert_called_once_with(roles.STOCK_STUCK)
 

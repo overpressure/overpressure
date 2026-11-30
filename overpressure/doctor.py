@@ -2,7 +2,7 @@
 """What this host has and lacks for a headset's workflow: overpressure doctor.
 
 Every check names what it is needed for (the builds, working on the headset, ...), what was found, how to fix
-it when it is missing, and whose it is (its role, since 1.17): the owner's (what this computer must have), the
+it when it is missing, and whose it is (its role): the owner's (what this computer must have), the
 installer's (what the installer downloads or records itself) or development's (what only work on the tooling
 needs). `overpressure doctor` shows the owner's; --development shows all. The checks only look: they run version
 queries, read files and settings, and install, build or register nothing. The generic ones cover
@@ -44,7 +44,7 @@ FETCH = "overpressure tools"
 #: What the build container's checks are needed for: builds on this computer, the owner's choice (a headset
 #: may build its own system, as the PICO 4 does), so they are never missing.
 BUILDS = "builds on this computer (build container)"
-#: Whose a check is (Check.role, since 1.17): what the owner must have on this computer; what the installer
+#: Whose a check is (Check.role): what the owner must have on this computer; what the installer
 #: downloads or records itself (the host tools, the serials, the backup, the unlock files); what only
 #: development needs (the build container, the acceptance runner's link).
 OWNER, INSTALLER, DEVELOPMENT = "owner", "installer", "development"
@@ -59,7 +59,7 @@ class Check:
     status: str  #: ok, missing (needed), optional (missing, not needed), warning
     detail: str = ""  #: what was found, or why it is missing
     fix: str = ""  #: how to get it, when it is not ok
-    role: str = OWNER  #: whose it is (since 1.17): OWNER, INSTALLER or DEVELOPMENT
+    role: str = OWNER  #: whose it is: OWNER, INSTALLER or DEVELOPMENT
 
 
 def run_tool(argv: Sequence[str], timeout: float = 30) -> tuple[int, str]:
@@ -137,7 +137,7 @@ def version_check(host: Host, name: str, argv: Sequence[str], needed_for: str, f
 def env_check(root: Path = REPO, needed_for: str = HEADSET) -> Check:
     """Check that overpressure has records of the headset (its serials), or a developer's .env names them.
 
-    Named ".env" as interface 1 has it; the installer provides what it checks.
+    Named ".env", as the interface knows it; the installer provides what it checks.
     """
     found = next((p for p in (root / localconfig.RECORDS, root / ".env") if p.exists()), None)
     return Check(
@@ -276,7 +276,6 @@ def link_check(
     """Linux only, while the headset's own system is plugged in: its USB network link has the headset's lease.
 
     Another NetworkManager profile can take the headset's interface (usblink); nothing to check without it.
-    Since interface 1.6.
     """
     if host.platform != "linux":
         return []
@@ -496,7 +495,7 @@ def container_checks(host: Host) -> list[Check]:
 def run(headset: Headset | None = None, host: Host | None = None, *, builds: bool = True) -> list[Check]:
     """Run every check: the host's, then the headset's.
 
-    @p builds False (since 1.16) runs none of the build container's: they start the container (a probe in it),
+    @p builds False runs none of the build container's: they start the container (a probe in it),
     which the installer does not need, and whose engine asks the owner to share the data folder with it.
     """
     host = host or Host()
@@ -516,7 +515,7 @@ def failed(checks: Iterable[Check]) -> list[Check]:
 
 
 def owners(checks: Iterable[Check]) -> list[Check]:
-    """Return the owner's checks (since 1.17): what this computer must have; the installer gets the rest itself."""
+    """Return the owner's checks: what this computer must have; the installer gets the rest itself."""
     return [c for c in checks if c.role == OWNER]
 
 

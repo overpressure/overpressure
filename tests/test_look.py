@@ -12,7 +12,7 @@ from unittest import mock
 from overpressure import headset as headsets
 from overpressure import localconfig, look, tools
 from overpressure.headset import Found
-from overpressure.maintenance import INSTALLED
+from overpressure.recovery import INSTALLED
 from overpressure.usbaccess import UsbMode
 
 EDL = UsbMode("EDL", "05c6", "9008")
@@ -91,10 +91,10 @@ class LookTests(unittest.TestCase):
             listing=None,
         )
 
-    def test_our_own_system_answers_as_the_maintenance_or_the_installed_system(self):
+    def test_our_own_system_answers_as_the_recovery_or_the_installed_system(self):
         found = self.at(f"{look.ANSWERED}\noverpressure-init\nrecovery\n80").own_system()
         assert found is not None
-        self.assertEqual(found.facts, (("Running", "Maintenance system"), ("Battery", "80 %")))
+        self.assertEqual(found.facts, (("Running", "overpressure's recovery"), ("Battery", "80 %")))
         self.assertEqual(found.workflows, ("install", "restore"))
         (self.work / "installed.json").write_text("{}")
         found = self.at(f"{look.ANSWERED}\nsystemd\nboot\n55").own_system()
@@ -119,10 +119,10 @@ class LookTests(unittest.TestCase):
             assert found is not None
             self.assertEqual(found.version, version)
             self.assertNotIn("Built from", dict(found.facts))  # no fact of its own
-        # The maintenance system was built from nothing of the kind.
+        # overpressure's recovery was built from nothing of the kind.
         with mock.patch.object(look.install, "installed_release", return_value="feat/phoenix-next da27a276"):
-            maintenance = f"{look.ANSWERED}\noverpressure-init\nrecovery\n80\ncommit=b1e3c14"
-            found = self.at(maintenance).own_system()
+            recovery = f"{look.ANSWERED}\noverpressure-init\nrecovery\n80\ncommit=b1e3c14"
+            found = self.at(recovery).own_system()
         assert found is not None
         self.assertEqual(found.version, "feat/phoenix-next")
 
@@ -216,7 +216,7 @@ class OrderTests(unittest.TestCase):
         self.assertEqual((found.state, found.note), (headsets.UNKNOWN, look.NOT_ANSWERING))
 
     def test_a_fresh_computer_fetches_adb_before_it_asks_the_maker_system(self):
-        # Since 1.17: the install's first task fetches the host tools, but the look comes first; without adb the
+        # The install's first task fetches the host tools, but the look comes first; without adb the
         # maker's system answered nothing, and the headset looked like one that does not answer.
         self.assertEqual(self.found(), Found(headsets.ABSENT))
         self.assertNotIn("fetch platform-tools", self.look.asked)  # nothing on USB: no download

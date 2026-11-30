@@ -2,7 +2,7 @@
 // The engine's messages (python -m overpressure serve --json; docs/tool.md, "The app's server").
 
 /** The protocol's major version this front end speaks: a newer major is refused. */
-export const PROTOCOL_MAJOR = 0;
+export const PROTOCOL_MAJOR = 1;
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -78,7 +78,7 @@ export interface HeadsetEntry {
 }
 
 /** The states a look at the headset finds (overpressure.headset.STATES). */
-export type HeadsetState = "absent" | "maker" | "overpressure" | "bootloader" | "recovery" | "edl" | "unknown";
+export type HeadsetState = "absent" | "maker" | "overpressure" | "bootloader" | "maker-recovery" | "edl" | "unknown";
 
 /** What a look at the plugged-in headset found, without changing it. */
 export interface Found {
@@ -111,7 +111,7 @@ export interface Releases {
 
 export type TaskStatus = "pending" | "running" | "done" | "skipped" | "failed";
 
-/** A part of a task, shown on its own (interface 1.16): its share of the task's bar, by its estimate. */
+/** A part of a task: its share of the task's bar, by its estimate (the window shows the task as one). */
 export interface PlanPart {
   title: string;
   estimate: string;

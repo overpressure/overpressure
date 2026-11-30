@@ -4,7 +4,7 @@
 # outage of the server: an answer of 408, 429 or 5xx and a connection that fails or drops are tried again,
 # 5 s later at first and then up to 30 s apart, for FETCH_SECONDS (180) in all. Any other answer fails at
 # once. Each failure says the URL and what went wrong. Sourced by build-on-headset.sh and build-userspace.sh:
-# POSIX sh, as the maintenance stage 1 has no bash; curl takes ALL_PROXY from the environment.
+# POSIX sh, as overpressure's recovery has no bash; curl takes ALL_PROXY from the environment.
 #
 # fetch_pacman CMD...: run CMD, a pacman that downloads (possibly through a chroot), and run it again on the
 # same schedule when it failed on a download: a package or database that pacman's only server cut short or

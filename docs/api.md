@@ -1,9 +1,9 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 1.17, `overpressure.api.v1`: its
+**TL;DR.** Every name a headset may use in headset interface 2.0, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
-(`from overpressure.api.v1 import REPO, qualcomm`, `from overpressure.api.v1.headset import Headset, Step`).
+(`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
 The rules (a minor only adds, a break makes a new major) are in
 [adding-a-headset.md](adding-a-headset.md#the-headset-interface), what each minor added in
 [what a headset may use](adding-a-headset.md#what-a-headset-may-use): a headset made for an older minor
@@ -15,69 +15,69 @@ uses only what that minor had. The source links lead to the code, which says mor
 
 | Module | What it is |
 | --- | --- |
-| [`overpressure.api.v1`](#overpressureapiv1) | Headset interface 1 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use. |
-| [`acceptance`](#acceptance) | the acceptance runner's scaffolding, since 1.16 |
+| [`overpressure.api.v2`](#overpressureapiv2) | Headset interface 2 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use. |
+| [`acceptance`](#acceptance) | the acceptance runner's scaffolding |
 | [`android`](#android) | adb and fastboot, fail-closed, each command naming the serial |
 | [`assets`](#assets) | a headset's assets out of its stock folder |
 | [`avb`](#avb) | Android Verified Boot footers and vbmeta |
 | [`backup`](#backup) | verified backups, their archives, and the window's words for them |
 | [`bootimg`](#bootimg) | Android boot images |
 | [`compress`](#compress) | the compressions images use |
-| [`contract`](#contract) | the headset runtime's contract on the PC's side, since 1.8 |
+| [`contract`](#contract) | the headset runtime's contract on the PC's side |
 | [`cpio`](#cpio) | cpio archives (ramdisks) |
-| [`devcli`](#devcli) | a headset's development loop on the command line, since 1.16 |
-| [`devicecli`](#devicecli) | a Qualcomm Android headset's device commands, since 1.16 |
+| [`devcli`](#devcli) | a headset's development loop on the command line |
+| [`devicecli`](#devicecli) | a Qualcomm Android headset's device commands |
 | [`doctor`](#doctor) | dependency checks |
-| [`edl`](#edl) | a Qualcomm Android headset's adb and EDL steps, since 1.16 |
+| [`edl`](#edl) | a Qualcomm Android headset's adb and EDL steps |
 | [`evidence`](#evidence) | runs on the headset that record every step |
 | [`ext4`](#ext4) | ext4 images, read without mounting |
 | [`fastboot`](#fastboot) | flashing through fastboot, the RAM boot |
 | [`fat`](#fat) | FAT images, read without mounting |
 | [`headset`](#headset) | the headset, its steps, workflows and finished page |
 | [`install`](#install) | the installer: stages, tasks, asks and the context a task runs in |
-| [`kernelimage`](#kernelimage) | a boot image with another kernel, since 1.7 |
+| [`kernelimage`](#kernelimage) | a boot image with another kernel |
 | [`kernelinfo`](#kernelinfo) | a kernel image's version and configuration |
-| [`kernelpin`](#kernelpin) | a headset's pin of overpressure/linux and its contracts, since 1.7 |
+| [`kernelpin`](#kernelpin) | a headset's pin of overpressure/linux and its contracts |
 | [`localconfig`](#localconfig) | a headset's settings in .env |
-| [`look`](#look) | a look at a headset on USB without changing it, since 1.16 |
+| [`look`](#look) | a look at a headset on USB without changing it |
 | [`lp`](#lp) | dynamic partitions: super's logical partitions, a new layout's metadata |
-| [`maintenance`](#maintenance) | a headset's own systems and USB modes, the executor's side, 1.16 |
 | [`ota`](#ota) | a vendor's OTA: boot images and partitions, pinned members |
-| [`pacman`](#pacman) | pacman's repositories on any host, since 1.7 |
+| [`pacman`](#pacman) | pacman's repositories on any host |
 | [`payload`](#payload) | Android A/B OTA payloads |
-| [`power`](#power) | this computer's power, and the headset's battery before writes, 1.6 |
-| [`prefetch`](#prefetch) | a headset's downloads before an install, since 1.7 |
+| [`power`](#power) | this computer's power, and the headset's battery before writes |
+| [`prefetch`](#prefetch) | a headset's downloads before an install |
 | [`process`](#process) | bounded waits and running tools |
 | [`progress`](#progress) | progress lines |
 | [`qualcomm`](#qualcomm) | Qualcomm: SoC ID, EDL, partition maps, verified writes |
-| [`roles`](#roles) | the building blocks of a headset's workflows, since 1.16 |
+| [`recovery`](#recovery) | a headset's own systems and USB modes, the executor's side |
+| [`recovery_ramdisk`](#recoveryramdisk) | an Alpine recovery in a stock boot image |
+| [`roles`](#roles) | the building blocks of a headset's workflows |
 | [`runner`](#runner) | a step's command line |
 | [`ssh`](#ssh) | SSH with the project's key |
-| [`stage1`](#stage1) | an Alpine stage 1 in a stock boot image |
 | [`storage`](#storage) | the read-only storage policy |
 | [`tools`](#tools) | the pinned host tools |
 | [`usbaccess`](#usbaccess) | USB access on Linux, a headset's USB modes |
-| [`usblink`](#usblink) | a headset's USB network link on a Linux computer, since 1.6 |
-| [`web`](#web) | HTTPS downloads, since 1.5 |
-| [`wifi`](#wifi) | the owner's Wi-Fi for a headset's installed system, since 1.6 |
+| [`usblink`](#usblink) | a headset's USB network link on a Linux computer |
+| [`web`](#web) | HTTPS downloads |
+| [`wifi`](#wifi) | the owner's Wi-Fi for a headset's installed system |
 | [`windows_ncm`](#windowsncm) | Windows' USB network link |
 
-## overpressure.api.v1
+## overpressure.api.v2
 
-The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
+The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 - `REPO`: The data root: .env, the private, ignored folders (out/, cache/, assets/, backup/) and the headsets in devices/. In a checkout and a release's folder the same as CODE.
 
 ## acceptance
 
-`overpressure.api.v1.acceptance`: the acceptance runner's scaffolding, since 1.16 ([source](../overpressure/acceptance.py)).
+`overpressure.api.v2.acceptance`: the acceptance runner's scaffolding ([source](../overpressure/acceptance.py)).
 
 - `MAX_HEADER_VERSION = 2`: The boot image header versions whose fields the stock and test images are compared by.
 - `IDENTITY_COMMANDS`: What the maker's system shows to identify the headset, one line each.
-- `STAGE1_PROOF = (contract.TEST_RUN, "/sys/devices/soc0/serial_number")`: What stage 1 shows to prove it is this test run on this headset: the run ID and the SoC serial.
-- `PROOF_COMMAND = "; ".join(f"cat {path}" for path in STAGE1_PROOF)`
-- `prepare_image = stage1.prepare_image`
-- `proven(output: str, run_id: str, chip_id: int) -> bool`: Tell whether stage 1's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id.
+- `RECOVERY_PROOF = (contract.TEST_RUN, "/sys/devices/soc0/serial_number")`: What the recovery shows to prove it is this test run on this headset: the run ID and the SoC serial.
+- `PROOF_COMMAND = "; ".join(f"cat {path}" for path in RECOVERY_PROOF)`
+- `prepare_image = recovery_ramdisk.prepare_image`
+- `proven(output: str, run_id: str, chip_id: int) -> bool`: Tell whether the recovery's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id.
 - `validate_preflight(output: str) -> None`: Refuse a preflight output without exactly one summary of only passed checks.
 - `validate_report(data: bytes, run_id: str) -> None`: Refuse a hardware report that lacks a member, or comes from another boot.
 - `build_id(manifest: Path) -> str | None`: Return a build's identity: its manifest's SHA-256 (the image's usr/share/PREFIX/userspace-build.sha256).
@@ -88,7 +88,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `FINGERPRINT: ClassVar[str] = r"\S+"`: The maker's system's fingerprint of this headset (a regular expression), its name and the headset's in words.
   - `STOCK: ClassVar[str] = "the stock system"`
   - `NAME: ClassVar[str] = "the headset this runner checks"`
-  - `PREFIX: ClassVar[str] = "overpressure"`: The headset's image prefix, the preflight (overpressure's) and the headset's hook for it (its own checks and facts: headset_checks, headset_facts), its status page's mark and its maintenance system's restart program.
+  - `PREFIX: ClassVar[str] = "overpressure"`: The headset's image prefix, the preflight (overpressure's) and the headset's hook for it (its own checks and facts: headset_checks, headset_facts), its status page's mark and the recovery's restart program.
   - `PREFLIGHT_SCRIPT: ClassVar[Path] = CODE / "overpressure" / "preflight-device.sh"`
   - `PREFLIGHT_HOOK: ClassVar[Path | None] = None`
   - `STATUS_MARKER: ClassVar[bytes] = b"overpressure"`
@@ -96,9 +96,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `authorization(self, chip_id: int) -> list[str]`: Return the bootloader's per-session authorization for a write (fastboot's words); none by default.
   - `adb(self, *words: str, timeout: float = 30) -> str`: Run adb on the selected headset; return its output.
   - `fastboot(self, *words: str, timeout: float = 30) -> str`: Run fastboot on the selected headset; return its output.
-  - `ssh(self, command: str, timeout: float = 30) -> str`: Run @p command on stage 1 with this run's key, host keys pinned on first use; return its output.
+  - `ssh(self, command: str, timeout: float = 30) -> str`: Run @p command on the recovery with this run's key, host keys pinned on first use; return its output.
   - `identity(self, timeout: float = 30) -> dict[str, Any]`: Return the identity of the booted the stock system: its fingerprint, OEM state and SoC ID.
-  - `preflight(self, rootfs: Path) -> None`: Run the stage-1 root's programs on the stock system from adb shell, without root; remove them after.
+  - `preflight(self, rootfs: Path) -> None`: Run the recovery root's programs on the stock system from adb shell, without root; remove them after.
   - `prepare(self) -> None`: Make this run's SSH key and configuration and its test boot image.
   - `stock_identity(self) -> dict[str, Any]`: Return the headset's identity from before the test, which every write is checked against.
   - `prepare_restore(self) -> None`: Pin the stock boot image and record the commands that flash it back by hand.
@@ -107,11 +107,11 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `authorize_flash(self) -> None`: Check the restore image, the unlock and the boot partition; then send the session's authorization.
   - `enter_fastboot(self) -> None`: Reboot the stock system into the bootloader and wait for an unlocked fastboot.
   - `boot(self) -> None`: Flash the test boot image, journalled first, and start it.
-  - `connect(self, timeout: float) -> None`: Initialize the Windows NCM link once, then authenticate stage 1 over SSH.
+  - `connect(self, timeout: float) -> None`: Initialize the Windows NCM link once, then authenticate the recovery over SSH.
   - `authenticate(self, timeout: float) -> None`: Refuse an SSH endpoint that is not this run on this headset; cancel its connection deadline.
   - `assertions(self, suffix: str = "") -> None`: Check the running build, the root shell, read-only storage and, after a flash, the readback.
-  - `http(self, endpoint: str, timeout: float = 15) -> bytes`: Fetch @p endpoint from stage 1's web server, bounded in time and size.
-  - `diagnostics(self) -> None`: Fetch stage 1's status page, boot log and hardware report over HTTP, and its kernel log.
+  - `http(self, endpoint: str, timeout: float = 15) -> bytes`: Fetch @p endpoint from the recovery's web server, bounded in time and size.
+  - `diagnostics(self) -> None`: Fetch the recovery's status page, boot log and hardware report over HTTP, and its kernel log.
   - `evidence(self, filename: str, command: str) -> None`: Keep a command's output as evidence; best effort, the checks decide.
   - `recover(self) -> None`: Bring the headset back to the original the stock system, restoring stock boot if the flash touched it.
   - `restore_boot(self) -> None`: Flash the pinned stock boot image back once the headset is in fastboot.
@@ -120,7 +120,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## android
 
-`overpressure.api.v1.android`: adb and fastboot, fail-closed, each command naming the serial ([source](../overpressure/android.py)).
+`overpressure.api.v2.android`: adb and fastboot, fail-closed, each command naming the serial ([source](../overpressure/android.py)).
 
 - `DEVICE_ROW_FIELDS = 2`: The fields of a `devices` line that matter: the serial and the state.
 - `run(command: list[str], timeout: int = 60) -> str`: Adb or fastboot, logged to stderr; a nonzero exit, FAILED or ERROR raises ValueError.
@@ -137,7 +137,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## assets
 
-`overpressure.api.v1.assets`: a headset's assets out of its stock folder ([source](../overpressure/assets.py)).
+`overpressure.api.v2.assets`: a headset's assets out of its stock folder ([source](../overpressure/assets.py)).
 
 - `SCHEMA = 2`
 - `CHUNK = 1 << 22`
@@ -161,7 +161,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## avb
 
-`overpressure.api.v1.avb`: Android Verified Boot footers and vbmeta ([source](../overpressure/avb.py)).
+`overpressure.api.v2.avb`: Android Verified Boot footers and vbmeta ([source](../overpressure/avb.py)).
 
 - `FOOTER = struct.Struct(">4sIIQQQ28x")`
 - `FOOTER_MAGIC = b"AVBf"`
@@ -171,7 +171,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## backup
 
-`overpressure.api.v1.backup`: verified backups, their archives, and the window's words for them ([source](../overpressure/backup.py)).
+`overpressure.api.v2.backup`: verified backups, their archives, and the window's words for them ([source](../overpressure/backup.py)).
 
 - `ARCHIVE_META = "overpressure-backup.json"`: The archive's first member: what it holds and for which headset.
 - `ARCHIVE_SCHEMA = 1`
@@ -188,7 +188,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `partition_names(manifest: dict, name: str) -> list[str]`: Return the files in a backup manifest that are images of partition @p name (exact, no slot).
 - `partition_image(backup: Path, name: str) -> tuple[Path, dict]`: Return the one image of partition @p name in a backup and its manifest entry.
 - `verified_partition(backup: Path, name: str) -> tuple[Path, bytes]`: Return the path and bytes of partition @p name's image in a backup, checked against its manifest.
-- class `Kept` (@dataclass(frozen=True)): A backup on this computer, as the list shows it (since 1.14).
+- class `Kept` (@dataclass(frozen=True)): A backup on this computer, as the list shows it.
   - `name: str`: its folder's name
   - `folder: Path`
   - `size: int`: the bytes of its files, as its manifest lists them
@@ -209,7 +209,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## bootimg
 
-`overpressure.api.v1.bootimg`: Android boot images ([source](../overpressure/bootimg.py)).
+`overpressure.api.v2.bootimg`: Android boot images ([source](../overpressure/bootimg.py)).
 
 - `BOOT_MAGIC = b"ANDROID!"`
 - `BOOT_NAME_SIZE = 16`
@@ -256,7 +256,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## compress
 
-`overpressure.api.v1.compress`: the compressions images use ([source](../overpressure/compress.py)).
+`overpressure.api.v2.compress`: the compressions images use ([source](../overpressure/compress.py)).
 
 - `LZ4_LEGACY_MAGIC = 0x184C2102`
 - `LZ4_LENGTH_MORE = 15`
@@ -272,24 +272,24 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## contract
 
-`overpressure.api.v1.contract`: the headset runtime's contract on the PC's side, since 1.8 ([source](../overpressure/contract.py)).
+`overpressure.api.v2.contract`: the headset runtime's contract on the PC's side ([source](../overpressure/contract.py)).
 
 - `RUN = "/run/overpressure"`: The runtime's state (tmpfs), its programs and its settings, on the headset.
 - `LIB = "/usr/libexec/overpressure"`
 - `ETC = "/etc/overpressure"`
-- `CONTACT = f"{RUN}/host-contact"`: The uptime of the host's last command: the maintenance system's deadline counts from it (recovery-watch).
+- `CONTACT = f"{RUN}/host-contact"`: The uptime of the host's last command: the recovery's deadline counts from it (recovery-watch).
 - `TEST_RUN = f"{ETC}/test-run"`: A test run's identity in its image, and the mark that its endpoint was proven (the deadline then stops).
 - `TEST_AUTHENTICATED = f"{RUN}/test-authenticated"`
 - `TEST_CONNECT_TIMEOUT = f"{ETC}/test-connect-timeout"`: How long a test run waits for its first contact and runs at most (seconds, its image's files).
 - `TEST_TIMEOUT = f"{ETC}/test-timeout"`
-- `BUILD_INFO = f"{ETC}/build-info"`: The maintenance system's build (JSON): its Alpine, its packages, its kernel.
+- `BUILD_INFO = f"{ETC}/build-info"`: The recovery's build (JSON): its Alpine, its packages, its kernel.
 - `HEADSET = f"{ETC}/headset"`: The headset's values the runtime sources (its name, its USB link, its programs).
 - `WORD = "overpressure."`: The word prefix the runtime reads on the kernel command line.
 - `word(name: str, value: object = None) -> str`: Return the kernel command line word overpressure.NAME, with =VALUE when one is given.
 
 ## cpio
 
-`overpressure.api.v1.cpio`: cpio archives (ramdisks) ([source](../overpressure/cpio.py)).
+`overpressure.api.v2.cpio`: cpio archives (ramdisks) ([source](../overpressure/cpio.py)).
 
 - `NEWC_MAGIC = b"070701"`
 - `NEWC_CRC_MAGIC = b"070702"`
@@ -321,24 +321,24 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## devcli
 
-`overpressure.api.v1.devcli`: a headset's development loop on the command line, since 1.16 ([source](../overpressure/devcli.py)).
+`overpressure.api.v2.devcli`: a headset's development loop on the command line ([source](../overpressure/devcli.py)).
 
 - `DESCRIPTION = __doc__`: The command line's help: this module's own words.
 - class `DevCommands`: The development loop's command line: the generic commands, and a headset's own.
   - `prog = "overpressure dev"`
   - `description = DESCRIPTION`
   - `PLAIN: tuple[str, ...]`: The commands that take no arguments and are the client's method of that name (dashes: underscores).
-  - `make(self) -> Maintenance`: Return the headset's maintenance client, with its settings.
+  - `make(self) -> Recovery`: Return the headset's recovery client, with its settings.
   - `add_own(self, sub: argparse._SubParsersAction) -> None`: Add the headset's own commands to @p sub.
   - `before_headset(self, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands that needs no headset; None when it is none.
-  - `run_own(self, dev: Maintenance, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands; None when it is none.
+  - `run_own(self, dev: Recovery, args: argparse.Namespace) -> int | None`: Run one of the headset's own commands; None when it is none.
   - `parser(self) -> argparse.ArgumentParser`: Return the command line's parser.
-  - `dispatch(self, dev: Maintenance, args: argparse.Namespace) -> int`: Run one command on @p dev; return its exit status.
+  - `dispatch(self, dev: Recovery, args: argparse.Namespace) -> int`: Run one command on @p dev; return its exit status.
   - `main(self, argv: list[str] | None = None) -> int`: Run the command line; errors end in a message and exit code 1.
 
 ## devicecli
 
-`overpressure.api.v1.devicecli`: a Qualcomm Android headset's device commands, since 1.16 ([source](../overpressure/devicecli.py)).
+`overpressure.api.v2.devicecli`: a Qualcomm Android headset's device commands ([source](../overpressure/devicecli.py)).
 
 - `CLOCK: process.Timing = process.Clock()`: The time the bootloader's waits use; tests replace it.
 - `confirm(args: argparse.Namespace, identity: dict) -> None`: Refuse to execute unless --confirm-device names the identity's serial.
@@ -367,7 +367,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## doctor
 
-`overpressure.api.v1.doctor`: dependency checks ([source](../overpressure/doctor.py)).
+`overpressure.api.v2.doctor`: dependency checks ([source](../overpressure/doctor.py)).
 
 - `MARK`
 - `HEADSET = "working on the headset"`: What the checks of a headset's settings and tools are needed for, unless the headset names it.
@@ -380,7 +380,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `status: str`: ok, missing (needed), optional (missing, not needed), warning
   - `detail: str = ""`: what was found, or why it is missing
   - `fix: str = ""`: how to get it, when it is not ok
-  - `role: str = OWNER`: whose it is (since 1.17): OWNER, INSTALLER or DEVELOPMENT
+  - `role: str = OWNER`: whose it is: OWNER, INSTALLER or DEVELOPMENT
 - `run_tool(argv: Sequence[str], timeout: float = 30) -> tuple[int, str]`: Return a program's exit status and combined output; (127, reason) when it cannot start.
 - `has_module(name: str) -> bool`: Tell whether this Python can import the top-level module @p name, without importing it.
 - class `Host` (@dataclass): What the checks may ask of this host; tests pass fakes.
@@ -415,12 +415,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `container_checks(host: Host) -> list[Check]`: Check the build container, for builds on this computer: Docker or Podman answers, its image, the handler.
 - `run(headset: Headset | None = None, host: Host | None = None, *, builds: bool = True) -> list[Check]`: Run every check: the host's, then the headset's.
 - `failed(checks: Iterable[Check]) -> list[Check]`: Return the checks of what is needed and missing.
-- `owners(checks: Iterable[Check]) -> list[Check]`: Return the owner's checks (since 1.17): what this computer must have; the installer gets the rest itself.
+- `owners(checks: Iterable[Check]) -> list[Check]`: Return the owner's checks: what this computer must have; the installer gets the rest itself.
 - `report(checks: Sequence[Check], *, hidden: int = 0) -> str`: Return the checks grouped by what they are needed for, the fixes below each missing one.
 
 ## edl
 
-`overpressure.api.v1.edl`: a Qualcomm Android headset's adb and EDL steps, since 1.16 ([source](../overpressure/edl.py)).
+`overpressure.api.v2.edl`: a Qualcomm Android headset's adb and EDL steps ([source](../overpressure/edl.py)).
 
 - `ADB_LIST_SECONDS = 5`: How long a just-started adb server may list no device before none counts (adb_devices).
 - class `QualcommHeadset[S: DeviceSettings]`: Waits and adb/EDL steps of a Qualcomm Android headset; the headset's class names its modes and words.
@@ -450,7 +450,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## evidence
 
-`overpressure.api.v1.evidence`: runs on the headset that record every step ([source](../overpressure/evidence.py)).
+`overpressure.api.v2.evidence`: runs on the headset that record every step ([source](../overpressure/evidence.py)).
 
 - `HTTP_LIMIT = 32 * 1024 * 1024`: What one HTTP fetch may return.
 - class `NoRedirect(HTTPRedirectHandler)`: Follow no redirect: the headset's address is the only one a run talks to.
@@ -466,7 +466,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## ext4
 
-`overpressure.api.v1.ext4`: ext4 images, read without mounting ([source](../overpressure/ext4.py)).
+`overpressure.api.v2.ext4`: ext4 images, read without mounting ([source](../overpressure/ext4.py)).
 
 - `MAGIC = 0xEF53`
 - `SUPERBLOCK = 1024`
@@ -526,7 +526,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## fastboot
 
-`overpressure.api.v1.fastboot`: flashing through fastboot, the RAM boot ([source](../overpressure/fastboot.py)).
+`overpressure.api.v2.fastboot`: flashing through fastboot, the RAM boot ([source](../overpressure/fastboot.py)).
 
 - `NOT_IN_FASTBOOT`: A wait for fastboot that ran out. A headset showing its fastboot screen is sometimes not seen by the computer after the reboot into it (the USB link does not come up); unplugging and plugging the cable in brings it.
 - `REFUSED`: How bootloaders say that they do not boot from RAM.
@@ -554,7 +554,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## fat
 
-`overpressure.api.v1.fat`: FAT images, read without mounting ([source](../overpressure/fat.py)).
+`overpressure.api.v2.fat`: FAT images, read without mounting ([source](../overpressure/fat.py)).
 
 - `ENTRY = 32`
 - `ATTR_VOLUME = 0x08`
@@ -588,11 +588,11 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## headset
 
-`overpressure.api.v1.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
+`overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {1: 17}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 0}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
-- `RETIRED: dict[int, str] = {}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
+- `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
 - `RUNTIME_SINCE = (1, 8)`: The interface from which a headset runs on overpressure's runtime (docs/runtime.md) unless it says otherwise: one made for an older interface brings its own /init, PID 1 and preinit.
 - class `Info` (@dataclass(frozen=True)): What names and describes a headset.
@@ -630,20 +630,20 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `title: str`: the window's card and the stepper's caption
   - `summary: str`: what it does and what it keeps or erases, in one or two sentences
   - `erases: bool = False`: it erases the headset's data
-  - `changes: bool = True`: It changes the headset (interface 1.3). One that only looks, such as a check, starts afresh every time and leaves the other workflows' progress, and the record of what was installed, as they are.
+  - `changes: bool = True`: It changes the headset. One that only looks, such as a check, starts afresh every time and leaves the other workflows' progress, and the record of what was installed, as they are.
 - class `Action` (@dataclass(frozen=True)): A choice on the installer's finished page: another workflow, or Advanced mode at one of the headset's steps.
   - `label: str`
   - `step: str = ""`: the key of the step Advanced mode opens at
   - `workflow: str = ""`: the workflow it starts instead (its start page)
-- `ABSENT = "absent"`: The states a look at the headset finds it in (Found.state, since 1.11).
+- `ABSENT = "absent"`: The states a look at the headset finds it in (Found.state).
 - `MAKER = "maker"`: its maker's system runs (PICO OS, Horizon OS, ...)
-- `OVERPRESSURE = "overpressure"`: overpressure's system runs: installed, or its maintenance system
+- `OVERPRESSURE = "overpressure"`: overpressure's system runs: installed, or overpressure's recovery
 - `BOOTLOADER = "bootloader"`: in its bootloader (fastboot)
-- `RECOVERY = "recovery"`: its maker's recovery
+- `MAKER_RECOVERY = "maker-recovery"`: its maker's recovery (PICO OS's, say): not overpressure's
 - `EDL = "edl"`: the SoC's emergency download mode (Qualcomm EDL)
 - `UNKNOWN = "unknown"`: there, but not readable: what it runs is not known
 - `STATES`
-- class `Found` (@dataclass(frozen=True)): What a look at the headset found, without changing it (Headset.assess, since 1.11).
+- class `Found` (@dataclass(frozen=True)): What a look at the headset found, without changing it (Headset.assess).
   - `state: str`
   - `system: str = ""`
   - `version: str = ""`
@@ -672,16 +672,16 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (overpressure install); empty: it has no installer.
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
   - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
-  - `questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts (since 1.15): none by default.
+  - `questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts: none by default.
   - `workflow_problem(self, workflow: str) -> str`: Return why WORKFLOW cannot run now, in plain words, or "" when it can.
-  - `assess(self) -> Found | None`: Look at the headset on USB without changing it (since 1.11): what it runs and what fits that.
+  - `assess(self) -> Found | None`: Look at the headset on USB without changing it: what it runs and what fits that.
   - `after_install(self) -> AfterInstall`: Return what the window's finished page says and offers once its installer has run.
   - `finished_page(self, workflow: str) -> AfterInstall`: Return what the window's finished page says and offers once WORKFLOW has run (the install: after_install).
   - `backup_set(self) -> BackupSet | None`: Return its backup on this computer as .env names it (overpressure backup), or None.
   - `adopt_backup(self, imported: BackupSet) -> None`: Make an imported backup this computer's: the .env settings that name it and its serials.
-  - `settle_files(self) -> None`: Move its files from where an earlier release kept them, once (since 1.14); nothing by default.
-  - `support_files(self, folder: Path) -> None`: Add the headset's own files for a bug report into FOLDER (since 1.2): its logs, its device's bundle.
-  - `support_masks(self) -> dict[str, str]`: Return what else a bug report must not show, each value with what it becomes (since 1.4).
+  - `settle_files(self) -> None`: Move its files from where an earlier release kept them, once; nothing by default.
+  - `support_files(self, folder: Path) -> None`: Add the headset's own files for a bug report into FOLDER: its logs, its device's bundle.
+  - `support_masks(self) -> dict[str, str]`: Return what else a bug report must not show, each value with what it becomes.
   - `touches(self, argv: list[str]) -> bool`: Tell whether the command line ARGV (argv[0] its command word) touches the headset; help never does.
   - `main(self, argv: list[str]) -> int`: Run a command of its command line (argv[0] is the command word).
 - class `Registry` (@dataclass): The headsets in devices/, by codename; refused: those this overpressure cannot run, and why.
@@ -695,12 +695,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `api_problem(value: object) -> str`: Return why this overpressure cannot run a headset made for interface VALUE, "" when it can.
 - `refusal(codename: str, data: dict) -> str`: Return why a headset folder with headset.json DATA cannot run here, or "" when it can.
 - `import_fresh(name: str, files: Iterable[Path]) -> ModuleType`: Import module NAME, anew when FILES changed since this process imported it.
-- `settle(registry: Registry, *, checkout: bool = False) -> None`: Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files, since 1.14).
+- `settle(registry: Registry, *, checkout: bool = False) -> None`: Let each headset of REGISTRY move its files from an earlier layout (Headset.settle_files).
 - `discover() -> Registry`: Every devices/<codename>/tooling package that exports HEADSET, whose headset.json this interface runs.
 
 ## install
 
-`overpressure.api.v1.install`: the installer: stages, tasks, asks and the context a task runs in ([source](../overpressure/install.py)).
+`overpressure.api.v2.install`: the installer: stages, tasks, asks and the context a task runs in ([source](../overpressure/install.py)).
 
 - `OUT = REPO / "out" / "install"`: Where the lock lives, and each headset's folder with its state and its tasks' logs.
 - `STATE = "state.json"`
@@ -724,8 +724,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `label: str`
   - `secret: bool = False`: masked when typed, never written anywhere
   - `optional: bool = False`
-  - `setting: str = ""`: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
-  - `choice: bool = False`: A yes or no, shown as a checkbox (since 1.16): its answer is "1" when ticked, else "". Always optional.
+  - `setting: str = ""`: The owner's setting that fills it in and keeps it for later: wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
+  - `choice: bool = False`: A yes or no, shown as a checkbox: its answer is "1" when ticked, else "". Always optional.
 - class `Ask` (@dataclass(frozen=True)): A question to the owner: a consent (confirm), something to do (action) or a form.
   - `id: str`
   - `kind: str`: confirm, action or form
@@ -734,7 +734,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `fields: tuple[Field, ...] = ()`
   - `accept: str = ""`: the accepting button; empty: "Done" for an action, "Continue" otherwise
   - `decline: str = "Cancel"`
-  - `consent: str = ""`: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first person ("I agree that my headset and everything on it is erased."). Empty: the app words it (since 1.15).
+  - `consent: str = ""`: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first person ("I agree that my headset and everything on it is erased."). Empty: the app words it.
   - `event(self) -> dict`: Return the ask as its event.
 - `IMPORT_BACKUP = "import-backup"`: What a failure offers beside Retry, by name (the finished event's "offer"): the backup's import.
 - class `Failed(RuntimeError)`: A task failed: the message says what, in plain words; where says the headset's state and what to do.
@@ -745,7 +745,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - class `StopClock`: The clock tasks get (ctx.clock): a sleep looks for a stop request every STOP_SLICE s and ends in Stopped.
   - `monotonic(self) -> float`: Return the clock's time.
   - `sleep(self, seconds: float, /) -> None`: Wait @p seconds in slices; raise Stopped as soon as a stop is requested.
-- class `Part` (@dataclass(frozen=True)): A part of a task the owner sees on its own, in its order (since 1.16): its title and how long it takes.
+- class `Part` (@dataclass(frozen=True)): A part of a task the owner sees on its own, in its order: its title and how long it takes.
   - `title: str`
   - `estimate: str = ""`: in words, as a task's: its share of the task's bar
 - class `Task` (@dataclass(frozen=True)): One thing the install does, with the function that does it.
@@ -756,8 +756,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `writes: bool = False`: writes to the headset: its children are never killed midway
   - `done: Callable[[Context], bool] | None = None`: True: its result is there, no run needed
   - `where: str = ""`: after a failure: the headset's state and what to do next
-  - `parts: tuple[Part, ...] = ()`: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
-  - `shown: bool = True`: Listed in the plan (since 1.17). False for a task that only takes an answer the window asks before the start (a consent, a form, a plug-in): it runs in its place, asks there when nothing answered it early, and its notes and asks still show; its row and its progress do not.
+  - `parts: tuple[Part, ...] = ()`: Its parts, in order: the window shows them, one bar across them. The task tells which one begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
+  - `shown: bool = True`: Listed in the plan. False for a task that only takes an answer the window asks before the start (a consent, a form, a plug-in): it runs in its place, asks there when nothing answered it early, and its notes and asks still show; its row and its progress do not.
 - `part_spans(parts: Sequence[Part]) -> list[tuple[float, float]]`: Return each part's (start, share) of its task's bar, by its estimate; one without counts as the others' mean.
 - class `Stage` (@dataclass(frozen=True)): A group of tasks the owner sees as one step, with one main button in the window.
   - `id: str`
@@ -771,7 +771,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - class `JsonUI`: The window's side: one JSON object per line on stdout, answers one per line on stdin.
   - `start(self, stop: Callable[[], None]) -> None`: Take the early answers (--early), then read answers on a thread from now on.
   - `early(self, ask: Ask) -> dict | None`: Return the answer the owner gave @p ask before the start, once; None when there is none.
-  - `emit(self, event: dict) -> None`: Write @p event as one line with its time (seconds, since 1.16); a closed stdout stops the run.
+  - `emit(self, event: dict) -> None`: Write @p event as one line with its time (seconds); a closed stdout stops the run.
   - `answer(self, ask: Ask) -> dict | None`: Wait for the answer to @p ask; None once stdin is closed.
 - class `TextUI`: A terminal: stage headings, a line per task status, the child programs' output indented.
   - `MARKS: ClassVar[dict[str, str]]`
@@ -791,12 +791,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - property `stopping(self) -> bool`: Tell whether the run has been asked to stop.
   - `log(self, line: str) -> None`: Add a line to the task's log (the details view and out/install/<codename>/<task>.log).
   - `progress(self, fraction: float | None, text: str = "") -> None`: Show how far the task is: @p fraction from 0 to 1 (None: unknown) and a short text.
-  - `begin_part(self, index: int, text: str = "") -> None`: Begin the task's part @p index (from 0, Task.parts; since 1.16): the earlier ones are done.
+  - `begin_part(self, index: int, text: str = "") -> None`: Begin the task's part @p index (from 0, Task.parts): the earlier ones are done.
   - `output_line(self, text: str, progress: Callable[[str], tuple[float | None, str] | None] | None = None) -> None`: Log a line a program printed; a progress line, or one @p progress reads, shows how far.
   - `note(self, text: str, level: str = "info") -> None`: Tell the owner something in plain words: info, or a warning.
   - `ask(self, ask: Ask) -> dict[str, str]`: Ask the owner and wait; return a form's values. A declined ask stops the run.
   - `choose(self, ask: Ask) -> bool`: Ask a yes-or-no question whose no goes on (@p ask's decline); return True for its accept.
-  - `instruct_until[T](self, ask: Ask, what: str, seconds: float, operation: Callable[[], T]) -> T`: Show @p ask's instruction and wait until @p operation returns, as process.until does (since 1.15).
+  - `instruct_until[T](self, ask: Ask, what: str, seconds: float, operation: Callable[[], T]) -> T`: Show @p ask's instruction and wait until @p operation returns, as process.until does.
   - `run(self, argv: Sequence[str | os.PathLike[str]], *, stdin: bytes | None = None, progress: Callable[[str], tuple[float | None, str] | None] | None = None) -> str`: Run a child program from the repository root, its output streamed to the log; return its output.
   - `output(self, argv: Sequence[str | os.PathLike[str]], timeout: float = 60, *, check: bool = True) -> str`: Run a short program (a poll, a query) without streaming; its output goes to the log file only.
   - `settings(self, cls: type[S]) -> S`: Return the settings of @p cls as they are now (earlier tasks may have recorded some).
@@ -834,7 +834,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## kernelimage
 
-`overpressure.api.v1.kernelimage`: a boot image with another kernel, since 1.7 ([source](../overpressure/kernelimage.py)).
+`overpressure.api.v2.kernelimage`: a boot image with another kernel ([source](../overpressure/kernelimage.py)).
 
 - `DEBUG`: --debug: every driver probe logged (the RAM console then ends with the probe a stalled boot waits for), every task and CPU on a panic, msm's debug output, and a hard lockup a panic.
 - `trace_words(function: str) -> tuple[str, ...]`: Return the words that record the function graph below one kernel function and print it on a panic.
@@ -846,7 +846,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## kernelinfo
 
-`overpressure.api.v1.kernelinfo`: a kernel image's version and configuration ([source](../overpressure/kernelinfo.py)).
+`overpressure.api.v2.kernelinfo`: a kernel image's version and configuration ([source](../overpressure/kernelinfo.py)).
 
 - `FDT_MAGIC = b"\xd0\x0d\xfe\xed"`
 - `FDT_HEADER_SIZE = 40`
@@ -868,7 +868,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## kernelpin
 
-`overpressure.api.v1.kernelpin`: a headset's pin of overpressure/linux and its contracts, since 1.7 ([source](../overpressure/kernelpin.py)).
+`overpressure.api.v2.kernelpin`: a headset's pin of overpressure/linux and its contracts ([source](../overpressure/kernelpin.py)).
 
 - `Log = Callable[[str], None]`
 - `Opener = Callable[..., object]`
@@ -905,7 +905,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## localconfig
 
-`overpressure.api.v1.localconfig`: a headset's settings in .env ([source](../overpressure/localconfig.py)).
+`overpressure.api.v2.localconfig`: a headset's settings in .env ([source](../overpressure/localconfig.py)).
 
 - `ROOT = REPO`
 - `EXE = ".exe" if sys.platform == "win32" else ""`
@@ -916,11 +916,11 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `OWNER = ("ssh_public_key",)`: The settings the owner sets, by name: the same for every headset (their keys any headset's).
 - `DEVELOPER`: Where a program or a private file comes from: a developer's override only, never recorded.
 - `RETIRED = ".env.old"`: What a migrated .env is kept as.
-- `SHARED = ("backup", "assets")`: The folders of private files in which each headset has a folder of its own (CODENAME, since 1.14).
+- `SHARED = ("backup", "assets")`: The folders of private files in which each headset has a folder of its own (CODENAME).
 - `BACKUP_MARKS = ("manifest.json", "unfinished.json")`: A folder in backup/ holding one of these is a backup (finished, or a capture under way), not a headset's folder.
 - class `Settings` (@dataclass): The settings every headset shares; a headset adds its own fields and PREFIX.
   - `PREFIX: ClassVar[str] = "OVERPRESSURE_"`
-  - `CODENAME: ClassVar[str] = ""`: Its codename (since 1.14): each default under backup/ or assets/ is in its own folder there. Empty: the places every headset shared before, which one headset alone can use.
+  - `CODENAME: ClassVar[str] = ""`: Its codename: each default under backup/ or assets/ is in its own folder there. Empty: the places every headset shared before, which one headset alone can use.
   - `platform_tools: str = ""`
   - `ssh: str = "ssh"`
   - `ssh_keygen: str = "ssh-keygen"`
@@ -954,10 +954,10 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## look
 
-`overpressure.api.v1.look`: a look at a headset on USB without changing it, since 1.16 ([source](../overpressure/look.py)).
+`overpressure.api.v2.look`: a look at a headset on USB without changing it ([source](../overpressure/look.py)).
 
 - `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
-- `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (the maintenance system), and its battery.
+- `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (overpressure's recovery), and its battery.
 - `OWN_SYSTEM`
 - `BUILT = "commit="`: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 - `NOT_ANSWERING`
@@ -969,7 +969,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `DEFAULT_FETCH: Callable[[tools.Tool], object] = fetch_tool`: The fetch a look uses unless it names its own (Look.fetch); the tests' stand-in downloads nothing.
 - class `Look` (@dataclass): One look at the headset @p settings name; tests pass fakes for the programs, the port and the bus.
   - `settings: DeviceSettings`
-  - `work: Path`: this computer's SSH key for the headset (the maintenance client's work folder)
+  - `work: Path`: this computer's SSH key for the headset (the recovery client's work folder)
   - `out: Path`: the installer's records (install.OUT): what this computer installed
   - `codename: str`
   - `runner: Callable[..., str] = run`
@@ -989,12 +989,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `adb_problem(self) -> str`: Fetch the pinned platform-tools when this computer has no adb of its own yet; return why it failed, or "".
   - `found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found`: Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...).
   - `count(self, mode: UsbMode) -> int | None`: Return how many devices of @p mode are on USB: the bus, else this system's own listing; None: neither.
-  - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or the maintenance one.
+  - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or overpressure's recovery.
   - `adb_rows(self, adb: str) -> dict[str, str]`: Return adb's devices by serial with their state (device, unauthorized, recovery, sideload, ...).
 
 ## lp
 
-`overpressure.api.v1.lp`: dynamic partitions: super's logical partitions, a new layout's metadata ([source](../overpressure/lp.py)).
+`overpressure.api.v2.lp`: dynamic partitions: super's logical partitions, a new layout's metadata ([source](../overpressure/lp.py)).
 
 - `SECTOR = 512`
 - `RESERVED = 4096`
@@ -1035,152 +1035,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `op_list(text: str) -> tuple[str, int, list[tuple[str, int]]]`: Return a full OTA's dynamic_partitions_op_list as its group, the group's maximum and its partitions' sizes.
 - `build(layout: Layout, group: str, maximum: int, sizes: list[tuple[str, int]]) -> tuple[bytes, dict[str, tuple[Extent, ...]]]`: Lay out @p sizes (name, bytes, in order) in one group and return super's metadata region and the extents.
 
-## maintenance
-
-`overpressure.api.v1.maintenance`: a headset's own systems and USB modes, the executor's side, 1.16 ([source](../overpressure/maintenance.py)).
-
-- `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
-- `REACH_SECONDS = 60.0`
-- `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
-- `BUILDING = "building.json"`: Written as an install's build starts (since 1.17), before it formats the data partition and writes the system partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
-- `INSTALL_ID = "/etc/overpressure/install-id"`: The installed system's identity file (on the data partition, overpressure-install keys).
-- `PART_MARK = "overpressure.part="`: Command-line word naming the partition a maintenance image was written for (overpressure.part=recovery).
-- `BOOT_ID = "/proc/sys/kernel/random/boot_id"`: This boot's random ID: a reboot is over once another one answers.
-- `INSTALLED_PROOF`: What the installed system shows: PID 1's name, its install ID and the SoC serial.
-- `PREFIX_BYTES = 1 << 20`: The start of an image that tells whether a partition may hold it (write_partition).
-- `BUILD_SECONDS = 7200`: How long the headset's build may take, and the headset's loopback port where this PC's connection is meanwhile: a SOCKS proxy (ssh -R).
-- `PROXY_PORT = 1080`
-- `DOWNLOAD_HOSTS`: What a headset's build downloads from, through this PC: the project's releases, Holo, the Frame's packages.
-- `BATTERY = "/sys/class/power_supply/battery"`: The battery as overpressure's systems show it; below MIN_WRITE_PERCENT an install or a restore starts only on a charging battery: a headset that switches off halfway is recoverable, the write is lost.
-- `MIN_WRITE_PERCENT = 20`
-- `MAINTENANCE_IMAGE = "dev-recovery.img"`: The maintenance image a headset's image step makes in its work folder, and its record (recovery_sha256).
-- `MAINTENANCE_RECORD = "dev-image.json"`
-- `BOOT_PARTITIONS = ("boot", "recovery")`: Boot images written through fastboot: the maintenance image to recovery, stock boot back.
-- `RESTORABLE = ("boot", "recovery", "misc")`: Partitions written back from the backup through fastboot.
-- `RESTORE_PARTS = ("system", "data", "recovery")`: The parts of an installed system's restore, in order, and the backup's images each writes.
-- `RESTORE_IMAGES: dict[str, tuple[str, ...]]`
-- `EDL_SECONDS = 90.0`: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
-- `EDL_NOT_REACHED`
-- `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
-- `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
-- class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems (since 1.16): what overpressure's runtime holds as its values.
-  - `stock: str`: its maker's system in words ("PICO OS")
-  - `image_prefix: str`: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
-  - `headset_dir: str`: its folder in the build tree, as the build reads it ("devices/phoenix")
-  - `build_tree: tuple[str, ...]`: what its build reads: overpressure's paths, then its own under headset_dir
-  - `host: str = "172.16.42.1"`: its address on the USB link (OP_IP)
-  - `installer: str = "overpressure-install"`: the maintenance system's writer
-  - `reboot: str = "reboot"`: the maintenance system's restart program (OP_REBOOT)
-  - `session_unit: str = ""`: unused since 1.16: the build runs in the maintenance system only
-  - `data_part: str = "userdata"`
-  - `data_label: str = "overpressure-data"`
-  - `wipe_parts: tuple[str, ...] = ("userdata", "metadata")`: what the way back wipes
-  - `run_id: str = "dev-loop"`: the install ID it writes, as its maintenance image's run
-  - `download_hosts: tuple[str, ...] = DOWNLOAD_HOSTS`
-  - property `codename(self) -> str`: Return the headset's codename: its folder's name.
-  - property `build_dir(self) -> str`: Return where the headset builds its own system: its data partition's /var/tmp.
-- class `UnreachableError(RuntimeError, process.Final)`: The headset answers over USB neither in its maker's system, in fastboot nor in its own; the message says why.
-- `unanswered(stock: str, host: str, *, linux: bool | None = None) -> str`: Return why the headset cannot be restarted into fastboot, and what to check, in the owner's words.
-- `unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]`: Return the hosts of @p urls this PC gets no answer from, each with why.
-- class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
-  - `s: S`
-  - `clock: Timing`
-  - `usb_modes: ClassVar[Sequence[UsbMode]] = ()`: Its USB modes (usbaccess), and the one of its bootloader.
-  - `fastboot_mode: ClassVar[UsbMode | None] = None`
-  - `profile: Profile`
-  - `run(self, argv: list, timeout: float = 60, *, stdin: int | IO[bytes] | None = None, check: bool = True) -> str`: Run @p argv; return its output (the headset's class does).
-  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Retry @p operation until it returns, for up to @p seconds (the headset's class does).
-  - `release_adb(self) -> None`: Stop the adb server, which on Linux holds a headset in fastboot (the headset's class may).
-  - `before_leaving_stock(self) -> None`: Wait until the maker's system may be left, before its restart into the bootloader (a headset's own).
-  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers (Maintenance).
-  - `ssh_reboot(self, command: str) -> None`: Restart the headset through its own system (Maintenance).
-  - `in_fastboot(self) -> bool`: Tell whether fastboot lists the configured headset now.
-  - `fastboot_listed(self) -> bool`: Tell whether fastboot lists the headset now, by its whole serial.
-  - `start_from_fastboot(self) -> bool`: Start the headset's normal boot when it waits in fastboot; tell whether it did.
-  - `learn_fastboot_serial(self, serial: str) -> None`: Take @p serial, the one device in fastboot, as the headset's; the installer also writes it to .env.
-  - `fastboot(self, *words: str | Path, timeout: float = 60) -> str`: Run fastboot on the configured headset; return its output. Without its serial it refuses.
-  - `to_fastboot(self) -> None`: From the maker's system (ADB, once before_leaving_stock allows) or our own (SSH) into the bootloader.
-- class `Maintenance[S: DeviceSettings](Modes[S])`: A headset's own systems over its USB link: SSH, the waits for them, the install, the build, the way back.
-  - `work: Path`: this computer's key, known hosts, images and records for the headset
-  - `out: Path`: the data root's out/: where the headset's build manifest goes
-  - `authenticate(self) -> None`: Refuse an SSH endpoint that is not this headset's maintenance system; mark it authenticated.
-  - `same_headset(self, serial: str) -> bool`: Tell whether the SoC serial the installed system shows is this headset's.
-  - `partition_size(self, name: str) -> int`: Return the size of partition @p name, as the headset's backup has it.
-  - `prepare_stock(self) -> str`: Make the archive of the stock system's files (work/stock-files.tar.gz); return its manifest's SHA-256.
-  - `before_login(self) -> None`: Do what the maintenance system's link needs before a login (a headset's own, after a start).
-  - `link_retry(self) -> None`: Do what the link needs when nothing answered for a while after a restart (a headset's own).
-  - `check_before_install(self) -> None`: Refuse an install on what the headset's running maintenance system shows (a headset's own).
-  - `installed_started(self) -> None`: Record what the installed system that answers now was built from (a headset's own).
-  - `build_epoch(self) -> int`: Return the build's time, SOURCE_DATE_EPOCH (the headset's commit's).
-  - `build_commit(self) -> str`: Return the headset's commit as the build records it.
-  - `headset_folder(self) -> Path`: Return the headset's folder on this computer (its tooling's parent): what Profile.headset_dir stands for.
-  - `build_source(self, name: str) -> Path`: Return where the build tree's NAME is here: the headset's in its folder, overpressure's in CODE.
-  - `prefetch_cache(self) -> Path`: Return this computer's copy of the headset's downloads (prefetch), laid out as its build folder.
-  - `owner_key(self) -> tuple[Path | None, str]`: Return the owner's own public key file (None: none), and the settings key that names it.
-  - `stage1_image(self) -> Path`: Return the headset's stage-1 image (overpressure's runtime on its stock kernel): what image() starts from.
-  - `with_kernel(self, recovery: bytes, stock_path: Path) -> bytes`: Return the maintenance image @p recovery with the headset's own kernel for it; as it is by default.
-  - `kernel_record(self) -> dict[str, str]`: Return what the maintenance image's record says of its kernel (with_kernel's).
-  - `stock_recovery(self) -> tuple[Path, bytes]`: Return the stock recovery partition's image from the backup, checked against its manifest.
-  - `authorize_fastboot(self) -> None`: Send the bootloader's per-session authorization for a write, where the headset's needs one.
-  - `stock_partition(self, name: str) -> tuple[Path, dict]`: Return a partition's image in the backup and its manifest entry.
-  - `stock_boot(self) -> tuple[Path, dict]`: Return the stock boot image of the backup and its manifest entry.
-  - `wait_stock(self, seconds: float = 300) -> str`: Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset).
-  - `first_start_boot(self, stock: Path) -> Path`: Return the boot image of the stock system's debug start after a restore, made from its own @p stock one.
-  - `enter_edl(self) -> None`: Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset).
-  - `edl_count(self) -> int`: Return how many EDL devices are on USB (edl.QualcommHeadset's).
-  - `image(self) -> None`: Build the maintenance image for recovery (dev-recovery.img) and the test boot image in the work folder.
-  - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
-  - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
-  - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
-  - `answers(self) -> bool`: Tell whether the headset's own system (stage 1 or the installed system) answers over SSH now.
-  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers over SSH, for a restart through it.
-  - `installed_running(self) -> bool`: Tell whether the installed system answers over SSH now: its first process is systemd (stage 1's is not).
-  - `enrolled_keys(self) -> bytes`: Return the installed system's authorized_keys.
-  - `write_keys(self) -> None`: Write the enrolled keys and the install ID to the data partition (the installer keys).
-  - `write_stock(self, want: str | None = None) -> None`: Write the stock system's files to the data partition (the installer's stock) unless it holds them already.
-  - `connect(self, *, flashed: bool = True) -> str`: Log in to the running stage 1; return the partition it started from, checked by readback.
-  - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running stage 1.
-  - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
-  - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None) -> None`: Stream an image (the installed system's boot image) to its partition through the maintenance stage 1.
-  - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
-  - `prefetched(self, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
-  - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
-  - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict`: Build the system on the headset itself, from the maintenance stage 1, and put it in super.
-  - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
-  - `half_inputs(self, boot: Path, only: str) -> None`: Check what install's half @p only needs before anything is written (the whole: install_inputs).
-  - `format_userdata(self, *, always: bool) -> None`: Format userdata from the maintenance stage 1 when it holds no data yet, or @p always.
-  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "") -> None`: Install from the maintenance stage 1, then start the installed system.
-  - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
-  - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
-  - `normal(self) -> None`: From the maintenance stage 1 into the installed system: clear the recovery request.
-  - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).
-  - `recovery(self) -> None`: Start the maintenance stage 1, which then stays until "dev normal".
-  - `wait_installed(self, previous_boot: str = "") -> None`: Wait for the installed system's systemd, reached over the USB link.
-  - `boot_id(self) -> str`: Return the running boot's random ID.
-  - `started(self, previous_boot: str = "") -> str`: Return what started after a reboot of an installed headset.
-  - `wipe_data(self) -> None`: Wipe the data partitions (Profile.wipe_parts), then clear misc's recovery request (a restore's data part).
-  - `maintenance_running(self) -> bool`: Tell whether this computer's maintenance stage 1 answers now, started from recovery and authenticated.
-  - `to_edl(self) -> None`: From the stock system (ADB, as enter_edl) or our own (SSH) into EDL mode, as the one EDL device there.
-  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own systems (to_edl).
-  - `check_boot_partition(self, image: Path, name: str = "boot") -> None`: Run the acceptance runner's checks before it writes a boot image.
-  - `flash_boot(self, image: Path, name: str = "boot") -> None`: Write a boot image to boot or recovery, then start that partition's image.
-  - `restore_partition(self, name: str, *, reboot: bool = True) -> None`: Write a partition back from the backup through fastboot.
-  - `flash(self) -> None`: Write the dev image to recovery, where it starts as the maintenance stage 1.
-  - `reboot(self) -> None`: Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
-  - `restore(self, *, installed: bool = False, only: str | None = None, debug_start: bool = False) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
-  - `restore_installed(self, only: str | None = None, *, debug_start: bool = False) -> None`: Bring back the stock system as the backup has it, from the maintenance stage 1.
-- class `QualcommMaintenance[S: DeviceSettings](edl.QualcommHeadset[S], Maintenance[S])`: A Qualcomm headset's maintenance client: its adb and EDL steps (edl.QualcommHeadset) with its own systems.
-  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own (Maintenance's).
-- class `InRun[S: DeviceSettings](Modes[S])`: A headset's maintenance client inside an installer task: replug asks, the serials it learns recorded.
-  - `ctx: install.Context`
-  - `WAITS: ClassVar[dict[str, str]]`: The client's waits in the owner's words.
-  - `link_problem(self) -> str`: Return why the headset's USB link is up without its address, and the fix; empty when it is not.
-  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Wait as install.replug_until does: a replug asked for when it runs out.
-  - `learn_fastboot_serial(self, serial: str) -> None`: Take the one device in fastboot as the headset, and record its serial.
-
 ## ota
 
-`overpressure.api.v1.ota`: a vendor's OTA: boot images and partitions, pinned members ([source](../overpressure/ota.py)).
+`overpressure.api.v2.ota`: a vendor's OTA: boot images and partitions, pinned members ([source](../overpressure/ota.py)).
 
 - `CHUNK = 8 * 1024 * 1024`
 - `CONNECTIONS = 8`: Range requests one member downloads with at once: PICO's server gives each connection about 3 MB/s.
@@ -1220,7 +1077,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## pacman
 
-`overpressure.api.v1.pacman`: pacman's repositories on any host, since 1.7 ([source](../overpressure/pacman.py)).
+`overpressure.api.v2.pacman`: pacman's repositories on any host ([source](../overpressure/pacman.py)).
 
 - class `Download` (@dataclass(frozen=True)): One file: where it lies in the build folder, where it comes from, and how it is checked.
   - `path: str`
@@ -1246,7 +1103,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## payload
 
-`overpressure.api.v1.payload`: Android A/B OTA payloads ([source](../overpressure/payload.py)).
+`overpressure.api.v2.payload`: Android A/B OTA payloads ([source](../overpressure/payload.py)).
 
 - `PAYLOAD_MAGIC = b"CrAU"`
 - `OP_NAMES`
@@ -1297,7 +1154,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## power
 
-`overpressure.api.v1.power`: this computer's power, and the headset's battery before writes, 1.6 ([source](../overpressure/power.py)).
+`overpressure.api.v2.power`: this computer's power, and the headset's battery before writes ([source](../overpressure/power.py)).
 
 - `MIN_BATTERY = 30`: The least battery charge a computer off mains may have for a run that touches the headset.
 - `SYSFS = Path("/sys/class/power_supply")`
@@ -1313,12 +1170,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `read() -> Power`: Return this computer's power; unknown parts stay None.
 - `problem(found: Power, minimum: int = MIN_BATTERY) -> str`: Return why FOUND is too little for a write to the headset, or "" when it is enough.
 - `battery_problem() -> str`: Return why this computer's power is too little for a write to the headset, or "".
-- `MIN_HEADSET_WRITE = 20`: The least charge a headset may have for partition writes when it does not charge (since interface 1.6).
+- `MIN_HEADSET_WRITE = 20`: The least charge a headset may have for partition writes when it does not charge.
 - `headset_refusal(reading: str, minimum: int = MIN_HEADSET_WRITE) -> str`: Return why partition writes may not start on a headset's battery @p reading, or "" if they may.
 
 ## prefetch
 
-`overpressure.api.v1.prefetch`: a headset's downloads before an install, since 1.7 ([source](../overpressure/prefetch.py)).
+`overpressure.api.v2.prefetch`: a headset's downloads before an install ([source](../overpressure/prefetch.py)).
 
 - `MANIFEST = "manifest.txt"`: The pin's files in a cache, one path per line: what an install sends.
 - `PACKAGE_CACHE = "root/downloads/packages"`: The upstream packages, beside build-userspace.sh's environment, which a new environment's unpacking would empty: build-userspace.sh links them into its package cache (its --cachedir).
@@ -1345,7 +1202,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## process
 
-`overpressure.api.v1.process`: bounded waits and running tools ([source](../overpressure/process.py)).
+`overpressure.api.v2.process`: bounded waits and running tools ([source](../overpressure/process.py)).
 
 - class `Final(Exception)`: An error that waiting does not cure: until() raises it at once instead of retrying.
 - class `CommandFailed(RuntimeError)`: A program that exited nonzero: the message ends with its output's last part, @p output holds all of it.
@@ -1361,7 +1218,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## progress
 
-`overpressure.api.v1.progress`: progress lines ([source](../overpressure/progress.py)).
+`overpressure.api.v2.progress`: progress lines ([source](../overpressure/progress.py)).
 
 - `PREFIX = "progress"`
 - `CHUNK = 1 << 20`
@@ -1383,7 +1240,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## qualcomm
 
-`overpressure.api.v1.qualcomm`: Qualcomm: SoC ID, EDL, partition maps, verified writes ([source](../overpressure/qualcomm.py)).
+`overpressure.api.v2.qualcomm`: Qualcomm: SoC ID, EDL, partition maps, verified writes ([source](../overpressure/qualcomm.py)).
 
 - `EDL_USB = ("05c6", "9008")`
 - `EDL_MODE = UsbMode("EDL mode", *EDL_USB)`: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule.
@@ -1392,15 +1249,15 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `usb_count(vendor: int, product: int) -> int | None`: Return how many USB devices have @p vendor and @p product, None when pyusb or libusb is missing.
 - `ioreg_count(output: str, vendor: int, product: int) -> int`: Count the devices in macOS's `ioreg -p IOUSB -l` output with @p vendor and @p product.
 - `sysfs_count(root: Path, vendor: int, product: int) -> int`: Count the devices under Linux's /sys/bus/usb/devices with @p vendor and @p product.
-- `usb_ids(*, platform: str = sys.platform, command: Callable[[list[str], float], str] = run, sysfs: Path = Path("/sys/bus/usb/devices")) -> list[tuple[int, int]]`: Return the vendor and product of each USB device in this system's own listing (since interface 1.12).
+- `usb_ids(*, platform: str = sys.platform, command: Callable[[list[str], float], str] = run, sysfs: Path = Path("/sys/bus/usb/devices")) -> list[tuple[int, int]]`: Return the vendor and product of each USB device in this system's own listing.
 - `edl_devices(*, platform: str = sys.platform, usb: Callable[[int, int], int | None] = usb_count, command: Callable[[list[str], float], str] = run, sysfs: Path = Path("/sys/bus/usb/devices")) -> int`: Return the number of attached Qualcomm EDL (9008) devices.
 - `edl_command(args: argparse.Namespace, *words: str, memory: str = "ufs") -> list[str]`: Return an EDL command line for edl-ng or bkerler/edl, with the device's storage type.
 - `NOT_KEPT = ("cache", "rawdump", "logdump")`: Partitions a backup leaves out besides userdata: Android's cache and the crash-dump areas. No install or restore writes them back, and they hold nothing of the unit's own (2.7 GiB of a PICO 4's 12.5, 0.1 of it data).
 - `skipped(*, include_userdata: bool) -> list[str]`: Return the partitions a backup leaves out: NOT_KEPT, and userdata unless it is asked for.
 - `backup_commands(args: argparse.Namespace, done: dict[int, list[str]] | None = None) -> list[list[str]]`: Return the EDL command lines of a full backup (ARGS as edl_command's, with the backup's).
 - `UNFINISHED = "unfinished.json"`: In a backup folder while its capture is unfinished: whose backup it is (the identity), so that a later try goes on with it. The manifest takes its place once the backup is complete.
-- `unfinished(folder: Path) -> dict | None`: Return the identity whose unfinished backup @p folder holds, None for anything else (since 1.5).
-- `dumped(folder: Path, lun: int) -> list[str]`: Return the partitions of @p lun a stopped edl-ng backup in @p folder read whole (since 1.5).
+- `unfinished(folder: Path) -> dict | None`: Return the identity whose unfinished backup @p folder holds, None for anything else.
+- `dumped(folder: Path, lun: int) -> list[str]`: Return the partitions of @p lun a stopped edl-ng backup in @p folder read whole.
 - `validate_native_dump(folder: Path, luns: list[int], *, include_userdata: bool) -> None`: Reject missing or truncated files against each native client's rawprogram map.
 - `REQUIRED_PARTITIONS = ("abl", "boot", "devinfo")`: Partitions a backup must hold an image of (a slot suffix allowed), or no manifest is written.
 - class `DumpProgress`: Turn edl-ng's "Dumping NAME: P% ..." display into progress lines: the partition and each tenth of it.
@@ -1410,10 +1267,10 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `edl_ng(program: str | Path, loader: str | Path, *words: str | Path, memory: str = "Ufs") -> list[str | Path]`: Return an edl-ng command line with the device's Firehose @p loader and storage type.
 - `NO_ANSWER`: What that means, in plain words: a device in EDL mode opens the conversation once, right after it appears.
 - `LINK_LOST`: What a broken link in the middle of edl-ng's session means: its loader keeps running, but answers no new session.
-- `link_lost(output: str) -> bool`: Tell whether edl-ng's @p output says the link broke mid-session (since 1.5): a timeout or a garbled reply.
+- `link_lost(output: str) -> bool`: Tell whether edl-ng's @p output says the link broke mid-session: a timeout or a garbled reply.
 - `failed_output(exc: BaseException) -> str`: Return the whole output of the command behind @p exc: an `output` on it or on what caused it, else its text.
 - `unanswered(output: str) -> bool`: Tell whether edl-ng's @p output says the device in EDL mode did not answer (a stale EDL session).
-- `HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"`: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session (since interface 1.12).
+- `HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"`: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session.
 - `serial_shown(output: str) -> bool`: Tell whether edl-ng's @p output names the device's serial.
 - `fresh_edl_argv(program: str | Path, loader: str | Path) -> list[str | Path]`: Return the edl-ng command that restarts the device into a fresh EDL session (Firehose's reset_to_edl).
 - `reboot_argv(program: str | Path, loader: str | Path) -> list[str | Path]`: Return the edl-ng command that leaves EDL with a normal restart (Firehose's reset): Android starts.
@@ -1432,9 +1289,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `wait_fresh_edl(edl_count: Callable[[], int], clock: Timing, *, seconds: float = RESTART_SECONDS) -> None`: Wait until the device restarted by fresh_edl_argv has left USB, then is back as the one EDL device.
 - `check_edl_serial(output: str, serial: str) -> None`: Raise unless edl-ng's @p output names @p serial: only the configured headset may be written.
 - `partition_size(backup: Path, label: str) -> int`: Return a partition's size from the backup's rawprogram maps.
-- `WIPED = ("userdata", "metadata")`: The partitions a write-back zeroes at their start instead of writing them from the backup, as an Android restore leaves them: the system makes its data anew. userdata is not in a backup; metadata belongs to the data that is gone (since interface 1.10).
+- `WIPED = ("userdata", "metadata")`: The partitions a write-back zeroes at their start instead of writing them from the backup, as an Android restore leaves them: the system makes its data anew. userdata is not in a backup; metadata belongs to the data that is gone.
 - `WIPE_BYTES = 64 << 20`: How much of a WIPED partition's start is zeroed (all of a smaller one).
-- class `Write` (@dataclass(frozen=True)): One write of a backup's write-back: an image at a start sector of a LUN (since interface 1.10).
+- class `Write` (@dataclass(frozen=True)): One write of a backup's write-back: an image at a start sector of a LUN.
   - `lun: int`
   - `label: str`
   - `start: int`
@@ -1445,14 +1302,185 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `backup_lun_sectors(folder: Path, lun: int) -> int`: Return a backup LUN's size in sectors from its primary GPT: the backup header's position, plus one.
 - `write_back_plan(folder: Path, manifest: dict) -> list[Write]`: Return a verified backup's write-back: LUN by LUN in the backup's order, each in its map's order.
 - `storage_sectors(output: str) -> dict[int, int]`: Return each LUN's size in sectors as the loader reports it (getstorageinfo) in edl-ng's debug output.
-- `check_storage(backup: dict[int, int], device: dict[int, int]) -> None`: Refuse a device whose LUNs differ from the backup's in number or size (since interface 1.10).
+- `check_storage(backup: dict[int, int], device: dict[int, int]) -> None`: Refuse a device whose LUNs differ from the backup's in number or size.
 - `write_back(plan: Sequence[Write], program: str | Path, loader: str | Path, work: Path, runner: Callable[[list[str | Path], float], object]) -> None`: Write @p plan through edl-ng (write-sector), each write read back into @p work and compared before the next.
 - `edl_serial(output: str) -> str`: Return the serial number edl-ng reports when it connects, or empty.
 - `edl_luns(output: str) -> list[int]`: Return the LUNs edl-ng's printgpt shows, the firmware LUNs first and LUN 0 (userdata's) last.
 
+## recovery
+
+`overpressure.api.v2.recovery`: a headset's own systems and USB modes, the executor's side ([source](../overpressure/recovery.py)).
+
+- `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
+- `REACH_SECONDS = 60.0`
+- `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
+- `BUILDING = "building.json"`: Written as an install's build starts, before it formats the data partition and writes the system partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
+- `INSTALL_ID = "/etc/overpressure/install-id"`: The installed system's identity file (on the data partition, overpressure-install keys).
+- `PART_MARK = "overpressure.part="`: Command-line word naming the partition a recovery image was written for (overpressure.part=recovery).
+- `BOOT_ID = "/proc/sys/kernel/random/boot_id"`: This boot's random ID: a reboot is over once another one answers.
+- `INSTALLED_PROOF`: What the installed system shows: PID 1's name, its install ID and the SoC serial.
+- `PREFIX_BYTES = 1 << 20`: The start of an image that tells whether a partition may hold it (write_partition).
+- `BUILD_SECONDS = 7200`: How long the headset's build may take, and the headset's loopback port where this PC's connection is meanwhile: a SOCKS proxy (ssh -R).
+- `PROXY_PORT = 1080`
+- `DOWNLOAD_HOSTS`: What a headset's build downloads from, through this PC: the project's releases, Holo, the Frame's packages.
+- `BATTERY = "/sys/class/power_supply/battery"`: The battery as overpressure's systems show it; below MIN_WRITE_PERCENT an install or a restore starts only on a charging battery: a headset that switches off halfway is recoverable, the write is lost.
+- `MIN_WRITE_PERCENT = 20`
+- `RECOVERY_IMAGE = "dev-recovery.img"`: The recovery image a headset's image step makes in its work folder, and its record (recovery_sha256).
+- `RECOVERY_RECORD = "dev-image.json"`
+- `BOOT_PARTITIONS = ("boot", "recovery")`: Boot images written through fastboot: the recovery image to recovery, stock boot back.
+- `RESTORABLE = ("boot", "recovery", "misc")`: Partitions written back from the backup through fastboot.
+- `RESTORE_PARTS = ("system", "data", "recovery")`: The parts of an installed system's restore, in order, and the backup's images each writes.
+- `RESTORE_IMAGES: dict[str, tuple[str, ...]]`
+- `EDL_SECONDS = 90.0`: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
+- `EDL_NOT_REACHED`
+- `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
+- `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
+- class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems: what overpressure's runtime holds as its values.
+  - `stock: str`: its maker's system in words ("PICO OS")
+  - `image_prefix: str`: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
+  - `headset_dir: str`: its folder in the build tree, as the build reads it ("devices/phoenix")
+  - `build_tree: tuple[str, ...]`: what its build reads: overpressure's paths, then its own under headset_dir
+  - `host: str = "172.16.42.1"`: its address on the USB link (OP_IP)
+  - `installer: str = "overpressure-install"`: The recovery's writer
+  - `reboot: str = "reboot"`: The recovery's restart program (OP_REBOOT)
+  - `session_unit: str = ""`: unused: the build runs in overpressure's recovery only
+  - `data_part: str = "userdata"`
+  - `data_label: str = "overpressure-data"`
+  - `wipe_parts: tuple[str, ...] = ("userdata", "metadata")`: what the way back wipes
+  - `run_id: str = "dev-loop"`: the install ID it writes, as its recovery image's run
+  - `download_hosts: tuple[str, ...] = DOWNLOAD_HOSTS`
+  - property `codename(self) -> str`: Return the headset's codename: its folder's name.
+  - property `build_dir(self) -> str`: Return where the headset builds its own system: its data partition's /var/tmp.
+- class `UnreachableError(RuntimeError, process.Final)`: The headset answers over USB neither in its maker's system, in fastboot nor in its own; the message says why.
+- `unanswered(stock: str, host: str, *, linux: bool | None = None) -> str`: Return why the headset cannot be restarted into fastboot, and what to check, in the owner's words.
+- `unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]`: Return the hosts of @p urls this PC gets no answer from, each with why.
+- class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
+  - `s: S`
+  - `clock: Timing`
+  - `usb_modes: ClassVar[Sequence[UsbMode]] = ()`: Its USB modes (usbaccess), and the one of its bootloader.
+  - `fastboot_mode: ClassVar[UsbMode | None] = None`
+  - `profile: Profile`
+  - `run(self, argv: list, timeout: float = 60, *, stdin: int | IO[bytes] | None = None, check: bool = True) -> str`: Run @p argv; return its output (the headset's class does).
+  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Retry @p operation until it returns, for up to @p seconds (the headset's class does).
+  - `release_adb(self) -> None`: Stop the adb server, which on Linux holds a headset in fastboot (the headset's class may).
+  - `before_leaving_stock(self) -> None`: Wait until the maker's system may be left, before its restart into the bootloader (a headset's own).
+  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers (Recovery).
+  - `ssh_reboot(self, command: str) -> None`: Restart the headset through its own system (Recovery).
+  - `in_fastboot(self) -> bool`: Tell whether fastboot lists the configured headset now.
+  - `fastboot_listed(self) -> bool`: Tell whether fastboot lists the headset now, by its whole serial.
+  - `start_from_fastboot(self) -> bool`: Start the headset's normal boot when it waits in fastboot; tell whether it did.
+  - `learn_fastboot_serial(self, serial: str) -> None`: Take @p serial, the one device in fastboot, as the headset's; the installer also writes it to .env.
+  - `fastboot(self, *words: str | Path, timeout: float = 60) -> str`: Run fastboot on the configured headset; return its output. Without its serial it refuses.
+  - `to_fastboot(self) -> None`: From the maker's system (ADB, once before_leaving_stock allows) or our own (SSH) into the bootloader.
+- class `Recovery[S: DeviceSettings](Modes[S])`: A headset's own systems over its USB link: SSH, the waits for them, the install, the build, the way back.
+  - `work: Path`: this computer's key, known hosts, images and records for the headset
+  - `out: Path`: the data root's out/: where the headset's build manifest goes
+  - `authenticate(self) -> None`: Refuse an SSH endpoint that is not overpressure's recovery on this headset; mark it authenticated.
+  - `same_headset(self, serial: str) -> bool`: Tell whether the SoC serial the installed system shows is this headset's.
+  - `partition_size(self, name: str) -> int`: Return the size of partition @p name, as the headset's backup has it.
+  - `prepare_stock(self) -> str`: Make the archive of the stock system's files (work/stock-files.tar.gz); return its manifest's SHA-256.
+  - `before_login(self) -> None`: Do what the recovery's link needs before a login (a headset's own, after a start).
+  - `link_retry(self) -> None`: Do what the link needs when nothing answered for a while after a restart (a headset's own).
+  - `check_before_install(self) -> None`: Refuse an install on what the headset's running recovery shows (a headset's own).
+  - `installed_started(self) -> None`: Record what the installed system that answers now was built from (a headset's own).
+  - `build_epoch(self) -> int`: Return the build's time, SOURCE_DATE_EPOCH (the headset's commit's).
+  - `build_commit(self) -> str`: Return the headset's commit as the build records it.
+  - `headset_folder(self) -> Path`: Return the headset's folder on this computer (its tooling's parent): what Profile.headset_dir stands for.
+  - `build_source(self, name: str) -> Path`: Return where the build tree's NAME is here: the headset's in its folder, overpressure's in CODE.
+  - `prefetch_cache(self) -> Path`: Return this computer's copy of the headset's downloads (prefetch), laid out as its build folder.
+  - `owner_key(self) -> tuple[Path | None, str]`: Return the owner's own public key file (None: none), and the settings key that names it.
+  - `recovery_ramdisk_image(self) -> Path`: Return the headset's recovery ramdisk image (the runtime on its stock kernel): what image() starts from.
+  - `with_kernel(self, recovery: bytes, stock_path: Path) -> bytes`: Return the recovery image @p recovery with the headset's own kernel for it; as it is by default.
+  - `kernel_record(self) -> dict[str, str]`: Return what the recovery image's record says of its kernel (with_kernel's).
+  - `stock_recovery(self) -> tuple[Path, bytes]`: Return the stock recovery partition's image from the backup, checked against its manifest.
+  - `authorize_fastboot(self) -> None`: Send the bootloader's per-session authorization for a write, where the headset's needs one.
+  - `stock_partition(self, name: str) -> tuple[Path, dict]`: Return a partition's image in the backup and its manifest entry.
+  - `stock_boot(self) -> tuple[Path, dict]`: Return the stock boot image of the backup and its manifest entry.
+  - `wait_stock(self, seconds: float = 300) -> str`: Wait until the maker's system has booted; return its build fingerprint (edl.QualcommHeadset).
+  - `first_start_boot(self, stock: Path) -> Path`: Return the boot image of the stock system's debug start after a restore, made from its own @p stock one.
+  - `enter_edl(self) -> None`: Bring the headset from the maker's system into EDL mode (edl.QualcommHeadset).
+  - `edl_count(self) -> int`: Return how many EDL devices are on USB (edl.QualcommHeadset's).
+  - `image(self) -> None`: Build the recovery image for recovery (dev-recovery.img) and the test boot image in the work folder.
+  - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
+  - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
+  - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
+  - `answers(self) -> bool`: Tell whether the headset's own system (the recovery or the installed system) answers over SSH now.
+  - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers over SSH, for a restart through it.
+  - `installed_running(self) -> bool`: Tell whether the installed system answers over SSH now: its PID 1 is systemd (the recovery's is not).
+  - `enrolled_keys(self) -> bytes`: Return the installed system's authorized_keys.
+  - `write_keys(self) -> None`: Write the enrolled keys and the install ID to the data partition (the installer keys).
+  - `write_stock(self, want: str | None = None) -> None`: Write the stock system's files to the data partition (the installer's stock) unless it holds them already.
+  - `connect(self, *, flashed: bool = True) -> str`: Log in to the running recovery; return the partition it started from, checked by readback.
+  - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running recovery.
+  - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
+  - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None) -> None`: Stream an image (the installed system's boot image) to its partition through overpressure's recovery.
+  - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
+  - `prefetched(self, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
+  - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
+  - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict`: Build the system on the headset itself, from overpressure's recovery, and put it in super.
+  - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
+  - `half_inputs(self, boot: Path, only: str) -> None`: Check what install's half @p only needs before anything is written (the whole: install_inputs).
+  - `format_userdata(self, *, always: bool) -> None`: Format userdata from overpressure's recovery when it holds no data yet, or @p always.
+  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "") -> None`: Install from overpressure's recovery, then start the installed system.
+  - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
+  - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
+  - `normal(self) -> None`: From overpressure's recovery into the installed system: clear the recovery request.
+  - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).
+  - `recovery(self) -> None`: Start overpressure's recovery, which then stays until "dev normal".
+  - `wait_installed(self, previous_boot: str = "") -> None`: Wait for the installed system's systemd, reached over the USB link.
+  - `boot_id(self) -> str`: Return the running boot's random ID.
+  - `started(self, previous_boot: str = "") -> str`: Return what started after a reboot of an installed headset.
+  - `wipe_data(self) -> None`: Wipe the data partitions (Profile.wipe_parts), then clear misc's recovery request (a restore's data part).
+  - `recovery_running(self) -> bool`: Tell whether this computer's recovery answers now, started from the recovery partition and authenticated.
+  - `to_edl(self) -> None`: From the stock system (ADB, as enter_edl) or our own (SSH) into EDL mode, as the one EDL device there.
+  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own systems (to_edl).
+  - `check_boot_partition(self, image: Path, name: str = "boot") -> None`: Run the acceptance runner's checks before it writes a boot image.
+  - `flash_boot(self, image: Path, name: str = "boot") -> None`: Write a boot image to boot or recovery, then start that partition's image.
+  - `restore_partition(self, name: str, *, reboot: bool = True) -> None`: Write a partition back from the backup through fastboot.
+  - `flash(self) -> None`: Write the dev image to recovery, where it starts as overpressure's recovery.
+  - `reboot(self) -> None`: Reboot the headset, also from fastboot, where a device deadline leaves it; no flash needed.
+  - `restore(self, *, installed: bool = False, only: str | None = None, debug_start: bool = False) -> None`: Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
+  - `restore_installed(self, only: str | None = None, *, debug_start: bool = False) -> None`: Bring back the stock system as the backup has it, from overpressure's recovery.
+- class `QualcommRecovery[S: DeviceSettings](edl.QualcommHeadset[S], Recovery[S])`: A Qualcomm headset's recovery client: its adb and EDL steps (edl.QualcommHeadset) with its own systems.
+  - `again_in_edl(self) -> None`: Enter EDL mode again after free_edl's normal restart, from the stock system or our own (Recovery's).
+- class `InRun[S: DeviceSettings](Modes[S])`: A headset's recovery client inside an installer task: replug asks, the serials it learns recorded.
+  - `ctx: install.Context`
+  - `WAITS: ClassVar[dict[str, str]]`: The client's waits in the owner's words.
+  - `link_problem(self) -> str`: Return why the headset's USB link is up without its address, and the fix; empty when it is not.
+  - `until(self, name: str, seconds: float, operation: Callable[[], T]) -> T`: Wait as install.replug_until does: a replug asked for when it runs out.
+  - `learn_fastboot_serial(self, serial: str) -> None`: Take the one device in fastboot as the headset, and record its serial.
+
+## recovery_ramdisk
+
+`overpressure.api.v2.recovery_ramdisk`: an Alpine recovery in a stock boot image ([source](../overpressure/recovery_ramdisk.py)).
+
+- `RUNTIME = Path(__file__).resolve().parent / "runtime"`: overpressure's headset runtime: the files a recovery takes under its headset's overlay (Spec.runtime).
+- `REQUIRED_CONFIG`: Kernel options every recovery relies on (checked against the stock kernel's IKCONFIG).
+- `BOOT_HEADER_V3 = 3`: The first boot image header version without the SHA-1 id mkbootimg writes.
+- `BUSYBOX_EXTRAS_APPLETS`: busybox-extras' applet links, normally created by its post-install script.
+- class `Spec` (@dataclass(frozen=True)): What a headset's recovery is made of.
+  - `overlay: Path`: the headset's files for the root (its initramfs/)
+  - `packages: Sequence[str] = ()`: Alpine packages, resolved with their dependencies
+  - `files: Mapping[str, Path] = field(default_factory=dict)`: root path -> prebuilt executable
+  - `required_config: Mapping[str, str] = field(default_factory=lambda: dict(REQUIRED_CONFIG))`
+  - `alpine_branch: str = "v3.24"`
+  - `alpine_version: str = "3.24.2"`
+  - `alpine_repos: tuple[str, ...] = ("main", "community")`
+  - `arch: str = "aarch64"`
+  - `runtime: bool | None = None`: overpressure's runtime (RUNTIME) under the overlay: the recovery's /init, PID 1, services, USB gadget, block policy, recovery deadline and shared library. The headset's overlay then gives its own files and its values in etc/overpressure/headset (docs/runtime.md). None: as the headset's interface has it (on from 1.8, headset.RUNTIME_SINCE, by the headset.json at or above the overlay); True or False decides.
+- `takes_runtime(spec: Spec) -> bool`: Return whether SPEC's the recovery takes overpressure's runtime: as it says, else by its headset's interface.
+- `analyse(label: str, data: bytes, interesting_config: Iterable[str] = ()) -> tuple[dict, bootimg.BootImage, kernelinfo.KernelInfo, list[tuple[str, cpio.Node]]]`: Return (report dict, BootImage, KernelInfo, stock ramdisk cpio entries).
+- `print_report(rep: dict, log: Callable[[str], None] = print) -> None`: Log the summary of a report of analyse().
+- `check_requirements(kinfo: kernelinfo.KernelInfo, required: Mapping[str, str]) -> list[str]`: Return what the stock kernel lacks of REQUIRED ("A|B" accepts either option).
+- `build_rootfs(spec: Spec, cache: str, stock_entries: Iterable[tuple[str, cpio.Node]], build_info: dict, *, minimal: bool = False, log: Callable[[str], None] = print) -> cpio.Tree`: Build the recovery root.
+- `kernel_cmdline(stock: bootimg.BootImage, cmdline_append: Iterable[str]) -> list[str]`: Return the stock kernel arguments with @p cmdline_append added (each once).
+- `assemble(stock: bootimg.BootImage, ramdisk: bytes, cmdline_append: Iterable[str]) -> bytes`: Return the stock boot image with the new ramdisk and the kernel arguments appended.
+- `add_overlay(tree: cpio.Tree, root: str | os.PathLike[str]) -> None`: Add a directory's files to the tree.
+- `prepare_image(source: Path, folder: Path, run_id: str, public_key: bytes, *, connect_timeout: int = 210, test_timeout: int = 900) -> dict`: Write the test boot image: the recovery ramdisk image with this run's key, ID and device deadlines.
+
 ## roles
 
-`overpressure.api.v1.roles`: the building blocks of a headset's workflows, since 1.16 ([source](../overpressure/roles.py)).
+`overpressure.api.v2.roles`: the building blocks of a headset's workflows ([source](../overpressure/roles.py)).
 
 - `NOTHING_CHANGED = "Nothing was changed on your headset."`: What a failure in a task that changes nothing says, unless it says more itself.
 - `AGAIN = "Start the installer again to go on where it stopped."`
@@ -1463,7 +1491,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `EDL_WHERE`: Where a failure over EDL leaves the headset, in the stock system's words (a headset words its own).
 - `STALE_EDL_WHERE`
 - `LINK_LOST_WHERE`
-- `STOCK_RAN = "pico-os"`: What the restore's maintenance task remembers of where it found the headset: the stock system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL); and what the stock bootloader's first write records.
+- `part_task(part: str) -> str`: Return the id of the restore's task that writes its @p part (dev restore --only PART).
+- `STOCK_RAN = "pico-os"`: What the restore's task that starts overpressure's recovery remembers of where it found the headset: the stock system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL); and what the stock bootloader's first write records.
 - `STOCK_STUCK = "pico-os-stuck"`
 - `EDL_ONLY = "edl"`
 - `BOOTLOADER_WRITTEN = "written"`
@@ -1490,8 +1519,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `BACK_IN_FASTBOOT_SECONDS: ClassVar[float] = 120`
   - `EDL_SECONDS: ClassVar[float] = 180`
   - `newer = staticmethod(newer)`
-  - `client(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for a task's @p ctx: its waits ask for a replug (InRun).
-  - `link(self, ctx: Context) -> Maintenance`: Return the headset's maintenance client for one command over its link, without a task's waits.
+  - `client(self, ctx: Context) -> Recovery`: Return the headset's recovery client for a task's @p ctx: its waits ask for a replug (InRun).
+  - `link(self, ctx: Context) -> Recovery`: Return the headset's recovery client for one command over its link, without a task's waits.
   - `before_edl(self, ctx: Context, settings: S) -> None`: Wait until the maker's system may leave for EDL mode (a headset's own: its MCU, say).
   - `saved_identity(self, ctx: Context) -> dict`: Return the headset's saved identity record (its probe's), which a backup's manifest names.
   - `backup_there(self, ctx: Context) -> bool`: Tell whether the settings name a complete backup of this headset.
@@ -1507,11 +1536,11 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `check_computer(self, ctx: Context) -> None`: Run the doctor's checks; what the installer does not provide itself and fails stops the run.
   - `find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False) -> None`: Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
   - static `consented(ctx: Context, later: Sequence[str]) -> bool`: Tell whether the consent is needed no more: every write it covers is done.
-  - `prepared(self, ctx: Context) -> bool`: Tell whether the headset was prepared before this run: this computer's maintenance system answers on it.
-  - `flashed(self, ctx: Context) -> bool`: Tell whether the flash is done: the headset was prepared and recovery holds this run's maintenance image.
-  - `flash_task(self, title: str, where: str) -> Task`: Return the task that writes this version's maintenance system to recovery and starts it (the flash step).
-  - `start_maintenance_task(self, title: str, where: str) -> Task`: Return the flash and the login as one task (since 1.17): this version's maintenance system, started.
-  - `connect_task(self, where: str) -> Task`: Return the task that logs in to the maintenance system the flash started, here; it only reads.
+  - `prepared(self, ctx: Context) -> bool`: Tell whether the headset was prepared before this run: this computer's recovery answers on it.
+  - `flashed(self, ctx: Context) -> bool`: Tell whether the flash is done: the headset was prepared and recovery holds this run's recovery image.
+  - `flash_task(self, title: str, where: str) -> Task`: Return the task that writes this version's recovery to recovery and starts it (the flash step).
+  - `start_recovery_task(self, title: str, where: str) -> Task`: Return the flash and the login as one task: this version's recovery, started.
+  - `connect_task(self, where: str) -> Task`: Return the task that logs in to overpressure's recovery the flash started, here; it only reads.
   - static `wifi(ctx: Context) -> None`: Ask for Wi-Fi now, so the owner can leave during the install: the answer in memory, a skip in the state.
   - `ssh_key(self, ctx: Context) -> None`: Ask for the owner's own SSH public key: a file the settings name, which the install adds to its keys.
   - `wifi_profile(self, ctx: Context) -> None`: Write the Wi-Fi profile to the installed system over SSH: the keyfile on stdin, never in an argv.
@@ -1525,17 +1554,17 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `backup_folder(self, ctx: Context) -> bool`: Choose the backup's folder: this headset's unfinished one goes on (True), any other stays as it is.
   - `unfinished_here(self, ctx: Context) -> bool`: Tell whether .env's backup folder holds this headset's unfinished backup, which can go on.
   - `stock_running(self, ctx: Context) -> bool`: Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already.
-  - `restore_maintenance(self, ctx: Context) -> None`: Start the maintenance system from wherever the headset is, for the restore's writes (dev recovery).
-  - `back_in_fastboot(self, ctx: Context, dev: Maintenance) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
+  - `restore_start_recovery(self, ctx: Context) -> None`: Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
+  - `back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
-  - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote the maintenance system, and none finished.
-  - `maintenance_done(self, ctx: Context) -> bool`: Tell whether the restore needs no maintenance system (done, or the stock system is there) or one runs.
+  - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
+  - `recovery_started(self, ctx: Context) -> bool`: Tell whether the restore needs no recovery (done, or the stock system is there) or one runs.
   - `restore_part(self, part: str, *options: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
   - static `restore_written(part: str) -> Callable[[Context], bool]`: Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL).
 
 ## runner
 
-`overpressure.api.v1.runner`: a step's command line ([source](../overpressure/runner.py)).
+`overpressure.api.v2.runner`: a step's command line ([source](../overpressure/runner.py)).
 
 - `process(headset: Headset, step: Step, values: dict[str, str], *, python: str = sys.executable) -> list[str]`: Return the argv that runs @p step with @p values; its working directory is the repository.
 - `stop(proc: subprocess.Popen, argv: list[str]) -> None`: End a step's program @p proc; a build's container first, which outlives a client that is killed.
@@ -1544,7 +1573,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## ssh
 
-`overpressure.api.v1.ssh`: SSH with the project's key ([source](../overpressure/ssh.py)).
+`overpressure.api.v2.ssh`: SSH with the project's key ([source](../overpressure/ssh.py)).
 
 - `argv(ssh: str, key: Path, known_hosts: Path, target: str, command: str, *, connect_timeout: int = 5) -> list`: Return the ssh command line that runs @p command on @p target (user@host), batch mode, key only.
 - `is_public_key(line: bytes) -> bool`: Tell whether LINE is one OpenSSH public key (not a private one): what authorized_keys takes.
@@ -1553,37 +1582,9 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `NO_PUBLIC_KEY`
 - `ask_public_key(ctx: Context) -> str`: Ask for the owner's own public key until the answer is one; return its line, empty for none.
 
-## stage1
-
-`overpressure.api.v1.stage1`: an Alpine stage 1 in a stock boot image ([source](../overpressure/stage1.py)).
-
-- `RUNTIME = Path(__file__).resolve().parent / "runtime"`: overpressure's headset runtime: the files a stage 1 takes under its headset's overlay (Spec.runtime).
-- `REQUIRED_CONFIG`: Kernel options every stage 1 relies on (checked against the stock kernel's IKCONFIG).
-- `BOOT_HEADER_V3 = 3`: The first boot image header version without the SHA-1 id mkbootimg writes.
-- `BUSYBOX_EXTRAS_APPLETS`: busybox-extras' applet links, normally created by its post-install script.
-- class `Spec` (@dataclass(frozen=True)): What a headset's stage 1 is made of.
-  - `overlay: Path`: the headset's files for the root (its initramfs/)
-  - `packages: Sequence[str] = ()`: Alpine packages, resolved with their dependencies
-  - `files: Mapping[str, Path] = field(default_factory=dict)`: root path -> prebuilt executable
-  - `required_config: Mapping[str, str] = field(default_factory=lambda: dict(REQUIRED_CONFIG))`
-  - `alpine_branch: str = "v3.24"`
-  - `alpine_version: str = "3.24.2"`
-  - `alpine_repos: tuple[str, ...] = ("main", "community")`
-  - `arch: str = "aarch64"`
-  - `runtime: bool | None = None`: overpressure's runtime (RUNTIME) under the overlay: the maintenance system's /init, PID 1, services, USB gadget, block policy, recovery deadline and shared library. The headset's overlay then gives its own files and its values in etc/overpressure/headset (docs/runtime.md). None: as the headset's interface has it (on from 1.8, headset.RUNTIME_SINCE, by the headset.json at or above the overlay); True or False decides.
-- `takes_runtime(spec: Spec) -> bool`: Return whether SPEC's stage 1 takes overpressure's runtime: as it says, else by its headset's interface.
-- `analyse(label: str, data: bytes, interesting_config: Iterable[str] = ()) -> tuple[dict, bootimg.BootImage, kernelinfo.KernelInfo, list[tuple[str, cpio.Node]]]`: Return (report dict, BootImage, KernelInfo, stock ramdisk cpio entries).
-- `print_report(rep: dict, log: Callable[[str], None] = print) -> None`: Log the summary of a report of analyse().
-- `check_requirements(kinfo: kernelinfo.KernelInfo, required: Mapping[str, str]) -> list[str]`: Return what the stock kernel lacks of REQUIRED ("A|B" accepts either option).
-- `build_rootfs(spec: Spec, cache: str, stock_entries: Iterable[tuple[str, cpio.Node]], build_info: dict, *, minimal: bool = False, log: Callable[[str], None] = print) -> cpio.Tree`: Build the stage-1 root.
-- `kernel_cmdline(stock: bootimg.BootImage, cmdline_append: Iterable[str]) -> list[str]`: Return the stock kernel arguments with @p cmdline_append added (each once).
-- `assemble(stock: bootimg.BootImage, ramdisk: bytes, cmdline_append: Iterable[str]) -> bytes`: Return the stock boot image with the new ramdisk and the kernel arguments appended.
-- `add_overlay(tree: cpio.Tree, root: str | os.PathLike[str]) -> None`: Add a directory's files to the tree.
-- `prepare_image(source: Path, folder: Path, run_id: str, public_key: bytes, *, connect_timeout: int = 210, test_timeout: int = 900) -> dict`: Write the test boot image: the stage-1 image with this run's key, ID and device deadlines.
-
 ## storage
 
-`overpressure.api.v1.storage`: the read-only storage policy ([source](../overpressure/storage.py)).
+`overpressure.api.v2.storage`: the read-only storage policy ([source](../overpressure/storage.py)).
 
 - `BLOCK_FIELDS = 3`: A row of the storage inventory: BLOCK, the device's name and its read-only flag.
 - `MOUNT_FIELDS = 6`: A row of /proc/mounts: device, mount point, type, options, dump and pass.
@@ -1591,11 +1592,11 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `DATA = "/data"`: Where an installed system mounts its data partition.
 - `validate_storage(output: str, data: str = "") -> None`: Require every physical block device read-only, except the installed system's data partition.
 - `data_device(mounts: str, mount_point: str = DATA) -> str`: Return the block device (sda16) mounted at @p mount_point, or empty.
-- `validate_mounts(output: str, *, installed: bool = False, data: str = DATA) -> None`: Refuse a writable device-backed mount: stage 1 runs from RAM, the installed system read-only.
+- `validate_mounts(output: str, *, installed: bool = False, data: str = DATA) -> None`: Refuse a writable device-backed mount: the recovery runs from RAM, the installed system read-only.
 
 ## tools
 
-`overpressure.api.v1.tools`: the pinned host tools ([source](../overpressure/tools.py)).
+`overpressure.api.v2.tools`: the pinned host tools ([source](../overpressure/tools.py)).
 
 - `CACHE = REPO / "cache" / "tools"`
 - `EXE = ".exe" if sys.platform == "win32" else ""`
@@ -1621,7 +1622,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## usbaccess
 
-`overpressure.api.v1.usbaccess`: USB access on Linux, a headset's USB modes ([source](../overpressure/usbaccess.py)).
+`overpressure.api.v2.usbaccess`: USB access on Linux, a headset's USB modes ([source](../overpressure/usbaccess.py)).
 
 - `RULE_DIRS`: Where udev reads rules; a file in an earlier folder hides one of the same name in a later one.
 - `SEAT_LATE = "73-seat-late.rules"`: uaccess takes effect only when tagged before this file, which turns the tag into the user's access.
@@ -1667,7 +1668,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## usblink
 
-`overpressure.api.v1.usblink`: a headset's USB network link on a Linux computer, since 1.6 ([source](../overpressure/usblink.py)).
+`overpressure.api.v2.usblink`: a headset's USB network link on a Linux computer ([source](../overpressure/usblink.py)).
 
 - `SYS_NET = Path("/sys/class/net")`
 - `Run = Callable[[Sequence[str]], "tuple[int, str]"]`: Runs a program and returns its exit status and output; tests pass a fake.
@@ -1695,7 +1696,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## web
 
-`overpressure.api.v1.web`: HTTPS downloads, since 1.5 ([source](../overpressure/web.py)).
+`overpressure.api.v2.web`: HTTPS downloads ([source](../overpressure/web.py)).
 
 - `USER_AGENT = "overpressure"`
 - `RETRY_SECONDS = 120`: How long a short outage is tried again before a download fails, and the waits between the tries.
@@ -1722,7 +1723,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## wifi
 
-`overpressure.api.v1.wifi`: the owner's Wi-Fi for a headset's installed system, since 1.6 ([source](../overpressure/wifi.py)).
+`overpressure.api.v2.wifi`: the owner's Wi-Fi for a headset's installed system ([source](../overpressure/wifi.py)).
 
 - `FILE`: Where the keyfile goes on the installed system, and the command that puts it there from SSH's stdin.
 - `COMMAND`
@@ -1738,7 +1739,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 
 ## windows_ncm
 
-`overpressure.api.v1.windows_ncm`: Windows' USB network link ([source](../overpressure/windows_ncm.py)).
+`overpressure.api.v2.windows_ncm`: Windows' USB network link ([source](../overpressure/windows_ncm.py)).
 
 - `SCRIPT = Path(__file__).resolve()`
 - `USB_CLASS_CDC = 2`

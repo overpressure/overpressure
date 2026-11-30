@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Unlicense
-"""The acceptance runner's scaffolding (since 1.16): bounded, serial-bound runs on one headset, every step recorded.
+"""The acceptance runner's scaffolding: bounded, serial-bound runs on one headset, every step recorded.
 
     overpressure --device CODENAME hwtest preflight|flash-run ...
 
-The preflight runs the stage-1 root's programs on the maker's system from adb's shell. flash-run identifies the stock
-headset, pins its stock boot image from the verified backup, flashes this run's test boot image (the stage-1 image
-with the run's key and deadlines), logs in with the run's proof, checks the shell, read-only storage and the
-readback, fetches the diagnostics, and always brings the headset back to its maker's system with stock boot
+The preflight runs the recovery root's programs on the maker's system from adb's shell. flash-run identifies the stock
+headset, pins its stock boot image from the verified backup, flashes this run's test boot image (the recovery
+ramdisk image with the run's key and deadlines), logs in with the run's proof, checks the shell, read-only storage
+and the readback, fetches the diagnostics, and always brings the headset back to its maker's system with stock boot
 restored. Evidence and result.json go to a new folder. A headset's runner derives from AcceptanceRunner: its words
 and paths (FINGERPRINT, STOCK, PREFLIGHT_HOOK, STATUS_MARKER, REBOOT), its bootloader's authorization, and its own
 checks of the installed system.
@@ -28,7 +28,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from . import CODE, REPO, android, bootimg, contract, evidence, qualcomm, stage1, windows_ncm
+from . import CODE, REPO, android, bootimg, contract, evidence, qualcomm, recovery_ramdisk, windows_ncm
 from . import backup as backups
 from .evidence import require, utc
 from .storage import data_device, validate_mounts, validate_storage
@@ -45,16 +45,16 @@ IDENTITY_COMMANDS = (
     "cat /sys/devices/soc0/serial_number",
     "getprop sys.boot_completed",
 )
-#: What stage 1 shows to prove it is this test run on this headset: the run ID and the SoC serial.
-STAGE1_PROOF = (contract.TEST_RUN, "/sys/devices/soc0/serial_number")
-PROOF_COMMAND = "; ".join(f"cat {path}" for path in STAGE1_PROOF)
-prepare_image = stage1.prepare_image
+#: What the recovery shows to prove it is this test run on this headset: the run ID and the SoC serial.
+RECOVERY_PROOF = (contract.TEST_RUN, "/sys/devices/soc0/serial_number")
+PROOF_COMMAND = "; ".join(f"cat {path}" for path in RECOVERY_PROOF)
+prepare_image = recovery_ramdisk.prepare_image
 
 
 def proven(output: str, run_id: str, chip_id: int) -> bool:
-    """Tell whether stage 1's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id."""
+    """Tell whether the recovery's answer to PROOF_COMMAND is run @p run_id's on the headset with SoC ID @p chip_id."""
     lines = output.splitlines()
-    return len(lines) == len(STAGE1_PROOF) and lines[0] == run_id and qualcomm.chip_id(lines[1]) == chip_id
+    return len(lines) == len(RECOVERY_PROOF) and lines[0] == run_id and qualcomm.chip_id(lines[1]) == chip_id
 
 
 def validate_preflight(output: str) -> None:
@@ -196,7 +196,7 @@ class AcceptanceRunner(evidence.Runner):
     STOCK: ClassVar[str] = "the stock system"
     NAME: ClassVar[str] = "the headset this runner checks"
     #: The headset's image prefix, the preflight (overpressure's) and the headset's hook for it (its own checks and
-    #: facts: headset_checks, headset_facts), its status page's mark and its maintenance system's restart program.
+    #: facts: headset_checks, headset_facts), its status page's mark and the recovery's restart program.
     PREFIX: ClassVar[str] = "overpressure"
     PREFLIGHT_SCRIPT: ClassVar[Path] = CODE / "overpressure" / "preflight-device.sh"
     PREFLIGHT_HOOK: ClassVar[Path | None] = None
@@ -248,7 +248,7 @@ class AcceptanceRunner(evidence.Runner):
         return self.command([self.args.fastboot, "-s", self.args.fastboot_serial or self.args.serial, *words], timeout)
 
     def ssh(self, command: str, timeout: float = 30) -> str:
-        """Run @p command on stage 1 with this run's key, host keys pinned on first use; return its output."""
+        """Run @p command on the recovery with this run's key, host keys pinned on first use; return its output."""
         return self.command(
             [
                 self.args.ssh,
@@ -287,8 +287,8 @@ class AcceptanceRunner(evidence.Runner):
         return {"fingerprint": lines[0], "oem_state": lines[1], "chip_id": qualcomm.chip_id(lines[2])}
 
     def preflight(self, rootfs: Path) -> None:
-        """Run the stage-1 root's programs on the stock system from adb shell, without root; remove them after."""
-        remote = f"/data/local/tmp/{self.PREFIX}-stage1-{self.run_id}"
+        """Run the recovery root's programs on the stock system from adb shell, without root; remove them after."""
+        remote = f"/data/local/tmp/{self.PREFIX}-recovery-{self.run_id}"
         try:
             self.adb("shell", f"mkdir -p {remote}")
             self.adb("push", str(rootfs), remote + "/rootfs.tar", timeout=180)
@@ -406,7 +406,7 @@ class AcceptanceRunner(evidence.Runner):
         self.fastboot("reboot")
 
     def connect(self, timeout: float) -> None:
-        """Initialize the Windows NCM link once, then authenticate stage 1 over SSH."""
+        """Initialize the Windows NCM link once, then authenticate the recovery over SSH."""
         if getattr(self.args, "windows_ncm_python", None) and not self.ncm_initialized:
             serial = self.args.fastboot_serial or self.args.serial
             initialized = json.loads(self.command(windows_ncm.command(self.args.windows_ncm_python, serial), timeout))
@@ -437,7 +437,7 @@ class AcceptanceRunner(evidence.Runner):
     def assertions(self, suffix: str = "") -> None:
         """Check the running build, the root shell, read-only storage and, after a flash, the readback.
 
-        Stage 1 carries its build information; the installed system has no stage 1, and its boot
+        The recovery carries its build information; the installed system has no the recovery, and its boot
         image's record names the kernel.
         """
         installed = getattr(self, "installed", False)
@@ -448,7 +448,7 @@ class AcceptanceRunner(evidence.Runner):
         require(self.ssh("uname -m") == "aarch64", "Linux is not running ARM64")
         release = self.ssh("uname -r")
         require(info.get("kernel", "").startswith(f"Linux version {release} "), "Unexpected running kernel")
-        require(self.ssh("id -u") == "0", "SSH did not provide stage 1 root shell")
+        require(self.ssh("id -u") == "0", "SSH did not provide the recovery root shell")
         require(self.ssh("printf 'SHELL-%s' $((6*7))") == "SHELL-42", "SSH shell execution failed")
         storage = self.ssh(
             'for d in /sys/class/block/*; do [ -e "$d" ] || continue; '
@@ -481,14 +481,14 @@ class AcceptanceRunner(evidence.Runner):
             )
 
     def http(self, endpoint: str, timeout: float = 15) -> bytes:
-        """Fetch @p endpoint from stage 1's web server, bounded in time and size."""
+        """Fetch @p endpoint from the recovery's web server, bounded in time and size."""
         return evidence.http_get(f"http://{self.args.host}/{endpoint}", timeout)
 
     def diagnostics(self) -> None:
-        """Fetch stage 1's status page, boot log and hardware report over HTTP, and its kernel log."""
+        """Fetch the recovery's status page, boot log and hardware report over HTTP, and its kernel log."""
         status = self.http("cgi-bin/status")
         (self.folder / "http-status.txt").write_bytes(status)
-        require(self.STATUS_MARKER in status, "HTTP status page is not stage 1")
+        require(self.STATUS_MARKER in status, "HTTP status page is not the recovery")
         log = self.http("cgi-bin/log?boot")
         (self.folder / "boot.log").write_bytes(log)
         require(self.run_id.encode() in log, "HTTP log does not identify this boot")
@@ -646,7 +646,7 @@ def main(  # noqa: C901  # every option checked before the headset is touched
             p.add_argument(
                 "--rootfs",
                 type=Path,
-                help="the stage-1 root file system tar (default: the newest one the image build wrote)",
+                help="the recovery root file system tar (default: the newest one the image build wrote)",
             )
         else:
             p.add_argument("--image", type=Path, required=True)

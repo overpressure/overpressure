@@ -58,7 +58,7 @@ class AboutTests(unittest.TestCase):
             folder = root / "devices" / "phoenix"
             folder.mkdir(parents=True)
             (folder / "headset.json").write_text(
-                '{"codename": "phoenix", "version": "2026.12.0.dev0", "api": "1.5",'
+                '{"codename": "phoenix", "version": "2026.12.0.dev0", "api": "2.0",'
                 ' "commit": "4d8f977012345678", "date": "1796298840"}',
                 encoding="utf-8",
             )

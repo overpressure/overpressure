@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""A Qualcomm Android headset's device commands (since 1.16): its identity, its backup over EDL and the writes back.
+"""A Qualcomm Android headset's device commands: its identity, its backup over EDL and the writes back.
 
     overpressure --device CODENAME device probe|check-unlocked|verify-backup|backup|stage|restore-abl|restore-all ...
 

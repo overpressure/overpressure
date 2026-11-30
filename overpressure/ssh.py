@@ -76,7 +76,7 @@ def authorized_keys(this_pc: bytes, extra: Path | None, setting: str) -> bytes:
     return b"\n".join(keys) + b"\n"
 
 
-# -- the owner's own key, asked by an installer (since interface 1.6) -------------------------------
+# -- the owner's own key, asked by an installer -------------------------------
 #: The ask for the owner's own public key, which a headset's install enrolls beside this computer's.
 PUBLIC_KEY = Ask(
     "ssh-key",

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# PID 1 of overpressure's maintenance system, in place of busybox init.
+# PID 1 of overpressure's recovery, in place of busybox init.
 #
 # Runs the ::respawn: and ::shutdown: entries of /etc/inittab like busybox
 # init, with one deliberate difference: stopping signals user processes only.

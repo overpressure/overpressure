@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""The headset runtime (docs/runtime.md): its names, its library's defaults, the PC's side and stage 1's use of it.
+"""The headset runtime (docs/runtime.md): its names, its library's defaults, the PC's side and the recovery's use of it.
 
 tests/test_recovery_policy.sh checks the recovery policy's decisions; overpressure/packages' common/overpressure-base
 tests the installed system's share in its build.
@@ -13,9 +13,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overpressure import contract, headset, maintenance, stage1
+from overpressure import contract, headset, recovery, recovery_ramdisk
 
-RUNTIME = stage1.RUNTIME
+RUNTIME = recovery_ramdisk.RUNTIME
 LIB = RUNTIME / "usr/libexec/overpressure"
 
 
@@ -47,7 +47,7 @@ class NameTests(unittest.TestCase):
                 self.assertNotIn(word, text(path), f"{path.relative_to(RUNTIME)}: {word}")
 
     def test_the_words_carry_the_prefix(self) -> None:
-        # stage1_arg reads overpressure.NAME, and nothing else reads the command line's own words.
+        # boot_arg reads overpressure.NAME, and nothing else reads the command line's own words.
         self.assertIn(f'local word key="{contract.WORD}$1="', text(LIB / "lib.sh"))
 
     def test_the_paths_are_the_contracts(self) -> None:
@@ -90,7 +90,7 @@ class LibraryTests(unittest.TestCase):
         lib = text(LIB / "lib.sh")
         self.assertLess(lib.index("OP_DATA_MARKER="), lib.index(f". {contract.HEADSET}"))
 
-    def test_the_maintenance_system_arms_the_hardware_watchdog(self) -> None:
+    def test_the_recovery_system_arms_the_hardware_watchdog(self) -> None:
         # A hang that stops every process stops recovery-watch too: the SoC's watchdog ends it, as in the
         # installed system (RuntimeWatchdogSec=30s).
         self.assertIn("::respawn:/usr/libexec/overpressure/svc watchdog\n", text(RUNTIME / "etc/inittab"))
@@ -123,7 +123,7 @@ class LibraryTests(unittest.TestCase):
         self.assertIn('write "$OP_USB_PRODUCT" "$G/strings/0x409/product"', gadget)
 
     def test_the_ssh_keys_reach_the_system_only_on_its_data_partition(self) -> None:
-        # A boot image has no ramdisk to carry them: the maintenance stage 1 writes them onto the data
+        # A boot image has no ramdisk to carry them: overpressure's recovery writes them onto the data
         # partition, where /root lives (the headset's OP_DATA_LABEL checked), and sets it read-only again.
         install = text(RUNTIME / "usr/bin/overpressure-install")
         keys = install[install.index("keys() {") : install.index("wipe() {")]
@@ -131,10 +131,10 @@ class LibraryTests(unittest.TestCase):
         self.assertIn('"$mnt/root/.ssh/authorized_keys"', keys)
         self.assertIn("readonly_again", keys)
         # The install ID goes to the /etc overlay's upper layer, where the dev loop reads it back.
-        self.assertIn(f'> "$mnt/etc/upper/{maintenance.INSTALL_ID.removeprefix("/etc/")}"', keys)
+        self.assertIn(f'> "$mnt/etc/upper/{recovery.INSTALL_ID.removeprefix("/etc/")}"', keys)
 
 
-class Stage1Tests(unittest.TestCase):
+class RecoveryRamdiskTests(unittest.TestCase):
     def headset(self, root: Path, api: object) -> Path:
         """Return the initramfs/ overlay of a headset folder in ROOT made for interface API."""
         (root / "headset.json").write_text(json.dumps({"codename": "fake", "api": api}), encoding="utf-8")
@@ -146,21 +146,21 @@ class Stage1Tests(unittest.TestCase):
         for api, expected in (("1.8", True), ("1.10", True), ("2.0", True), ("1.7", False), (1, False), ("x", False)):
             with self.subTest(api=api), tempfile.TemporaryDirectory() as tmp:
                 overlay = self.headset(Path(tmp), api)
-                self.assertIsNone(stage1.Spec(overlay=overlay).runtime)
-                self.assertEqual(stage1.takes_runtime(stage1.Spec(overlay=overlay)), expected)
+                self.assertIsNone(recovery_ramdisk.Spec(overlay=overlay).runtime)
+                self.assertEqual(recovery_ramdisk.takes_runtime(recovery_ramdisk.Spec(overlay=overlay)), expected)
                 self.assertEqual(headset.runs_on_runtime(overlay / "deeper"), expected)
 
     def test_a_headset_may_decide_either_way(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             overlay = self.headset(Path(tmp), "1.8")
-            self.assertFalse(stage1.takes_runtime(stage1.Spec(overlay=overlay, runtime=False)))
+            self.assertFalse(recovery_ramdisk.takes_runtime(recovery_ramdisk.Spec(overlay=overlay, runtime=False)))
         with tempfile.TemporaryDirectory() as tmp:
             overlay = self.headset(Path(tmp), "1.7")
-            self.assertTrue(stage1.takes_runtime(stage1.Spec(overlay=overlay, runtime=True)))
+            self.assertTrue(recovery_ramdisk.takes_runtime(recovery_ramdisk.Spec(overlay=overlay, runtime=True)))
 
     def test_without_a_headset_json_there_is_no_runtime(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertFalse(stage1.takes_runtime(stage1.Spec(overlay=Path(tmp))))
+            self.assertFalse(recovery_ramdisk.takes_runtime(recovery_ramdisk.Spec(overlay=Path(tmp))))
 
     def test_the_runtime_has_its_init_and_inittab(self) -> None:
         for name in ("init", "etc/inittab", f"{contract.LIB[1:]}/overpressure-init", f"{contract.LIB[1:]}/svc"):

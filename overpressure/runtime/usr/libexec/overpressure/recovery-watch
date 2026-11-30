@@ -6,7 +6,7 @@
 . /usr/libexec/overpressure/recovery-policy.sh
 
 test_mode=0
-connect_limit=$(stage1_arg autoreboot 300)
+connect_limit=$(boot_arg autoreboot 300)
 test_limit=900
 if [ -s /etc/overpressure/test-run ]; then
 	test_mode=1

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Unlicense
 # A headset's read-only system on its super partition, made straight from the image root build-userspace.sh leaves:
-# no image file, no archive. As root in the headset's build host, from the maintenance system, whose installer
+# no image file, no archive. As root in the headset's build host, from overpressure's recovery, whose installer
 # (overpressure-install build) makes the partition writable for it and read-only again:
 #
 #   overpressure/build/build-system-image.sh HEADSET BUILD_ROOT DEVICE

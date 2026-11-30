@@ -451,7 +451,7 @@ overlay() {
     [[ "$(head -c 2 "$1")" == '#!' ]] && mode=0755
     install -D -o 0 -g 0 -m "$mode" "$1" "$2"
 }
-# overpressure's runtime shared with the maintenance system, at the same paths: its library (the installed system's
+# overpressure's runtime shared with overpressure's recovery, at the same paths: its library (the installed system's
 # preinit sources it), the recovery policy and the recovery deadline (docs/runtime.md), for a headset that takes
 # the runtime (RUNTIME, above).
 if [[ $RUNTIME == 1 ]]; then
@@ -569,7 +569,7 @@ in_t systemctl mask sddm.service dsp_service.service steamvr-program-ble.service
 # The session's user units for Frame hardware (the headset-view loopback camera; the
 # proximity microphone mute, which drives the Frame's codec's mixer: a headset's own does it) and
 # the sched_ext CPU scheduler (scx_lavd needs an option Valve's kernel configuration leaves out;
-# steamos-manager offers no scheduler interface here, and stage 1 already sets schedutil).
+# steamos-manager offers no scheduler interface here, and the recovery already sets schedutil).
 in_t systemctl --global mask steamvr-v4l2cam.service steamvr-proxmicmute.service steamos-scheduler.service
 # SteamVR's log forwarder (steamvr-logs) imports inotify_simple, which the Frame's
 # package installs for Python 3.12 only. The module is plain Python: the image's

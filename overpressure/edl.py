@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""A Qualcomm Android headset's adb and EDL steps (since 1.16): the executor's side of its maker's system and EDL mode.
+"""A Qualcomm Android headset's adb and EDL steps: the executor's side of its maker's system and EDL mode.
 
 Into EDL mode from the maker's system (adb), edl-ng sessions with the headset's loader (their output in a log),
 the device identified by its serial before anything is written, a stale session freed and entered afresh, the reset
@@ -174,7 +174,7 @@ class QualcommHeadset[S: DeviceSettings]:
 
         What the loader still sends is read first, then it restarts normally (qualcomm.unstick): its restart into a
         fresh EDL session is acknowledged but left undone after a session. What starts takes it to EDL mode again
-        (again_in_edl: the maker's system through adb; maintenance.QualcommMaintenance's also our own systems), where
+        (again_in_edl: the maker's system through adb; recovery.QualcommRecovery's also our own systems), where
         the first session names the serial. A device
         that takes no restart (no loader runs: its greeting has passed) needs the power button.
         """

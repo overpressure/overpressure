@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Unlicense
-# A headset's kernel from a checkout of overpressure/linux, by the values in its kernel.json (since 1.16): Image.gz,
+# A headset's kernel from a checkout of overpressure/linux, by the values in its kernel.json: Image.gz,
 # its device tree, config, version and build.json. overpressure/linux's CI and the kernel step (build-kernel-step.sh)
 # run it; a headset made before 1.16 has its own kernel/build-tree.sh, which sources build-kernel-tree.sh itself.
 #

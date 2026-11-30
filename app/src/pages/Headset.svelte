@@ -24,7 +24,7 @@
     maker: { icon: "cpu", tone: "info", words: (f) => [f.system || "Its own system", f.version].filter(Boolean).join(" ") },
     overpressure: { icon: "check", tone: "good", words: (f) => ["overpressure", f.version].filter(Boolean).join(" ") },
     bootloader: { icon: "terminal", tone: "warn", words: () => "In its bootloader" },
-    recovery: { icon: "restore", tone: "warn", words: () => "In its recovery" },
+    "maker-recovery": { icon: "restore", tone: "warn", words: (f) => `In ${f.system || "its maker's recovery"}` },
     edl: { icon: "alert", tone: "warn", words: () => "In emergency download mode" },
     unknown: { icon: "alert", tone: "bad", words: () => "Connected, but not readable" },
   };

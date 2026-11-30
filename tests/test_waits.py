@@ -74,7 +74,7 @@ class ReplugTests(unittest.TestCase):
 
         problem = "The headset's USB link is up on this computer (enp6s0f3u4), ...\n\nnmcli connection up x"
         self.assertEqual(
-            install.replug_until(ctx, "the maintenance system", 120, reach, link=lambda: problem), "answered"
+            install.replug_until(ctx, "overpressure's recovery", 120, reach, link=lambda: problem), "answered"
         )
         (ask,) = [c.args[0] for c in ctx.instruct_until.call_args_list]
         self.assertEqual((ask.id, ask.kind), ("usb-link", "action"))

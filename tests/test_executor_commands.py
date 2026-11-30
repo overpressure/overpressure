@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from overpressure import devcli, devicecli, edl, localconfig, maintenance
+from overpressure import devcli, devicecli, edl, localconfig, recovery
 
 
 class Clock:
@@ -43,7 +43,7 @@ class DevCommandsTests(unittest.TestCase):
         self.assertEqual(commands.main(["install", "--download-on-headset"]), 0)
         self.assertFalse(commands.client.install.call_args.kwargs["send_downloads"])
         # Each half on its own (1.17): the build into super, then the rest and its start.
-        for half in (maintenance.BUILD_ONLY, maintenance.START_ONLY):
+        for half in (recovery.BUILD_ONLY, recovery.START_ONLY):
             self.assertEqual(commands.main(["install", "--only", half]), 0)
             self.assertEqual(commands.client.install.call_args.kwargs["only"], half)
         self.assertEqual(commands.main(["restore", "--only", "data"]), 0)

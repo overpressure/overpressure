@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from overpressure import REPO, alpine, apksign, stage1
+from overpressure import REPO, alpine, apksign, recovery_ramdisk
 
 TEST_KEY_NAME = "pico4-test@example.invalid-00000001.rsa.pub"
 TEST_KEY_PEM = """\
@@ -223,7 +223,7 @@ class LoadIndexTest(unittest.TestCase):
         self.assertFalse(path.exists())
 
 
-SPEC = stage1.Spec(overlay=REPO)
+SPEC = recovery_ramdisk.Spec(overlay=REPO)
 REAL_CACHE = REPO / "cache" / SPEC.alpine_branch
 
 
@@ -234,7 +234,7 @@ class RealIndexTest(unittest.TestCase):
         paths = [REAL_CACHE / repo / SPEC.arch / "APKINDEX.tar.gz" for repo in SPEC.alpine_repos]
         paths = [p for p in paths if p.exists()]
         if not paths:
-            self.skipTest("no cached Alpine APKINDEX (run a stage-1 build first)")
+            self.skipTest("no cached Alpine APKINDEX (run a recovery build first)")
         for path in paths:
             raw = path.read_bytes()
             with self.subTest(path=str(path)):

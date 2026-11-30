@@ -188,7 +188,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(doctor.version_check(host, "fb", ["fastboot"], "headset", "get it").status, doctor.MISSING)
 
     def test_the_owners_view_shows_what_the_owner_must_have(self):
-        # Since 1.17: the installer downloads or records the rest itself; only development needs the build
+        # The installer downloads or records the rest itself; only development needs the build
         # container. overpressure doctor shows the owner's; --development every check.
         checks = doctor.run(Probe(), FakeHost())
         roles = {c.name: c.role for c in checks}

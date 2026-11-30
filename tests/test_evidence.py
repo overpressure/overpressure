@@ -108,7 +108,7 @@ class RunnerTests(unittest.TestCase):
 
 class Handler(BaseHTTPRequestHandler):
     bodies: ClassVar[dict[str, tuple[int, bytes]]] = {
-        "/ok": (200, b"stage 1"),
+        "/ok": (200, b"the recovery"),
         "/moved": (302, b""),
         "/big": (200, b"x" * 2048),
     }
@@ -136,7 +136,7 @@ class HttpTests(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def test_bounded_fetch_without_redirects(self):
-        self.assertEqual(evidence.http_get(self.base + "/ok", 5), b"stage 1")
+        self.assertEqual(evidence.http_get(self.base + "/ok", 5), b"the recovery")
         with self.assertRaises(OSError):  # urllib's HTTPError: the redirect is not followed
             evidence.http_get(self.base + "/moved", 5)
         with self.assertRaisesRegex(ValueError, "exceeds"):

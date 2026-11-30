@@ -61,7 +61,7 @@ function findTask(state: RunState, id: string): TaskState | undefined {
   return undefined;
 }
 
-/** The event's time (the engine's, seconds; since 1.16) as ms, else now. */
+/** The event's time (the engine's, seconds) as ms, else now. */
 function eventTime(event: { time?: number }): number {
   return typeof event.time === "number" ? event.time * 1000 : Date.now();
 }

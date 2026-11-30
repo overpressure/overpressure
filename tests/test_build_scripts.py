@@ -97,7 +97,7 @@ class UserspaceTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash"), "Linux")
     def test_the_runtime_follows_the_headsets_interface_unless_it_decides(self):
-        # As stage 1 (stage1.takes_runtime): on from 1.8 (headset.RUNTIME_SINCE), RUNTIME in build.sh decides.
+        # As the recovery's (recovery_ramdisk.takes_runtime, headset.RUNTIME_SINCE): RUNTIME in build.sh decides.
         start = BUILD.index("if [[ -z $RUNTIME ]]; then")
         end = BUILD.index("\n", BUILD.index("[[ $RUNTIME == [01] ]]"))
         self.assertEqual(headset.RUNTIME_SINCE, (1, 8))

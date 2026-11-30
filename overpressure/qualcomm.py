@@ -105,7 +105,7 @@ def usb_ids(
     command: Callable[[list[str], float], str] = run,
     sysfs: Path = Path("/sys/bus/usb/devices"),
 ) -> list[tuple[int, int]]:
-    """Return the vendor and product of each USB device in this system's own listing (since interface 1.12).
+    """Return the vendor and product of each USB device in this system's own listing.
 
     For a look without pyusb: PowerShell's Get-PnpDevice on Windows (devices, not their interfaces), ioreg on
     macOS, sysfs on Linux, in one call each. Enumeration only: no device is opened.
@@ -203,7 +203,7 @@ def skipped(*, include_userdata: bool) -> list[str]:
 def backup_commands(args: argparse.Namespace, done: dict[int, list[str]] | None = None) -> list[list[str]]:
     """Return the EDL command lines of a full backup (ARGS as edl_command's, with the backup's).
 
-    @p done (since interface 1.5) names, per LUN, the partitions a stopped edl-ng backup already read whole
+    @p done names, per LUN, the partitions a stopped edl-ng backup already read whole
     (dumped()): they are skipped as well, so that the backup goes on from where it stopped.
     """
     skip = skipped(include_userdata=args.include_userdata)
@@ -236,7 +236,7 @@ UNFINISHED = "unfinished.json"
 
 
 def unfinished(folder: Path) -> dict | None:
-    """Return the identity whose unfinished backup @p folder holds, None for anything else (since 1.5)."""
+    """Return the identity whose unfinished backup @p folder holds, None for anything else."""
     if (folder / "manifest.json").exists():
         return None
     try:
@@ -248,7 +248,7 @@ def unfinished(folder: Path) -> dict | None:
 
 
 def dumped(folder: Path, lun: int) -> list[str]:
-    """Return the partitions of @p lun a stopped edl-ng backup in @p folder read whole (since 1.5).
+    """Return the partitions of @p lun a stopped edl-ng backup in @p folder read whole.
 
     edl-ng writes a LUN's rawprogram map before it reads any partition, and deletes the file of a read that
     fails: a partition counts as read when its file has the map's size. Without the map, none does.
@@ -356,7 +356,7 @@ def capture_backup(  # noqa: PLR0913  # the backup's folder, commands and identi
     @p commands are backup_commands' (with @p backend, @p luns and @p include_userdata as they
     were made); @p runner runs each, its output going to edl.log. No manifest is written unless
     the dump is complete: edl-ng's files against its rawprogram maps, an image of every @p required
-    partition, the GPT and rawprogram metadata, and userdata when asked for. With @p resume (since 1.5)
+    partition, the GPT and rawprogram metadata, and userdata when asked for. With @p resume
     the folder may hold this identity's unfinished backup (unfinished()), which goes on: the commands then skip
     what it holds (backup_commands' done). A complete backup, or another headset's, is never written to.
     """
@@ -504,7 +504,7 @@ LINK_LOST = (
 
 
 def link_lost(output: str) -> bool:
-    """Tell whether edl-ng's @p output says the link broke mid-session (since 1.5): a timeout or a garbled reply."""
+    """Tell whether edl-ng's @p output says the link broke mid-session: a timeout or a garbled reply."""
     return _LINK_LOST.search(output) is not None
 
 
@@ -533,7 +533,7 @@ def unanswered(output: str) -> bool:
 
 
 #: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial
-#: ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session (since interface 1.12).
+#: ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session.
 HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"
 
 
@@ -833,7 +833,7 @@ def partition_size(backup: Path, label: str) -> int:
 # -- a whole backup written back over EDL ----------------------------------------------------------
 #: The partitions a write-back zeroes at their start instead of writing them from the backup, as an Android
 #: restore leaves them: the system makes its data anew. userdata is not in a backup; metadata belongs to the
-#: data that is gone (since interface 1.10).
+#: data that is gone.
 WIPED = ("userdata", "metadata")
 #: How much of a WIPED partition's start is zeroed (all of a smaller one).
 WIPE_BYTES = 64 << 20
@@ -841,7 +841,7 @@ WIPE_BYTES = 64 << 20
 
 @dataclass(frozen=True)
 class Write:
-    """One write of a backup's write-back: an image at a start sector of a LUN (since interface 1.10).
+    """One write of a backup's write-back: an image at a start sector of a LUN.
 
     @p image is a file of the backup, or None for @p sectors sectors of zeros (a WIPED partition's start).
     """
@@ -868,7 +868,7 @@ def backup_lun_sectors(folder: Path, lun: int) -> int:
     """Return a backup LUN's size in sectors from its primary GPT: the backup header's position, plus one.
 
     The LUN the backup was read from had this size; a LUN of another size cannot take its backup GPT, nor
-    the partitions as they lie (since interface 1.10).
+    the partitions as they lie.
     """
     primary = next((row for row in _rows(folder, lun) if row.get("label") == "PrimaryGPT"), None)
     if primary is None:
@@ -894,7 +894,7 @@ def write_back_plan(folder: Path, manifest: dict) -> list[Write]:
 
     Every partition the backup holds goes back from its image, the GPTs and the boot chain included; the
     WIPED ones get zeros at their start instead, and the others a backup leaves out (NOT_KEPT) are not
-    written. Each write lies inside its LUN, and each image has its partition's size (since interface 1.10).
+    written. Each write lies inside its LUN, and each image has its partition's size.
     """
     files = manifest["files"]
     plan = []
@@ -925,7 +925,7 @@ def write_back_plan(folder: Path, manifest: dict) -> list[Write]:
 def storage_sectors(output: str) -> dict[int, int]:
     """Return each LUN's size in sectors as the loader reports it (getstorageinfo) in edl-ng's debug output.
 
-    These are the LUNs' own sizes, which do not depend on their partition tables (since interface 1.10).
+    These are the LUNs' own sizes, which do not depend on their partition tables.
     """
     found: dict[int, int] = {}
     total = None
@@ -942,7 +942,7 @@ def storage_sectors(output: str) -> dict[int, int]:
 
 
 def check_storage(backup: dict[int, int], device: dict[int, int]) -> None:
-    """Refuse a device whose LUNs differ from the backup's in number or size (since interface 1.10)."""
+    """Refuse a device whose LUNs differ from the backup's in number or size."""
     if set(backup) != set(device):
         msg = f"the headset has the LUNs {sorted(device)}, the backup {sorted(backup)}: nothing was written"
         raise ValueError(msg)
@@ -976,7 +976,7 @@ def write_back(
     """Write @p plan through edl-ng (write-sector), each write read back into @p work and compared before the next.
 
     A write that reads back other bytes raises, the device left in EDL mode with everything before it
-    written. Progress lines count the bytes (since interface 1.10).
+    written. Progress lines count the bytes.
     """
     work.mkdir(parents=True, exist_ok=True)
     readback, zeros = work / "readback.bin", work / "zeros.bin"

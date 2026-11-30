@@ -19,7 +19,7 @@ line on stdout, answers to its asks one per line on stdin, for the window; witho
 the same as text for a terminal, its asks through input() and getpass(). --plan only shows the
 plan and what is done; --restart STAGE forgets what was done from that stage on.
 
-The owner answers a workflow's questions before it starts (Headset.questions, since interface 1.15): with
+The owner answers a workflow's questions before it starts (Headset.questions): with
 --early the first line on stdin is {"early": {ASK_ID: {"accepted": ..., "values": {...}}}}, and an ask
 with such an answer is not asked again (once: an answer a task refuses is asked anew). A step the owner
 does with the headset mid-run, whose end the headset shows (a reset, a replug), is an instruction the
@@ -102,10 +102,10 @@ class Field:
     label: str
     secret: bool = False  #: masked when typed, never written anywhere
     optional: bool = False
-    #: The owner's setting that fills it in and keeps it for later (since 1.15): wifi_ssid, wifi_password (kept
+    #: The owner's setting that fills it in and keeps it for later: wifi_ssid, wifi_password (kept
     #: protected) or ssh_public_key (the key's line); empty: none.
     setting: str = ""
-    #: A yes or no, shown as a checkbox (since 1.16): its answer is "1" when ticked, else "". Always optional.
+    #: A yes or no, shown as a checkbox: its answer is "1" when ticked, else "". Always optional.
     choice: bool = False
 
 
@@ -121,7 +121,7 @@ class Ask:
     accept: str = ""  #: the accepting button; empty: "Done" for an action, "Continue" otherwise
     decline: str = "Cancel"
     #: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first
-    #: person ("I agree that my headset and everything on it is erased."). Empty: the app words it (since 1.15).
+    #: person ("I agree that my headset and everything on it is erased."). Empty: the app words it.
     consent: str = ""
 
     def event(self) -> dict:
@@ -214,7 +214,7 @@ class StopClock:
 
 @dataclass(frozen=True)
 class Part:
-    """A part of a task the owner sees on its own, in its order (since 1.16): its title and how long it takes."""
+    """A part of a task the owner sees on its own, in its order: its title and how long it takes."""
 
     title: str
     estimate: str = ""  #: in words, as a task's: its share of the task's bar
@@ -231,10 +231,10 @@ class Task:
     writes: bool = False  #: writes to the headset: its children are never killed midway
     done: Callable[[Context], bool] | None = None  #: True: its result is there, no run needed
     where: str = ""  #: after a failure: the headset's state and what to do next
-    #: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one
+    #: Its parts, in order: the window shows them, one bar across them. The task tells which one
     #: begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
     parts: tuple[Part, ...] = ()
-    #: Listed in the plan (since 1.17). False for a task that only takes an answer the window asks before the
+    #: Listed in the plan. False for a task that only takes an answer the window asks before the
     #: start (a consent, a form, a plug-in): it runs in its place, asks there when nothing answered it early, and
     #: its notes and asks still show; its row and its progress do not.
     shown: bool = True
@@ -335,7 +335,7 @@ class JsonUI:
             self.stop()
 
     def emit(self, event: dict) -> None:
-        """Write @p event as one line with its time (seconds, since 1.16); a closed stdout stops the run."""
+        """Write @p event as one line with its time (seconds); a closed stdout stops the run."""
         try:
             self.out.write(json.dumps({**event, "time": round(time.time(), 3)}) + "\n")
             self.out.flush()
@@ -651,7 +651,7 @@ class Context:
         self.engine.emit(event)
 
     def begin_part(self, index: int, text: str = "") -> None:
-        """Begin the task's part @p index (from 0, Task.parts; since 1.16): the earlier ones are done."""
+        """Begin the task's part @p index (from 0, Task.parts): the earlier ones are done."""
         if self.task.parts:
             self.part = max(0, min(index, len(self.task.parts) - 1))
             self.engine.write_log(self.task, f"part {self.part + 1}: {self.task.parts[self.part].title}")
@@ -740,7 +740,7 @@ class Context:
         return chosen
 
     def instruct_until[T](self, ask: Ask, what: str, seconds: float, operation: Callable[[], T]) -> T:
-        """Show @p ask's instruction and wait until @p operation returns, as process.until does (since 1.15).
+        """Show @p ask's instruction and wait until @p operation returns, as process.until does.
 
         The owner does something with the headset whose end it shows (a reset, a replug): nothing to answer,
         the run goes on by itself. A stop ends the wait; @p seconds passing raises as process.until does.
@@ -828,7 +828,7 @@ class Context:
         return self.engine.status(task) in COMPLETE
 
 
-# -- waits for the headset in a new USB mode (since interface 1.6) ---------------------------------
+# -- waits for the headset in a new USB mode ---------------------------------
 def replug(what: str, seconds: float) -> Ask:
     """Return the ask after a wait for @p what that ran out after @p seconds: plug the headset in again."""
     return Ask(
@@ -867,7 +867,7 @@ def replug_until[T](  # noqa: PLR0913  # the wait, and what the headset is on US
     The log says what the USB bus holds of the headset's @p modes (Linux). A USB link that is up without the
     headset's address (Linux: another NetworkManager profile took it; @p link tells, usblink.problem with the
     headset's gadget) shows its fix instead: a replug would not help. Each is an instruction the run waits out by
-    itself (since 1.15: before, an ask to answer); a Final error ends the wait at once, a stop ends it too.
+    itself; a Final error ends the wait at once, a stop ends it too.
     """
     instruction: Ask | None = None
     while True:

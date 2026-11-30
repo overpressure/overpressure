@@ -10,14 +10,14 @@
 
 # With Qualcomm download mode enabled (stock), a kernel panic leaves the
 # headset in crash-dump mode (USB 05c6:900e) until someone holds the power
-# button. Rebooting instead keeps every stage-1 deadline effective: the flashed image
+# button. Rebooting instead keeps every recovery deadline effective: the flashed image
 # comes back and returns to fastboot. overpressure.ramdump=1 keeps it.
 dload=/sys/module/msm_poweroff/parameters/download_mode
-if [ "$(stage1_arg ramdump 0)" != 1 ] && [ -e "$dload" ]; then
+if [ "$(boot_arg ramdump 0)" != 1 ] && [ -e "$dload" ]; then
 	write 0 "$dload" && log "crash-dump mode disabled: a kernel panic reboots"
 fi
 
-gov=$(stage1_arg cpugov schedutil)
+gov=$(boot_arg cpugov schedutil)
 if [ "$gov" != keep ]; then
 	for p in /sys/devices/system/cpu/cpufreq/policy*; do
 		[ -e "$p/scaling_governor" ] || continue
@@ -30,8 +30,8 @@ if [ "$gov" != keep ]; then
 fi
 
 lpm=/sys/module/lpm_levels/parameters/sleep_disabled
-if [ "$(stage1_arg lpm 1)" = 1 ] && [ -e "$lpm" ]; then
-	sleep "$(stage1_arg lpm_delay 30)"
+if [ "$(boot_arg lpm 1)" = 1 ] && [ -e "$lpm" ]; then
+	sleep "$(boot_arg lpm_delay 30)"
 	write N "$lpm" && log "CPU low-power idle states enabled"
 fi
 exit 0

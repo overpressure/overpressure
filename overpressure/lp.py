@@ -152,7 +152,7 @@ class LogicalPartition(io.RawIOBase):
         return done
 
 
-# -- writing a new super's metadata (since interface 1.12) -------------------------------------------------------
+# -- writing a new super's metadata -------------------------------------------------------
 GEOMETRY = struct.Struct("<II32sIII")  # magic, struct size, checksum, metadata maximum size, slots, logical block
 GROUP = struct.Struct("<36sIQ")  # name, flags, maximum size
 BLOCK_DEVICE = struct.Struct("<QIIQ36sI")  # first logical sector, alignment, its offset, size, name, flags

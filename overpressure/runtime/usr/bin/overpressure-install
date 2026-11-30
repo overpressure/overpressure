@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# Install the Linux system on the headset, from the maintenance system in recovery: the device side of
-# overpressure's install (overpressure/maintenance.py is the PC's). The only partitions it writes:
+# Install the Linux system on the headset, from overpressure's recovery in recovery: the device side of
+# overpressure's install (overpressure/recovery.py is the PC's). The only partitions it writes:
 #
 #   overpressure-install write NAME --size BYTES --bytes N --sha256 HEX < IMAGE
 #       write an image to the start of NAME, one of OP_WRITE_PARTS (boot: the installed boot image). The
@@ -32,8 +32,8 @@
 #       zero the first 64 MiB of NAME, one of OP_WIPE_PARTS, the way back to the stock system: its fstab
 #       formats them anew on its next boot
 #   overpressure-install bootmode recovery|normal
-#       the bootloader message in misc: "boot-recovery" keeps every boot in this maintenance
-#       system, as a bootloader's "fastboot reboot recovery" sets it; "normal" clears it (all zero),
+#       the bootloader message in misc: "boot-recovery" keeps every boot in overpressure's
+#       recovery, as a bootloader's "fastboot reboot recovery" sets it; "normal" clears it (all zero),
 #       so the next boot starts boot's image
 #   overpressure-install hash NAME BYTES
 #       the SHA-256 of the partition's first BYTES (read-only: whether it holds an image)
@@ -163,7 +163,7 @@ format_data() {
 	command -v mkfs.ext4 >/dev/null || die "mkfs.ext4 missing from this image"
 	writable "$dev"
 	log "install: formatting $OP_DATA_PART ($dev) as $OP_DATA_LABEL"
-	# e2fsprogs >= 1.47 enables features an older kernel, under this maintenance system, cannot mount.
+	# e2fsprogs >= 1.47 enables features an older kernel, under this recovery, cannot mount.
 	mkfs.ext4 -q -F -L "$OP_DATA_LABEL" -O ^orphan_file,^metadata_csum_seed "$dev"
 	local rc=$?
 	sync
@@ -286,16 +286,16 @@ build() {
 		shift
 	done
 	[ -n "$size" ] && [ -n "$epoch" ] && [ -n "$commit" ] || die "build needs --size, --epoch and --commit"
-	[ -n "$OP_HEADSET_DIR" ] || die "this maintenance system names no OP_HEADSET_DIR to build"
+	[ -n "$OP_HEADSET_DIR" ] || die "this recovery names no OP_HEADSET_DIR to build"
 	case "$epoch$now" in *[!0-9]*) die "--epoch and --now take seconds" ;; esac
 	case "$commit" in *[!A-Za-z0-9._-]*) die "the commit may hold letters, digits, dots, dashes" ;; esac
 	case "$proxy" in '' | socks5h://127.0.0.1:[0-9]*) ;; *) die "--proxy takes socks5h://127.0.0.1:PORT" ;; esac
 	command -v curl >/dev/null && tar --version 2>/dev/null | grep -q GNU ||
-		die "curl or GNU tar missing from this image (rebuild the maintenance system)"
+		die "curl or GNU tar missing from this image (rebuild overpressure's recovery)"
 	dev=$(data_dev "$size")
 	if [ -n "$system_size" ]; then
 		one_of "$OP_SYSTEM_PART" "$OP_WRITE_PARTS" || die "build refuses $OP_SYSTEM_PART ($OP_WRITE_PARTS only)"
-		command -v e2fsck >/dev/null || die "e2fsck missing from this image (rebuild the maintenance system)"
+		command -v e2fsck >/dev/null || die "e2fsck missing from this image (rebuild overpressure's recovery)"
 		sys=$(partition "$OP_SYSTEM_PART" "$system_size")
 	fi
 	# This system starts in 1970 (no network time): HTTPS needs the PC's clock. Only the system time.
