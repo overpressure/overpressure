@@ -46,12 +46,14 @@ attrs() {
 
 step "system"
 run system.txt uname -a
-run system.txt cat /proc/version /proc/cmdline
+run system.txt cat /proc/version
+# The command line carries the serial number (androidboot.serialno): masked, so the report can be shared.
+run system.txt sed -E 's/(serialno|serial)=[^ ]*/\1=<serial>/g' /proc/cmdline
 run system.txt cat /etc/overpressure/build-info
 run system.txt free -m
 run system.txt cat /proc/meminfo
 run system.txt uptime
-attrs system.txt "/sys/devices/soc0" machine family soc_id revision serial_number hw_platform platform_subtype platform_version foundry_id pmic_model chip_family raw_device_family
+attrs system.txt "/sys/devices/soc0" machine family soc_id revision hw_platform platform_subtype platform_version foundry_id pmic_model chip_family raw_device_family
 cp /proc/config.gz "$OUT/kernel-config.gz" 2>/dev/null
 
 step "cpu"
