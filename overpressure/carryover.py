@@ -142,7 +142,7 @@ def _record(root: Path, data: dict) -> None:
     """Write ROOT's decision about an earlier folder."""
     path = root / RECORD
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as out:  # write_text takes newline= from Python 3.10 on
+    with path.open("w", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps(data, indent=1) + "\n")
 
 

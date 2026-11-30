@@ -172,10 +172,10 @@ class QualcommHeadset[S: DeviceSettings]:
     def free_edl(self, log: str) -> None:
         """Free the EDL device's loader and enter EDL mode afresh from what starts; nothing is written to storage.
 
-        What the loader still sends is read first, then it restarts normally (qualcomm.unstick, overpressure 1.12;
-        before, the restart alone): its restart into a fresh EDL session is acknowledged but left undone after a
-        session. What starts takes it to EDL mode again (again_in_edl: the maker's system through adb;
-        maintenance.QualcommMaintenance's also our own systems), where the first session names the serial. A device
+        What the loader still sends is read first, then it restarts normally (qualcomm.unstick): its restart into a
+        fresh EDL session is acknowledged but left undone after a session. What starts takes it to EDL mode again
+        (again_in_edl: the maker's system through adb; maintenance.QualcommMaintenance's also our own systems), where
+        the first session names the serial. A device
         that takes no restart (no loader runs: its greeting has passed) needs the power button.
         """
         program, loader = self.s.edl_program(), self.s.path("loader")
@@ -183,20 +183,16 @@ class QualcommHeadset[S: DeviceSettings]:
         def runner(argv: list[str | Path], timeout: float) -> str:
             return self.run(argv, timeout, log=self.folder / f"{log}.log")
 
-        unstick = getattr(qualcomm, "unstick", None)
         try:
-            if unstick is None:
-                runner(qualcomm.reboot_argv(program, loader), 60)
-            else:
-                read = unstick(
-                    program,
-                    loader,
-                    runner,
-                    self.clock,
-                    **({"read": self.stale_reader} if self.stale_reader is not None else {}),
-                )
-                if read:
-                    print(f"   read {read} bytes the loader still sent", flush=True)
+            read = qualcomm.unstick(
+                program,
+                loader,
+                runner,
+                self.clock,
+                read=self.stale_reader,
+            )
+            if read:
+                print(f"   read {read} bytes the loader still sent", flush=True)
         except RuntimeError as exc:
             msg = f"{qualcomm.NO_ANSWER} Nothing was written to it. {self.EDL_RESTART}"
             raise RuntimeError(msg) from exc

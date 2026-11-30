@@ -186,7 +186,7 @@ class Download:
             catalogue.add(
                 self.codename, channel=self.channel, version=self.wanted, branch=self.branch, root=self.root, log=log
             )
-        except (LookupError, RuntimeError, ValueError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001  # any end must reach the job (a bad zip too), or the server stays busy
             log(f"error: {exc or type(exc).__name__}")
             self.items.put(("exit", 1))
             return
@@ -238,7 +238,7 @@ class CarryJob:
     def _run(self) -> None:
         try:
             brought = carryover.carry(self.old, self.root, say=lambda _line: None, report=self._report)
-        except (ValueError, OSError) as exc:
+        except Exception as exc:  # noqa: BLE001  # any end must reach the job, or the server stays busy
             self.items.put(("line", f"error: {exc or type(exc).__name__}"))
             self.items.put(("exit", 1))
             return
@@ -465,7 +465,7 @@ class Server:
         path = self.root / STATE
         path.parent.mkdir(parents=True, exist_ok=True)
         state = {"disclaimer_seen": settings["disclaimer_seen"]}
-        with path.open("w", encoding="utf-8", newline="\n") as stream:  # 3.9: no write_text(newline=)
+        with path.open("w", encoding="utf-8", newline="\n") as stream:
             stream.write(json.dumps(state, indent=1) + "\n")
 
     def disclaimer_due(self) -> bool:

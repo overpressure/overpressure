@@ -184,7 +184,6 @@ export function overall(state: RunState): Overall {
   return { fraction, stage, task };
 }
 
-/** How long what is left takes, by the plan's estimates: seconds, and whether a task without one makes it more. */
 /** The time left, from the plan's estimates. */
 export interface Left {
   seconds: number;
@@ -224,7 +223,6 @@ export function when(at: string, now: Date = new Date()): string {
   return `on ${date} at ${time}`;
 }
 
-/** A time in words: "under a minute", "about 6 min", "about 1 h 20 min"; "" for nothing known. */
 /** How long a run has been going, as a clock: "4:07", "1:02:33". */
 export function elapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -234,6 +232,7 @@ export function elapsed(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
+/** A time in words: "under a minute", "about 6 min", "about 1 h 20 min"; "" for nothing known. */
 export function duration(left: Left): string {
   const { seconds } = left;
   if (seconds <= 0) return "";

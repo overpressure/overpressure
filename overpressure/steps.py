@@ -221,8 +221,8 @@ class StepProcess:
         def work() -> None:
             try:
                 code = runner.run(argv, lambda line: self.items.put(("line", line)), started)
-            except OSError as exc:
-                self.items.put(("line", f"error: {exc}"))
+            except Exception as exc:  # noqa: BLE001  # any end must reach the job, or the server stays busy
+                self.items.put(("line", f"error: {exc or type(exc).__name__}"))
                 code = -1
             with self.lock:
                 if self.proc is not None and self.proc.stdout is not None:
@@ -232,7 +232,7 @@ class StepProcess:
         threading.Thread(target=work, daemon=True).start()
 
     def stop(self) -> None:
-        """End the running program; a build's container with it (runner.stop, off the window's thread)."""
+        """End the running program; a build's container with it (runner.stop, off the server's thread)."""
         with self.lock:
             self.stopping = True
             proc = self.proc if self.proc is not None and self.proc.poll() is None else None
@@ -286,10 +286,27 @@ def demo_checks(_headset: Headset | None) -> list[doctor.Check]:
     """Return --demo's checks: one of each status, nothing is looked at."""
     return [
         doctor.Check("Python", "everything", doctor.OK, "3.12.15"),
-        doctor.Check("Tk", "the window", doctor.OK, "Tk 8.6"),
         doctor.Check("ssh", doctor.HEADSET, doctor.OK, "/usr/bin/ssh"),
-        doctor.Check(".env", doctor.HEADSET, doctor.MISSING, "no .env", "copy .env.example to .env"),
-        doctor.Check("adb", doctor.HEADSET, doctor.OK, "Android Debug Bridge version 1.0.41"),
-        doctor.Check("clang and lld", "the userspace build", doctor.WARNING, "none: packages compile under QEMU"),
-        doctor.Check("NCM Python and UsbDk", "the USB network link on Windows", doctor.OPTIONAL, "not needed here"),
+        doctor.Check(
+            "USB access to the headset",
+            doctor.HEADSET,
+            doctor.MISSING,
+            "no udev rule lets you use it in fastboot mode",
+            "sudo pacman -S android-udev, then sudo udevadm trigger",
+        ),
+        doctor.Check("adb", doctor.HEADSET, doctor.OK, "Android Debug Bridge version 1.0.41", role=doctor.INSTALLER),
+        doctor.Check(
+            "build container memory",
+            doctor.BUILDS,
+            doctor.WARNING,
+            "5.6 GiB: the userspace build runs fewer jobs and takes much longer",
+            role=doctor.DEVELOPMENT,
+        ),
+        doctor.Check(
+            "NCM Python and UsbDk",
+            "the USB network link on Windows",
+            doctor.OPTIONAL,
+            "not needed here",
+            role=doctor.DEVELOPMENT,
+        ),
     ]

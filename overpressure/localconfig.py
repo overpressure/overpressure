@@ -229,7 +229,7 @@ def _write_json(path: Path, data: Mapping[str, object]) -> None:
     """Write DATA to PATH whole: a half-written file is never read."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
-    with part.open("w", encoding="utf-8", newline="\n") as stream:  # 3.9: no write_text(newline=)
+    with part.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(data, indent=1, sort_keys=True) + "\n")
     part.replace(path)
 

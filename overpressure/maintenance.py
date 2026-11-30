@@ -108,7 +108,9 @@ EDL_NOT_REACHED = (
 LINK_RETRY_SECONDS = 60
 #: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
 SYSTEM_PART = "super"
-#: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts).
+#: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts; the
+#: window shows it as one task since 1.17; a headset may run the halves as tasks of their own: BUILD_ONLY and
+#: START_ONLY).
 SEND, BUILD, START = 1, 2, 3
 #: An install's halves (install's only; since 1.17): the system built into super, then the rest and its start.
 BUILD_ONLY, START_ONLY = "build", "start"

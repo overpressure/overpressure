@@ -420,7 +420,7 @@ status() {
 	local cmd label
 	cmd=$(head -c 32 "/dev/block/by-name/$OP_MISC_PART" 2>/dev/null | tr -d '\000')
 	echo "bootmode: ${cmd:-normal}"
-	label=$(ext_label /dev/block/by-name/super 2>/dev/null)
+	label=$(ext_label "/dev/block/by-name/$OP_SYSTEM_PART" 2>/dev/null)
 	echo "system: ${label:-none}"
 	label=$(ext_label "/dev/block/by-name/$OP_DATA_PART" 2>/dev/null)
 	echo "data: ${label:-none}"

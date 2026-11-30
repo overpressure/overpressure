@@ -143,7 +143,9 @@ fn stop_engine(engine: &Engine) {
 }
 
 /// Install the app's update the engine found (`app_update`): its manifest and its version (semver). The engine
-/// ends before the install, the app restarts with the new version; an error leaves everything as it was.
+/// ends before the install, the app restarts with the new version. An error before the install (the check, the
+/// download, the signature) leaves everything as it was; one in the install leaves the engine ended, which the
+/// window says, asking for a restart of the app (the version installed so far).
 #[tauri::command]
 async fn install_update(app: AppHandle, manifest: String, version: String) -> Result<(), String> {
     let handle = app.clone();
