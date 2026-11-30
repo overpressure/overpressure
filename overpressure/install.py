@@ -234,6 +234,10 @@ class Task:
     #: Its parts, in order (since 1.16): the window shows them, one bar across them. The task tells which one
     #: begins (ctx.begin_part, or its program's progress.begin line); its progress then fills that part.
     parts: tuple[Part, ...] = ()
+    #: Listed in the plan (since 1.17). False for a task that only takes an answer the window asks before the
+    #: start (a consent, a form, a plug-in): it runs in its place, asks there when nothing answered it early, and
+    #: its notes and asks still show; its row and its progress do not.
+    shown: bool = True
 
 
 def part_spans(parts: Sequence[Part]) -> list[tuple[float, float]]:
@@ -923,6 +927,7 @@ class Engine:
         check_plan(stages)
         self.info = info
         self.stages = tuple(stages)
+        self.hidden = {t.id for s in self.stages for t in s.tasks if not t.shown}
         self.ui = ui
         self.root = root
         self.workflow = workflow
@@ -969,6 +974,7 @@ class Engine:
                             ],
                         }
                         for t in stage.tasks
+                        if t.shown
                     ],
                 }
                 for stage in self.stages
@@ -1049,7 +1055,9 @@ class Engine:
             raise Failed(msg)
 
     def emit(self, event: dict) -> None:
-        """Hand @p event to the UI."""
+        """Hand @p event to the UI; a hidden task's status and progress stay in its log (Task.shown)."""
+        if event.get("event") in ("task", "progress") and event.get("task") in self.hidden:
+            return
         self.ui.emit(event)
 
     def write_log(self, task: Task, text: str) -> None:

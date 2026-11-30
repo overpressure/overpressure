@@ -110,6 +110,8 @@ LINK_RETRY_SECONDS = 60
 SYSTEM_PART = "super"
 #: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts).
 SEND, BUILD, START = 1, 2, 3
+#: An install's halves (install's only; since 1.17): the system built into super, then the rest and its start.
+BUILD_ONLY, START_ONLY = "build", "start"
 
 
 @dataclass(frozen=True)
@@ -813,6 +815,21 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             )
             raise RuntimeError(msg)
 
+    def half_inputs(self, boot: Path, only: str) -> None:
+        """Check what install's half @p only needs before anything is written (the whole: install_inputs)."""
+        if only not in ("", BUILD_ONLY, START_ONLY):
+            msg = f"no install half {only!r} (only {BUILD_ONLY} or {START_ONLY})"
+            raise ValueError(msg)
+        if only != START_ONLY:
+            self.install_inputs(boot)
+            return
+        if not boot.is_file():
+            msg = f"missing {boot}: run overpressure dev boot-image"
+            raise ValueError(msg)
+        if not (self.work / INSTALLED).is_file():
+            msg = "no system built on the headset yet: build it first (overpressure dev install --only build)"
+            raise RuntimeError(msg)
+
     def format_userdata(self, *, always: bool) -> None:
         """Format userdata from the maintenance stage 1 when it holds no data yet, or @p always."""
         status = self.ssh(f"{self.profile.installer} status", 30)
@@ -831,6 +848,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         boot: Path | None = None,
         packages: Path | None = None,
         send_downloads: bool = True,
+        only: str = "",
     ) -> None:
         """Install from the maintenance stage 1, then start the installed system.
 
@@ -839,7 +857,9 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         boot image goes to boot, and the enrolled keys, the install ID and the stock system's files onto the data
         partition. @p boot replaces the boot image; @p packages, a checkout of overpressure/packages, gives the
         build its changed recipes. @p send_downloads (since 1.16): False sends none of this PC's downloads, and the
-        headset downloads everything itself, through this PC's connection.
+        headset downloads everything itself, through this PC's connection. @p only (since 1.17) runs one half:
+        BUILD_ONLY ends once the system is in super, START_ONLY goes on from such a build (the boot image, the keys,
+        the stock system's files, the start), each a task of the installer's own.
         """
         if packages is not None and not (packages / "headsets" / self.profile.codename / "layers").is_file():
             msg = f"{packages} is no checkout of overpressure/packages"
@@ -847,7 +867,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         boot = boot or self.work.parent / "kernel/valve-boot.img"
         # The stock system's files first, before a build or a write: a backup they cannot be read from changes nothing.
         stock = self.prepare_stock()
-        self.install_inputs(boot)
+        self.half_inputs(boot, only)
         # A repeat after an install that got as far as starting the system: back into stage 1 first.
         if self.in_fastboot():
             print("the headset is in fastboot: into the maintenance system to repeat the install", flush=True)
@@ -860,15 +880,10 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             raise RuntimeError(msg)
         self.check_before_install()
         self.check_battery()
-        # The build lives on the data partition: formatted first when it holds no data (or when asked).
-        self.format_userdata(always=format_data)
-        # From here on the stock system is gone until a restore writes it back.
-        built = self.build_on_headset(packages=packages, send_downloads=send_downloads)
-        (self.work / INSTALLED).write_text(
-            json.dumps({"build": built["build"], "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")})
-            + "\n",
-            encoding="utf-8",
-        )
+        if only != START_ONLY:
+            self.build_system(format_data=format_data, packages=packages, send_downloads=send_downloads)
+            if only == BUILD_ONLY:
+                return
         progress.begin(START, "writing the boot image")
         meter = progress.Meter(
             boot.stat().st_size, lambda done, total: f"writing boot: {progress.mib(done, total)}", end=0.3
@@ -882,6 +897,18 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         self.normal()
         progress.say("removing the build's files", 0.9)
         self.remove_build()
+
+    def build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None:
+        """Build the system on the headset into super and record it (INSTALLED): the install's first half."""
+        # The build lives on the data partition: formatted first when it holds no data (or when asked).
+        self.format_userdata(always=format_data)
+        # From here on the stock system is gone until a restore writes it back.
+        built = self.build_on_headset(packages=packages, send_downloads=send_downloads)
+        (self.work / INSTALLED).write_text(
+            json.dumps({"build": built["build"], "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")})
+            + "\n",
+            encoding="utf-8",
+        )
 
     def remove_build(self) -> None:
         """Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.

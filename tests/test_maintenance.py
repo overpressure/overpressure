@@ -846,6 +846,28 @@ class InstallTests(HeadsetFixture):
         self.assertIn("fake-install keys --size 4096 --id dev-loop", steps[4])
         self.assertEqual(json.loads((fake.work / maintenance.INSTALLED).read_text())["build"], "b" * 64)
 
+    def test_install_in_two_halves_writes_what_the_whole_does(self):
+        # 1.17: the build into super, then the rest and its start, each a task of the installer's own.
+        fake = self.install_setup()
+        with self.assertRaisesRegex(RuntimeError, "build it first"):
+            fake.install(only=maintenance.START_ONLY)  # nothing built yet: nothing written
+        self.assertFalse(self.writes(fake))
+        fake.install(only=maintenance.BUILD_ONLY)
+        built = [s.split("; ")[-1].split(" --")[0] for s in self.writes(fake)]
+        self.assertEqual(built[-1], "fake-install build")
+        self.assertTrue((fake.work / maintenance.INSTALLED).is_file())
+        fake.install(only=maintenance.START_ONLY)
+        started = [s.split("; ")[-1].split(" --")[0] for s in self.writes(fake)][len(built) :]
+        self.assertNotIn("fake-install build", started)
+        whole = self.install_setup()
+        whole.install()
+        expected = [s.split("; ")[-1].split(" --")[0] for s in self.writes(whole)]
+        self.assertEqual(
+            [s for s in started if s != "fake-install status"], expected[expected.index("fake-install write boot") :]
+        )
+        with self.assertRaisesRegex(ValueError, "no install half"):
+            fake.install(only="both")
+
     def test_install_reads_the_stock_files_before_anything_is_written(self):
         # A backup whose stock files cannot be read fails before boot and super, the headset as it was.
         fake = self.install_setup()

@@ -8,7 +8,8 @@
   connect            log in to the maintenance system
   recovery           into the maintenance system, until normal
   install            the headset builds its system and installs it: boot, super, data; starts it (--packages DIR:
-                     with the changed recipes of that checkout of overpressure/packages)
+                     with the changed recipes of that checkout of overpressure/packages; --only build|start: one
+                     half, the system into super or the rest from that build)
   normal             from the maintenance system into the installed system
   installed          connect to the running installed system
   reboot             what misc and boot select, also from fastboot
@@ -29,7 +30,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .maintenance import RESTORABLE, RESTORE_PARTS
+from .maintenance import BUILD_ONLY, RESTORABLE, RESTORE_PARTS, START_ONLY
 
 if TYPE_CHECKING:
     from .maintenance import Maintenance
@@ -86,6 +87,11 @@ class DevCommands:
             action="store_true",
             help="send none of this computer's downloads: the headset downloads everything through its connection",
         )
+        inst.add_argument(
+            "--only",
+            choices=(BUILD_ONLY, START_ONLY),
+            help="one half: build the system into super, or go on from that build (boot image, keys, start)",
+        )
         restore = sub.add_parser(
             "restore", help="back to the stock system from the backup: system, boot, recovery, data"
         )
@@ -125,6 +131,7 @@ class DevCommands:
                 boot=args.boot,
                 packages=args.packages,
                 send_downloads=not args.download_on_headset,
+                only=args.only or "",
             )
         elif args.command == "restore":
             dev.restore(installed=args.installed, only=args.only, debug_start=args.debug_start)
