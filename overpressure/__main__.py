@@ -63,6 +63,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import (
+    awake,
     backup,
     carryover,
     catalogue,
@@ -274,12 +275,19 @@ def _dispatch(registry: Registry, headset: Headset | None, argv: list[str]) -> i
     if word not in ON_HEADSET and word not in headset.commands():
         print(usage(headset))
         return 2
-    if touches(headset, argv):
-        refused = disclaimer.gate()
-        if refused:
-            return refused
-    if word in ON_HEADSET:
-        return ON_HEADSET[word](headset, argv[1:])
+    if not touches(headset, argv):
+        return _command(headset, argv)
+    refused = disclaimer.gate()
+    if refused:
+        return refused
+    # Awake to its end: a computer that sleeps mid-write leaves the headset half written (overpressure.awake).
+    with awake.HOLD():
+        return _command(headset, argv)
+
+
+def _command(headset: Headset, argv: list[str]) -> int:
+    if argv[0] in ON_HEADSET:
+        return ON_HEADSET[argv[0]](headset, argv[1:])
     return headset.main(argv)
 
 

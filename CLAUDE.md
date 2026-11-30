@@ -107,7 +107,8 @@ cd app && pnpm bundle --bundles nsis              # the Windows installer with t
 
 Commands that touch the headset show the disclaimer and ask y/n first: in unattended runs pass
 `--accept-disclaimer` (anywhere) or set `OVERPRESSURE_ACCEPT_DISCLAIMER=1`. They also refuse on a
-laptop on battery below 30 % ([docs/tool.md](docs/tool.md#the-command-line)). Each headset's
+laptop on battery below 30 %, and keep the computer awake until they end (`overpressure/awake.py`,
+[docs/tool.md](docs/tool.md#the-command-line)). Each headset's
 CLAUDE.md lists its build and hardware commands.
 
 ## Hard rules (every headset)

@@ -22,7 +22,7 @@ from overpressure import headset as headset_module
 from overpressure.headset import Command, Headset, Info, Param, Registry, Step, discover
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
 
 #: The command line's own words: a step may name them instead of a command of the headset.
 GENERIC = ("devices", "gui", "steps", "run", "ram-boot", "doctor", "tools", "container")
@@ -331,8 +331,22 @@ class CommandLineTests(unittest.TestCase):
             with mock.patch.object(cli.disclaimer, "gate", return_value=1), mock.patch.object(h, "main") as ran:
                 self.assertEqual(cli.main(["--device", "fake", "flash"]), 1)
                 ran.assert_not_called()
-            with mock.patch.object(h, "main", return_value=0) as ran:
-                self.assertEqual(cli.main(["--device", "fake", disclaimer.FLAG, "flash"]), 0)
+            held: list[str] = []
+
+            @contextlib.contextmanager
+            def hold() -> Generator[bool]:
+                held.append("held")
+                yield True
+                held.append("released")
+
+            with mock.patch.object(h, "main", side_effect=lambda _argv: held.append("ran") or 0) as ran:
+                with mock.patch.object(cli.awake, "HOLD", hold):
+                    self.assertEqual(cli.main(["--device", "fake", disclaimer.FLAG, "flash"]), 0)
+                    # Awake from its start to its end (overpressure.awake); a command that does not touch it is not.
+                    self.assertEqual(held, ["held", "ran", "released"])
+                    held.clear()
+                    cli.main(["--device", "fake", "steps"])
+                    self.assertEqual(held, [])
                 ran.assert_called_once_with(["flash"])
                 self.assertTrue(disclaimer.accepted())
         self.assertFalse(cli.touches(h, ["steps"]))
