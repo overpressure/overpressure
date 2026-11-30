@@ -654,6 +654,20 @@ class OwnerTests(Harness):
 
 
 class ComputerTests(Harness):
+    def test_a_plan_that_installs_no_builds_runs_none_of_the_build_containers_checks(self):
+        # They start the container, whose engine asks the owner to share the data folder with it.
+        class Installs(roles.Roles[FakeSettings]):
+            NOT_INSTALLED: ClassVar[set[str]] = {doctor.BUILDS}
+
+        class Builds(roles.Roles[FakeSettings]):
+            NOT_INSTALLED: ClassVar[set[str]] = set()
+
+        for kind, builds in ((Installs, False), (Builds, True)):
+            plan = kind(FakeHeadset(), root=self.root, work=self.root / "out" / "dev", edl_count=lambda: 0)
+            with mock.patch.object(roles.doctor, "run", return_value=[]) as run:
+                plan.computer()
+            self.assertIs(run.call_args.kwargs["builds"], builds)
+
     def test_the_doctor_ignores_what_the_installer_provides(self):
         self.checks = [
             Check(FakeSettings.key("adb_serial"), doctor.HEADSET, doctor.MISSING, "empty"),

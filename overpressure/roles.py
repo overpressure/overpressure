@@ -137,7 +137,8 @@ class Roles[S: DeviceSettings]:
         self.headset = headset
         self.root = root
         self.work = work
-        self.computer = computer or (lambda: doctor.run(headset))
+        # The build container's checks only where the plan installs builds: they start the container.
+        self.computer = computer or (lambda: doctor.run(headset, builds=doctor.BUILDS not in self.NOT_INSTALLED))
         self.steps: dict[str, Step] = {step.key: step for step in headset.steps()}
         self._prepared: bool | None = None  #: this run's answer of prepared(), asked once
         self._flashed: bool | None = None  #: this run's answer of flashed(), asked once
