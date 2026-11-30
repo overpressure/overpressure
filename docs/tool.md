@@ -60,14 +60,21 @@ reason (update overpressure, use an older one, or download another release).
 ## Dependencies
 
 ```sh
-overpressure doctor
+overpressure doctor [--development]
 ```
 
-lists what this computer has and lacks for the headset's workflow, grouped by what each part is needed
-for (the headset, EDL, the builds, the extracted stock files), with a fix for anything missing. The exit
-status is 1 while something needed is missing; optional parts (pyusb and libusb-package, truststore, brotli while
-the brotli command is there) and warnings do not fail it. The checks only look: they install, build and change
-nothing. The app has the same as *Check dependencies* in Advanced mode.
+lists what this computer must have for the headset, grouped by what each part is needed for, with a fix for
+anything missing: Python and its pinned packages, OpenSSH and, on Linux, the udev rules for the headset's USB
+modes and its USB network link. The exit status is 1 while something needed is missing; optional parts (pyusb and
+libusb-package, truststore, brotli while the brotli command is there) and warnings do not fail it. The checks only
+look: they install, build and change nothing.
+
+Each check has a role (`Check.role`): the owner's (what this computer must have), the installer's (what the
+installer downloads or records itself: the host tools, the serials, the identity, the backup, the unlock files)
+or development's (the build container, the acceptance runner's USB link on Windows). The doctor shows the
+owner's and says how many it left out; `--development` shows every check, as Advanced mode's *Check
+dependencies* does, and only it asks the build container, which may make Docker Desktop ask to share a folder.
+The installer's computer check is the owner's view too.
 
 The builds' checks are the build container's ([Linux-root steps](#linux-root-steps)), for builds on this
 computer: optional, never missing, since a headset can build its own system (the PICO 4's installer does, and
@@ -91,7 +98,9 @@ overpressure tools [NAME...]
 fetches the pinned platform-tools (adb, fastboot) and edl-ng into `cache/tools`, each archive checked by
 its SHA-256 ([overpressure/tools.py](../overpressure/tools.py)). A developer's override (the environment or
 a checkout's `.env`, [Settings](#settings)) takes precedence, then the fetched ones, then PATH. Only this
-command downloads them; Advanced mode has it as *Fetch the host tools*. Windows' USB network link needs no tool:
+command, the installer's first task and the look on the headset download them (the look fetches
+platform-tools when a headset is on USB and there is no adb yet: a fresh computer would otherwise see a headset
+in its maker's system as one that does not answer); Advanced mode has it as *Fetch the host tools*. Windows' USB network link needs no tool:
 it uses pyusb and libusb-package.
 
 ## Settings

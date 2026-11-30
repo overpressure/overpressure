@@ -221,7 +221,11 @@ class Roles[S: DeviceSettings]:
 
     def check_computer(self, ctx: Context) -> None:
         """Run the doctor's checks; what the installer does not provide itself and fails stops the run."""
-        found = [c for c in self.computer() if c.name not in self.PROVIDED and c.needed_for not in self.NOT_INSTALLED]
+        found = [
+            c
+            for c in doctor.owners(self.computer())
+            if c.name not in self.PROVIDED and c.needed_for not in self.NOT_INSTALLED
+        ]
         for check in found:
             ctx.log(f"{check.status}: {check.name} ({check.needed_for}): {check.detail}")
             if check.status == doctor.WARNING:
