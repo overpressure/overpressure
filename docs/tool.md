@@ -419,8 +419,8 @@ overpressure backup compact           # the backup's zero runs given back to the
 
 `upgrade` and `restore` take `--json`, `--plan` and `--restart` too. A headset's plan comes from
 `Headset.install_plan()`: stages, each a list of tasks built on its commands and steps
-([overpressure/install.py](../overpressure/install.py) is the engine, `devices/<codename>/tooling/install.py`
-the plan). A headset without one has no installer (exit status 2). The engine is standard library only.
+([overpressure/install.py](../overpressure/install.py) is the engine, a headset's own module the plan, the PICO 4's
+`tooling/installer/install.py`). A headset without one has no installer (exit status 2). The engine is standard library only.
 
 - **Workflows.** A headset may give more than the install (`Headset.workflows()`, each a `Workflow`: key,
   title, summary, whether it erases the headset) with their plans (`Headset.plan(key)`); `install

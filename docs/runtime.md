@@ -14,9 +14,8 @@ program, its probe and the hooks of its first process. The runtime comes from th
   overpressure/packages: the installed system's share;
 - [overpressure/contract.py](../overpressure/contract.py): the PC's side of it.
 
-It is part of the headset interface. A headset made for 1.8 or newer (`api` in its `headset.json`) runs on it
-without saying so; one made for an older interface brings its own `/init`, PID 1 and preinit, as phoenix's releases
-before 1.8 do. A headset may still decide either way: `recovery_ramdisk.Spec(runtime=...)` for overpressure's recovery, `RUNTIME=1`
+It is part of the headset interface: every headset overpressure runs (interface 2, `api` in its `headset.json`)
+runs on it without saying so. A headset may still decide either way: `recovery_ramdisk.Spec(runtime=...)` for overpressure's recovery, `RUNTIME=1`
 or `RUNTIME=0` in its `userspace/build.sh` for the installed system.
 
 | | |
