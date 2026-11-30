@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Unlicense
 """What this host has and lacks for a headset's workflow: overpressure doctor.
 
-Every check names what it is needed for (the builds, working on the headset, ...),
-what was found, and how to fix it when it is missing. The checks only look: they run version
+Every check names what it is needed for (the builds, working on the headset, ...), what was found, how to fix
+it when it is missing, and whose it is (its role, since 1.17): the owner's (what this computer must have), the
+installer's (what the installer downloads or records itself) or development's (what only work on the tooling
+needs). `overpressure doctor` shows the owner's; --development shows all. The checks only look: they run version
 queries, read files and settings, and install, build or register nothing. The generic ones cover
 the host (Python, its pinned packages, OpenSSH) and the build container, where
 every Linux-root step runs (its engine installed and running, its image, the aarch64 handler; the
@@ -13,6 +15,7 @@ DeviceSettings, the EDL backup and tools, adb and fastboot, the Windows USB link
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.metadata
 import importlib.util
 import json
@@ -41,6 +44,10 @@ FETCH = "overpressure tools"
 #: What the build container's checks are needed for: builds on this computer, the owner's choice (a headset
 #: may build its own system, as the PICO 4 does), so they are never missing.
 BUILDS = "builds on this computer (build container)"
+#: Whose a check is (Check.role, since 1.17): what the owner must have on this computer; what the installer
+#: downloads or records itself (the host tools, the serials, the backup, the unlock files); what only
+#: development needs (the build container, the acceptance runner's link).
+OWNER, INSTALLER, DEVELOPMENT = "owner", "installer", "development"
 
 
 @dataclass(frozen=True)
@@ -52,6 +59,7 @@ class Check:
     status: str  #: ok, missing (needed), optional (missing, not needed), warning
     detail: str = ""  #: what was found, or why it is missing
     fix: str = ""  #: how to get it, when it is not ok
+    role: str = OWNER  #: whose it is (since 1.17): OWNER, INSTALLER or DEVELOPMENT
 
 
 def run_tool(argv: Sequence[str], timeout: float = 30) -> tuple[int, str]:
@@ -138,6 +146,7 @@ def env_check(root: Path = REPO, needed_for: str = HEADSET) -> Check:
         OK if found else MISSING,
         str(found) if found else "nothing recorded about the headset yet",
         "" if found else "the installer records the headset's serials when it finds it",
+        INSTALLER,
     )
 
 
@@ -157,6 +166,7 @@ def serial_checks(settings: DeviceSettings, needed_for: str = HEADSET, edl_neede
                 OK if value else MISSING,
                 "set" if value else "empty",
                 "" if value else f"the installer records it when it finds the headset ({what})",
+                INSTALLER,
             )
         )
     return checks
@@ -171,7 +181,7 @@ def backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "overpressu
     try:
         files = json.loads(manifest.read_text(encoding="utf-8"))["files"]
     except (OSError, ValueError, KeyError) as exc:
-        return Check("EDL backup", needed_for, MISSING, f"{manifest}: {exc}"[:120], fix)
+        return Check("EDL backup", needed_for, MISSING, f"{manifest}: {exc}"[:120], fix, INSTALLER)
     short = [
         name
         for name, entry in files.items()
@@ -184,8 +194,11 @@ def backup_check(folder: Path, needed_for: str = HEADSET, fix: str = "overpressu
             MISSING,
             f"{len(short)} of {len(files)} files missing or of another size: " + ", ".join(short[:3]),
             fix,
+            INSTALLER,
         )
-    return Check("EDL backup", needed_for, OK, f"{len(files)} files (sizes; every write checks their hashes)")
+    return Check(
+        "EDL backup", needed_for, OK, f"{len(files)} files (sizes; every write checks their hashes)", role=INSTALLER
+    )
 
 
 def loader_check(
@@ -199,6 +212,7 @@ def loader_check(
         OK if loader.is_file() else MISSING,
         str(loader) if loader.is_file() else f"no {loader}",
         "" if loader.is_file() else fix,
+        INSTALLER,
     )
 
 
@@ -213,7 +227,12 @@ def edl_tool_check(host: Host, settings: DeviceSettings, needed_for: str = EDL) 
     if settings.edl:
         fix = f"{settings.key('edl')} names a file that is not there: remove it to use the fetched edl-ng"
     return Check(
-        "edl-ng", needed_for, OK if found else MISSING, str(edl) if found else f"no {edl}", "" if found else fix
+        "edl-ng",
+        needed_for,
+        OK if found else MISSING,
+        str(edl) if found else f"no {edl}",
+        "" if found else fix,
+        INSTALLER,
     )
 
 
@@ -221,8 +240,11 @@ def tool_checks(host: Host, settings: DeviceSettings, needed_for: str = HEADSET)
     """Check adb and fastboot by their version queries."""
     fix = FETCH + f" (or Android platform-tools of your own, in {settings.key('platform_tools')})"
     return [
-        version_check(host, "adb", [settings.tool("adb"), "version"], needed_for, fix),
-        version_check(host, "fastboot", [settings.tool("fastboot"), "--version"], needed_for, fix),
+        dataclasses.replace(version_check(host, name, argv, needed_for, fix), role=INSTALLER)
+        for name, argv in (
+            ("adb", [settings.tool("adb"), "version"]),
+            ("fastboot", [settings.tool("fastboot"), "--version"]),
+        )
     ]
 
 
@@ -235,7 +257,7 @@ def ncm_checks(host: Host, settings: DeviceSettings) -> list[Check]:
     python = settings.ncm()
     if python is None:
         detail = f"this Python lacks pyusb or libusb-package, and no {settings.key('ncm_python')}"
-        return [Check("NCM Python", needed_for, MISSING, detail, fix)]
+        return [Check("NCM Python", needed_for, MISSING, detail, fix, DEVELOPMENT)]
     code, out = host.run(windows_ncm.command(python), 30)
     try:
         state = json.loads(out.splitlines()[-1]) if code == 0 and out else {}
@@ -243,8 +265,9 @@ def ncm_checks(host: Host, settings: DeviceSettings) -> list[Check]:
         state = {}
     if state.get("status") == "ready":
         versions = ", ".join(f"{k} {v}" for k, v in (state.get("dependencies") or {}).items())
-        return [Check("NCM Python and UsbDk", needed_for, OK, versions)]
-    return [Check("NCM Python and UsbDk", needed_for, MISSING, (out.splitlines() or ["no answer"])[-1][:120], fix)]
+        return [Check("NCM Python and UsbDk", needed_for, OK, versions, role=DEVELOPMENT)]
+    last = (out.splitlines() or ["no answer"])[-1][:120]
+    return [Check("NCM Python and UsbDk", needed_for, MISSING, last, fix, DEVELOPMENT)]
 
 
 def link_check(
@@ -301,11 +324,6 @@ def usb_check(  # noqa: PLR0913  # the host and the modes; where the rules and t
         )
     fix = usbaccess.fix(missing, release=release, files=files, watched=watched)
     return [Check(name, needed_for, MISSING, "; ".join(details), fix)]
-
-
-def window_check() -> Check:
-    """Return that no window toolkit is needed: the app draws its own (kept for headset interface 1, unused)."""
-    return Check("CustomTkinter", "nothing: the app draws its own window", OK, "not needed")
 
 
 #: The pinned packages (pyproject.toml) and what works without them.
@@ -388,7 +406,7 @@ def host_checks(host: Host, *, builds: bool = True) -> list[Check]:
             )
         )
     if builds:
-        checks.extend(container_checks(host))
+        checks.extend(dataclasses.replace(c, role=DEVELOPMENT) for c in container_checks(host))
     return checks
 
 
@@ -497,8 +515,16 @@ def failed(checks: Iterable[Check]) -> list[Check]:
     return [c for c in checks if c.status == MISSING]
 
 
-def report(checks: Sequence[Check]) -> str:
-    """Return the checks grouped by what they are needed for, the fixes below each missing one."""
+def owners(checks: Iterable[Check]) -> list[Check]:
+    """Return the owner's checks (since 1.17): what this computer must have; the installer gets the rest itself."""
+    return [c for c in checks if c.role == OWNER]
+
+
+def report(checks: Sequence[Check], *, hidden: int = 0) -> str:
+    """Return the checks grouped by what they are needed for, the fixes below each missing one.
+
+    @p hidden: how many checks the owner's view left out, which its last line names.
+    """
     lines, groups = [], {}
     for check in checks:
         groups.setdefault(check.needed_for, []).append(check)
@@ -515,4 +541,9 @@ def report(checks: Sequence[Check]) -> str:
         f"{len(missing)} missing"
         + (": " + ", ".join(c.name for c in missing) if missing else ": everything needed is there")
     )
+    if hidden:
+        lines.append(
+            f"The installer downloads or records the rest itself ({hidden} more checks: overpressure doctor "
+            "--development)."
+        )
     return "\n".join(lines)

@@ -380,6 +380,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `status: str`: ok, missing (needed), optional (missing, not needed), warning
   - `detail: str = ""`: what was found, or why it is missing
   - `fix: str = ""`: how to get it, when it is not ok
+  - `role: str = OWNER`: whose it is (since 1.17): OWNER, INSTALLER or DEVELOPMENT
 - `run_tool(argv: Sequence[str], timeout: float = 30) -> tuple[int, str]`: Return a program's exit status and combined output; (127, reason) when it cannot start.
 - `has_module(name: str) -> bool`: Tell whether this Python can import the top-level module @p name, without importing it.
 - class `Host` (@dataclass): What the checks may ask of this host; tests pass fakes.
@@ -401,7 +402,6 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `ncm_checks(host: Host, settings: DeviceSettings) -> list[Check]`: Windows only: the Python with pyusb and libusb-package, and UsbDk behind it.
 - `link_check(host: Host, gadget: usblink.Gadget, needed_for: str = HEADSET, found: Sequence[usblink.Link] | None = None) -> list[Check]`: Linux only, while the headset's own system is plugged in: its USB network link has the headset's lease.
 - `usb_check(host: Host, modes: Sequence[usbaccess.UsbMode], needed_for: str = HEADSET, *, dirs: Sequence[Path] = usbaccess.RULE_DIRS, release: Path = usbaccess.OS_RELEASE, groups: Iterable[str] | None = None) -> list[Check]`: Linux only: check that the installed udev rules let this user open each of the headset's USB @p modes.
-- `window_check() -> Check`: Return that no window toolkit is needed: the app draws its own (kept for headset interface 1, unused).
 - `PACKAGE_FIX`: The pinned packages (pyproject.toml) and what works without them.
 - `package_checks(host: Host) -> list[Check]`: Check the pinned Python packages: brotli for the stock OTA, pyusb with libusb for EDL devices, truststore.
 - `host_checks(host: Host, *, builds: bool = True) -> list[Check]`: Return the checks every headset's workflow shares; @p builds False leaves out the build container's.
@@ -415,7 +415,8 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `container_checks(host: Host) -> list[Check]`: Check the build container, for builds on this computer: Docker or Podman answers, its image, the handler.
 - `run(headset: Headset | None = None, host: Host | None = None, *, builds: bool = True) -> list[Check]`: Run every check: the host's, then the headset's.
 - `failed(checks: Iterable[Check]) -> list[Check]`: Return the checks of what is needed and missing.
-- `report(checks: Sequence[Check]) -> str`: Return the checks grouped by what they are needed for, the fixes below each missing one.
+- `owners(checks: Iterable[Check]) -> list[Check]`: Return the owner's checks (since 1.17): what this computer must have; the installer gets the rest itself.
+- `report(checks: Sequence[Check], *, hidden: int = 0) -> str`: Return the checks grouped by what they are needed for, the fixes below each missing one.
 
 ## edl
 
@@ -960,9 +961,12 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `OWN_SYSTEM`
 - `BUILT = "commit="`: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 - `NOT_ANSWERING`
+- `NO_TOOLS`: A headset on USB on a computer without adb, whose download failed: the reason follows.
 - `NO_KEY`
 - `EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."`
 - `port_open(host: str, port: int, seconds: float) -> bool`: Tell whether @p host accepts a TCP connection on @p port within @p seconds.
+- `fetch_tool(tool: tools.Tool) -> object`: Fetch the pinned host @p tool without a word (overpressure.tools.fetch): the look's default fetch.
+- `DEFAULT_FETCH: Callable[[tools.Tool], object] = fetch_tool`: The fetch a look uses unless it names its own (Look.fetch); the tests' stand-in downloads nothing.
 - class `Look` (@dataclass): One look at the headset @p settings name; tests pass fakes for the programs, the port and the bus.
   - `settings: DeviceSettings`
   - `work: Path`: this computer's SSH key for the headset (the maintenance client's work folder)
@@ -975,12 +979,14 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
   - `backup_there: Callable[[], bool] = lambda: True`: whether this computer has the headset's backup (Restore)
   - `clock: Timing = time`
   - `host: str = "172.16.42.1"`: our own system's address on the USB link
+  - `fetch: Callable[[tools.Tool], object] | None = None`: Fetches a pinned host tool (None: DEFAULT_FETCH): a fresh computer has adb only once something fetched it.
   - `STOCK_WITHOUT_DEBUGGING: ClassVar[UsbMode | None] = None`: The maker's system with USB debugging off (its setup), and what to do then; None: it shows no such mode.
   - `TURN_ON_DEBUGGING: ClassVar[str] = ""`
   - `STOCK: ClassVar[str] = "the stock system"`
   - `maker_system(self) -> Found | None`: Return the maker's system when it answers over adb; None when it does not.
   - `bootloader(self) -> Found | None`: Return the headset in its bootloader (fastboot); None when it does not answer there.
   - `edl_workflows(self) -> tuple[str, ...]`: Return what fits a headset in EDL mode: the restore with this computer's backup.
+  - `adb_problem(self) -> str`: Fetch the pinned platform-tools when this computer has no adb of its own yet; return why it failed, or "".
   - `found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found`: Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...).
   - `count(self, mode: UsbMode) -> int | None`: Return how many devices of @p mode are on USB: the bus, else this system's own listing; None: neither.
   - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or the maintenance one.

@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar
 
-from . import catalogue, install, ssh
+from . import catalogue, install, ssh, tools
 from . import headset as headsets
 from .headset import Found
 from .maintenance import INSTALLED, PART_MARK
@@ -46,6 +46,8 @@ OWN_SYSTEM = (
 #: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 BUILT = "commit="
 NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; if it stays so, restart it."
+#: A headset on USB on a computer without adb, whose download failed: the reason follows.
+NO_TOOLS = "The headset is on USB, but this computer has no adb to talk to it yet, and its download failed: "
 NO_KEY = "This computer did not install the system on it and has no key for it."
 EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."
 
@@ -57,6 +59,15 @@ def port_open(host: str, port: int, seconds: float) -> bool:
             return True
     except OSError:
         return False
+
+
+def fetch_tool(tool: tools.Tool) -> object:
+    """Fetch the pinned host @p tool without a word (overpressure.tools.fetch): the look's default fetch."""
+    return tools.fetch(tool, log=lambda _line: None)
+
+
+#: The fetch a look uses unless it names its own (Look.fetch); the tests' stand-in downloads nothing.
+DEFAULT_FETCH: Callable[[tools.Tool], object] = fetch_tool
 
 
 @dataclass
@@ -75,6 +86,8 @@ class Look:
     backup_there: Callable[[], bool] = lambda: True  #: whether this computer has the headset's backup (Restore)
     clock: Timing = time
     host: str = "172.16.42.1"  #: our own system's address on the USB link
+    #: Fetches a pinned host tool (None: DEFAULT_FETCH): a fresh computer has adb only once something fetched it.
+    fetch: Callable[[tools.Tool], object] | None = None
     _listed: list[tuple[int, int]] | None = field(default=None, init=False, repr=False)
 
     #: The maker's system with USB debugging off (its setup), and what to do then; None: it shows no such mode.
@@ -96,11 +109,28 @@ class Look:
         return ("restore",) if self.backup_there() else ()
 
     # -- the look ---------------------------------------------------------------------------------
+    def adb_problem(self) -> str:
+        """Fetch the pinned platform-tools when this computer has no adb of its own yet; return why it failed, or "".
+
+        The install's first task fetches them, but the look comes before it: without adb the maker's system answers
+        nothing, and a fresh computer would take a headset in it for one that does not answer (since 1.17).
+        """
+        if self.settings.platform_tools or tools.installed(tools.PLATFORM_TOOLS):
+            return ""
+        try:
+            (self.fetch or DEFAULT_FETCH)(tools.PLATFORM_TOOLS)
+        except (OSError, ValueError) as exc:
+            return str(exc)
+        return ""
+
     def found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found:
         """Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...)."""
         self._listed = None  # this look's own listing, read when the bus cannot be
         if self.count(edl):
             return Found(headsets.EDL, "Emergency download mode", workflows=self.edl_workflows(), note=EDL_WAY_OUT)
+        # Only a headset on USB is worth the download; one in EDL mode needs none.
+        on_usb = [mode for mode in modes if self.count(mode)]
+        problem = self.adb_problem() if on_usb else ""
         fastboot = next((m for m in modes if m.name.startswith("fastboot")), None)
         in_fastboot = self.count(fastboot) if fastboot is not None else 0  # None: the bus cannot tell here
         # adb answers at once; our own system may take the port's timeout.
@@ -116,8 +146,8 @@ class Look:
         off = self.STOCK_WITHOUT_DEBUGGING
         if off is not None and self.count(off):
             return Found(headsets.MAKER, self.STOCK, workflows=("install",), note=self.TURN_ON_DEBUGGING)
-        if any(self.count(mode) for mode in modes):
-            return Found(headsets.UNKNOWN, note=NOT_ANSWERING)
+        if on_usb:
+            return Found(headsets.UNKNOWN, note=NO_TOOLS + problem if problem else NOT_ANSWERING)
         return Found(headsets.ABSENT)
 
     def count(self, mode: UsbMode) -> int | None:

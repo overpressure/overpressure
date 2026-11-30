@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from overpressure import headset as headsets
-from overpressure import localconfig, look
+from overpressure import localconfig, look, tools
 from overpressure.headset import Found
 from overpressure.maintenance import INSTALLED
 from overpressure.usbaccess import UsbMode
@@ -141,6 +141,10 @@ class OrderTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
         self.fakes = Fakes()
+        # A fresh computer: no fetched tools; a fetch is recorded, never a download.
+        patcher = mock.patch.object(tools, "CACHE", self.work / "tools-cache")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.look = Maker(
             localconfig.DeviceSettings(),
             self.work,
@@ -150,6 +154,7 @@ class OrderTests(unittest.TestCase):
             port_open=self.port,
             bus=self.fakes.count,
             listing=self.fakes.listed,
+            fetch=lambda tool: self.look.asked.append(f"fetch {tool.name}"),
         )
 
     def port(self, _host: str, _port: int, _seconds: float) -> bool:
@@ -195,7 +200,8 @@ class OrderTests(unittest.TestCase):
         self.fakes.bus[ids(FASTBOOT)] = 1
         self.fakes.port = True
         self.assertEqual(self.found(), self.look.loader)
-        self.assertEqual(self.look.asked, ["bootloader"])  # the bus said fastboot: no SSH wait
+        # The bus said fastboot: no SSH wait (and on a fresh computer fastboot, from platform-tools, first).
+        self.assertEqual(self.look.asked, ["fetch platform-tools", "bootloader"])
 
     def test_where_the_bus_cannot_be_read_the_bootloader_is_asked_last(self):
         self.look.bus = lambda _vendor, _product: None
@@ -208,6 +214,31 @@ class OrderTests(unittest.TestCase):
         self.fakes.bus[ids(ADB)] = 1
         found = self.found()
         self.assertEqual((found.state, found.note), (headsets.UNKNOWN, look.NOT_ANSWERING))
+
+    def test_a_fresh_computer_fetches_adb_before_it_asks_the_maker_system(self):
+        # Since 1.17: the install's first task fetches the host tools, but the look comes first; without adb the
+        # maker's system answered nothing, and the headset looked like one that does not answer.
+        self.assertEqual(self.found(), Found(headsets.ABSENT))
+        self.assertNotIn("fetch platform-tools", self.look.asked)  # nothing on USB: no download
+        self.look.asked.clear()
+        self.fakes.bus[ids(ADB)] = 1
+        self.found()
+        self.assertEqual(self.look.asked[:2], ["fetch platform-tools", "maker"])
+        # A developer's own platform-tools: nothing fetched.
+        self.look.asked.clear()
+        self.look.settings = localconfig.DeviceSettings(platform_tools="/opt/platform-tools")
+        self.found()
+        self.assertNotIn("fetch platform-tools", self.look.asked)
+
+    def test_a_failed_download_of_adb_says_so_instead_of_a_headset_that_does_not_answer(self):
+        def offline(_tool: tools.Tool) -> None:
+            msg = "dl.google.com: no connection"
+            raise OSError(msg)
+
+        self.look.fetch = offline
+        self.fakes.bus[ids(ADB)] = 1
+        found = self.found()
+        self.assertEqual((found.state, found.note), (headsets.UNKNOWN, look.NO_TOOLS + "dl.google.com: no connection"))
 
     def test_what_ssh_prints_before_the_answer_is_not_the_headsets(self):
         self.fakes.port = True

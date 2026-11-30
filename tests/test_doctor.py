@@ -187,6 +187,21 @@ class DoctorTests(unittest.TestCase):
         )
         self.assertEqual(doctor.version_check(host, "fb", ["fastboot"], "headset", "get it").status, doctor.MISSING)
 
+    def test_the_owners_view_shows_what_the_owner_must_have(self):
+        # Since 1.17: the installer downloads or records the rest itself; only development needs the build
+        # container. overpressure doctor shows the owner's; --development every check.
+        checks = doctor.run(Probe(), FakeHost())
+        roles = {c.name: c.role for c in checks}
+        self.assertEqual(roles["Python"], doctor.OWNER)
+        self.assertEqual(roles[doctor.ENGINE], doctor.DEVELOPMENT)
+        self.assertEqual(roles["thing"], doctor.OWNER)  # a headset's check without a role: the owner's, as before
+        owners = doctor.owners(checks)
+        self.assertNotIn(doctor.ENGINE, [c.name for c in owners])
+        text = doctor.report(owners, hidden=len(checks) - len(owners))
+        self.assertIn("overpressure doctor --development", text)
+        self.assertNotIn("--development", doctor.report(checks))
+        self.assertFalse(hasattr(doctor, "window_check"))  # the window toolkit's check is gone
+
     def test_without_builds_the_container_engine_is_never_asked(self):
         # The installer's computer check: the headset builds its system itself, and a probe in the container made
         # Docker Desktop ask the owner to share the data folder.
@@ -221,6 +236,17 @@ class DoctorTests(unittest.TestCase):
                 mock.patch.object(doctor, "run", return_value=checks),
             ):
                 self.assertEqual(cli.main(["doctor"]), expected)
+        # What the installer gets itself fails only the development view; the owner's view runs no container.
+        installers = [doctor.Check("adb", "b", doctor.MISSING, role=doctor.INSTALLER)]
+        for argv, expected, builds in ((["doctor"], 0, False), (["doctor", "--development"], 1, True)):
+            with (
+                contextlib.redirect_stdout(out),
+                mock.patch.dict(os.environ, {"OVERPRESSURE_DEVICE": ""}),
+                mock.patch.object(cli, "discover", return_value=registry),
+                mock.patch.object(doctor, "run", return_value=installers) as run,
+            ):
+                self.assertEqual(cli.main(argv), expected)
+                self.assertEqual(run.call_args.kwargs["builds"], builds)
 
 
 @dataclass

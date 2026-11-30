@@ -19,7 +19,9 @@ overpressure.
   steps                the headset's workflow steps and their command lines
   run STEP [NAME=VALUE...]
                        run a step as the app's Advanced mode does, with parameters
-  doctor               what this host has and lacks for the headset's workflow, with fixes
+  doctor [--development]
+                       what this computer must have for the headset, with fixes (--development: every
+                       check, the installer's and the builds' too)
   tools [NAME...]      fetch the pinned host tools: platform-tools, edl-ng
   settle               move each headset's backups and private files from the shared backup/ and
                        assets/ into its own folder there (done as overpressure starts, but not in
@@ -189,10 +191,14 @@ def _settle(registry: Registry, _headset: Headset | None, _args: list[str]) -> i
     return 0
 
 
-def _doctor(_registry: Registry, headset: Headset | None, _args: list[str]) -> int:
-    checks = doctor.run(headset)
-    print(doctor.report(checks))
-    return 1 if doctor.failed(checks) else 0
+def _doctor(_registry: Registry, headset: Headset | None, args: list[str]) -> int:
+    # The owner's view by default: what this computer must have. --development: every check, the build
+    # container's too (they start it).
+    development = "--development" in args
+    checks = doctor.run(headset, builds=development)
+    shown = checks if development else doctor.owners(checks)
+    print(doctor.report(shown, hidden=len(checks) - len(shown)))
+    return 1 if doctor.failed(shown) else 0
 
 
 def _steps(headset: Headset, _args: list[str]) -> int:
