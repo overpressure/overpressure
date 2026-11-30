@@ -437,7 +437,7 @@ class AcceptanceRunner(evidence.Runner):
     def assertions(self, suffix: str = "") -> None:
         """Check the running build, the root shell, read-only storage and, after a flash, the readback.
 
-        The recovery carries its build information; the installed system has no the recovery, and its boot
+        The recovery carries its build information; the installed system has no recovery, and its boot
         image's record names the kernel.
         """
         installed = getattr(self, "installed", False)
