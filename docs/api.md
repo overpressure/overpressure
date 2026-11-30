@@ -1042,6 +1042,7 @@ The interface's package itself ([source](../overpressure/api/v1/__init__.py)).
 - `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 - `REACH_SECONDS = 60.0`
 - `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
+- `BUILDING = "building.json"`: Written as an install's build starts (since 1.17), before it formats the data partition and writes the system partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
 - `INSTALL_ID = "/etc/overpressure/install-id"`: The installed system's identity file (on the data partition, overpressure-install keys).
 - `PART_MARK = "overpressure.part="`: Command-line word naming the partition a maintenance image was written for (overpressure.part=recovery).
 - `BOOT_ID = "/proc/sys/kernel/random/boot_id"`: This boot's random ID: a reboot is over once another one answers.

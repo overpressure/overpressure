@@ -43,6 +43,21 @@ log() {
 	return 0
 }
 
+# web_token: the status page's token for this start, made on first use. A POST that changes something carries it
+# (web_allowed): a page on another site cannot read it, so it cannot restart the headset through the page's scripts.
+web_token() {
+	[ -s "$OP_RUN/web.token" ] || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$OP_RUN/web.token"
+	cat "$OP_RUN/web.token"
+}
+
+# web_allowed BODY: whether a POST's form BODY carries this start's token (token=..., last).
+web_allowed() {
+	case "$1" in
+	*token=*) [ "${1##*token=}" = "$(web_token)" ] ;;
+	*) return 1 ;;
+	esac
+}
+
 # stage1_arg NAME DEFAULT: value of overpressure.NAME=... from /proc/cmdline.
 stage1_arg() {
 	local word key="overpressure.$1="

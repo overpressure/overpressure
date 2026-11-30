@@ -73,7 +73,9 @@ at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
 - the status page on port 80 (`/srv/www`): the state (`/cgi-bin/status`), the logs (`/cgi-bin/log?boot`, `dmesg`,
   `services`, `pstore`), the hardware report (`/report/`, `/cgi-bin/report`), a new probe (`POST /cgi-bin/probe`) and
   the restarts (`POST /cgi-bin/reboot`, `target=android`, `bootloader` or `recovery`, through `OP_REBOOT`); its
-  headline and buttons name the headset (`/cgi-bin/headset`: `OP_USB_PRODUCT`, `OP_STOCK`, `OP_IP`);
+  headline and buttons name the headset (`/cgi-bin/headset`: `OP_USB_PRODUCT`, `OP_STOCK`, `OP_IP`). A probe and a
+  restart carry this start's token (`token=`, from `/cgi-bin/token`, `web_token` in `lib.sh`), which a page on
+  another site cannot read, so only the status page itself can restart the headset;
 - `overpressure-info`, the state in short and the login banner, and the login profile: the prompt (`OP_IMAGE_PREFIX`)
   and the aliases `fastboot-mode` and `android` for `OP_REBOOT`;
 - `overpressure-probe`, the default `OP_PROBE`: a read-only inventory from procfs, sysfs and the device tree into

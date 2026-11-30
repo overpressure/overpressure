@@ -87,6 +87,21 @@ class CatalogueTests(unittest.TestCase):
         self.assertTrue((self.root / "devices/phoenix/scripts/run.sh").is_file())
         self.assertEqual(sorted(p.name for p in (self.root / "devices").iterdir()), ["phoenix"])  # nothing left over
 
+    def test_an_archive_path_that_climbs_out_is_refused_on_every_system(self):
+        # Windows takes a backslash for a folder: "..\\" climbs out there although it is one name on POSIX.
+        for name in ("top/../evil", "top/..\\evil", "top/sub\\..\\..\\evil", "top/C:evil", "/top/evil"):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as out:
+                out.writestr(name, b"x")
+            with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "unsafe path"):
+                catalogue._extract(data.getvalue(), Path(folder) / "phoenix")  # noqa: SLF001  # the unpacking alone
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as out:
+            out.writestr("top/scripts/run.sh", b"x")
+        with tempfile.TemporaryDirectory() as folder:
+            catalogue._extract(data.getvalue(), Path(folder) / "phoenix")  # noqa: SLF001  # the unpacking alone
+            self.assertTrue((Path(folder) / "phoenix" / "scripts" / "run.sh").is_file())
+
     def test_an_unknown_version_names_the_published_ones(self):
         with self.assertRaisesRegex(LookupError, r"no release 2\.0 \(published: 1\.1-beta, 1\.0, 0\.9\)"):
             self.add(version="2.0")

@@ -64,6 +64,9 @@ REACHED = "reachable"
 REACH_SECONDS = 60.0
 #: Written by an install: the maker's system and data are gone, a restore brings them back.
 INSTALLED = "installed.json"
+#: Written as an install's build starts (since 1.17), before it formats the data partition and writes the system
+#: partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
+BUILDING = "building.json"
 #: The installed system's identity file (on the data partition, overpressure-install keys).
 INSTALL_ID = "/etc/overpressure/install-id"
 #: Command-line word naming the partition a maintenance image was written for (overpressure.part=recovery).
@@ -901,7 +904,12 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         self.remove_build()
 
     def build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None:
-        """Build the system on the headset into super and record it (INSTALLED): the install's first half."""
+        """Build the system on the headset into super and record it (INSTALLED): the install's first half.
+
+        BUILDING is recorded before the first write, so that a build that fails still gets the whole restore.
+        """
+        now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+        (self.work / BUILDING).write_text(json.dumps({"since": now}) + "\n", encoding="utf-8")
         # The build lives on the data partition: formatted first when it holds no data (or when asked).
         self.format_userdata(always=format_data)
         # From here on the stock system is gone until a restore writes it back.
@@ -911,6 +919,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             + "\n",
             encoding="utf-8",
         )
+        (self.work / BUILDING).unlink(missing_ok=True)
 
     def remove_build(self) -> None:
         """Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
@@ -1196,11 +1205,12 @@ class Maintenance[S: DeviceSettings](Modes[S]):
         """Leave the loop: the backup's stock boot image, then the stock system. ABL stays engineering.
 
         With the system installed (dev install, as this computer's record says or @p installed tells
-        for a headset another computer installed), the stock system's system, recovery and data come back too;
-        @p only: one part of that, @p debug_start: its first start a debug start (restore_installed).
+        for a headset another computer installed), or a build of it started (BUILDING: the build wrote the data and
+        system partitions), the stock system's system, recovery and data come back too; @p only: one part of that,
+        @p debug_start: its first start a debug start (restore_installed).
         """
         self.s.require("adb_serial", "fastboot_serial")
-        if installed or only or (self.work / INSTALLED).exists():
+        if installed or only or any((self.work / record).exists() for record in (INSTALLED, BUILDING)):
             self.restore_installed(only, debug_start=debug_start)
             return
         if debug_start:
@@ -1238,6 +1248,11 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             # A fresh maintenance boot from wherever the headset is: the installed system, the
             # maintenance stage 1 or fastboot (connect alone waits for a stage 1 that may not run).
             self.recovery()
+        elif only in ("system", "data") and self.connect(flashed=False) != "recovery":
+            # Its writes go through the maintenance stage 1 the installer's earlier task started: only it, proven
+            # by its login, never the installed system that answers on the same address.
+            msg = "the restore's system and data parts run from the maintenance stage 1 in recovery (dev recovery)"
+            raise RuntimeError(msg)
         if "system" in parts:
             # Made before anything is written: a debug start this headset cannot make changes nothing.
             boot = self.first_start_boot(images["boot"]) if debug_start else images["boot"]
@@ -1250,6 +1265,7 @@ class Maintenance[S: DeviceSettings](Modes[S]):
             return
         self.restore_partition("recovery")
         (self.work / INSTALLED).unlink(missing_ok=True)
+        (self.work / BUILDING).unlink(missing_ok=True)
         (self.work / "state.json").unlink(missing_ok=True)
         print(
             f"{self.profile.stock} is starting with fresh data: its first-time setup follows on the headset "

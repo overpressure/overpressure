@@ -71,6 +71,10 @@ DEFAULTS: dict[str, Any] = {
 WIFI_PASSWORD = "wifi_password"  # noqa: S105  # the setting's name, not a password
 #: How long a look at the headset counts for its questions (seconds): the app looks every few seconds.
 LOOK_FRESH = 60
+#: How long the server waits, once the app has gone, for a job to end (a step that writes, an import): its bound.
+JOB_END_SECONDS = 3 * 3600
+#: How long a plan (the engine's --plan, which runs nothing) may take before its engine is ended.
+PLAN_SECONDS = 120
 #: Where a public key the owner pasted and kept goes (the owner's ssh_public_key then names it).
 PASTED_KEY = Path("out") / "owner-key.pub"
 #: A public key's first word, by its kind (an OpenSSH .pub file).
@@ -303,6 +307,7 @@ class Job:
     codename: str
     source: Any  # Download, DemoDownload, BackupJob, StepProcess, DemoProcess: items, and for a step stop()
     done: Callable[[int], None] | None = None  # what follows its end (a download: the headsets found anew)
+    writes: bool = False  # a step that writes to the headset: never stopped, it ends by itself
 
 
 class Server:
@@ -357,14 +362,24 @@ class Server:
             self.out.flush()
 
     def serve(self, inp: IO[str]) -> int:
-        """Answer requests from INP until it ends; a run or a step under way is asked to stop then."""
+        """Answer requests from INP until it ends; a run under way is asked to stop then, and a job is waited for.
+
+        A run's engine finishes a write before it stops. A job is stopped when it may be (a step that writes to the
+        headset may not), then waited for: its lines are read to its end, so that its program never meets a closed
+        pipe midway, and a download or an import, threads of this process, end with their files whole.
+        """
         for line in inp:
             if line.strip():
                 self.respond(line)
         if self.engine is not None:
             self.engine.stop()
-        if self.job is not None and hasattr(self.job.source, "stop"):
-            self.job.source.stop()
+        job = self.job
+        if job is not None:
+            if not job.writes and hasattr(job.source, "stop"):
+                job.source.stop()
+            end = time.monotonic() + JOB_END_SECONDS
+            while self.job is job and time.monotonic() < end:
+                time.sleep(0.2)
         return 0
 
     def respond(self, line: str) -> None:
@@ -859,7 +874,12 @@ class Server:
             status: dict[str, str] = {}
             earlier: dict[str, Any] | None = None
             while True:
-                kind, value = engine.items.get(timeout=120)
+                try:
+                    kind, value = engine.items.get(timeout=PLAN_SECONDS)
+                except queue.Empty:
+                    engine.end()  # a plan that hangs: its engine does not stay behind
+                    msg = f"the headset's plan did not come within {PLAN_SECONDS} s"
+                    raise RefusedError(msg) from None
                 if kind == "exit":
                     break
                 with contextlib.suppress(ValueError):
@@ -958,9 +978,11 @@ class Server:
         codename: str,
         source: Any,  # noqa: ANN401  # one of the sources Job names
         done: Callable[[int], None] | None = None,
+        *,
+        writes: bool = False,
     ) -> dict[str, Any]:
         """Make SOURCE the job KIND for CODENAME, read once its answer is out; return its id."""
-        job = Job(f"job-{next(self.ids)}", kind, codename, source, done)
+        job = Job(f"job-{next(self.ids)}", kind, codename, source, done, writes)
         self.job = job
         self.after.append(lambda: threading.Thread(target=self._pump_job, args=(job,), daemon=True).start())
         return {"job": job.id}
@@ -1135,7 +1157,7 @@ class Server:
             raise RefusedError(msg)
         argv = model.argv()
         process: DemoProcess | StepProcess = DemoProcess(pace=self.pace) if self.demo else StepProcess()
-        answer = self.start_job("step", headset.info.codename, process)
+        answer = self.start_job("step", headset.info.codename, process, writes=step is not None and step.writes)
         command = "$ " + model.command()
         self.after.append(lambda: self.write({"event": "job-line", "job": answer["job"], "line": command}))
         self.after.append(lambda: process.start(argv))

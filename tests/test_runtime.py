@@ -102,6 +102,21 @@ class LibraryTests(unittest.TestCase):
         self.assertIn('"$OP_REBOOT" bootloader', text(LIB / "recovery-watch"))
         self.assertIn('"$OP_PROBE" --boot', text(RUNTIME / "init"))
 
+    def test_a_system_partition_that_stays_read_only_still_unmounts_the_data(self) -> None:
+        # writable dies on failure; in a subshell its exit only fails the install, past the data's cleanup.
+        writer = text(RUNTIME / "usr/bin/overpressure-install")
+        self.assertIn('! (writable "$sys")', writer)
+        self.assertIn('umount "$mnt"', writer[writer.index('! (writable "$sys")') :])
+
+    def test_only_the_status_page_may_restart_the_headset_or_run_the_probe(self) -> None:
+        # A page on another site could post to the headset's address; it cannot read this start's token.
+        www = RUNTIME / "srv/www"
+        for script in ("reboot", "probe"):
+            self.assertIn('web_allowed "', text(www / "cgi-bin" / script), script)
+        self.assertIn("web_token", text(www / "cgi-bin/token"))
+        self.assertNotIn("Access-Control-Allow-Origin", text(www / "cgi-bin/token"))
+        self.assertIn("fetch('/cgi-bin/token'", text(www / "index.html"))
+
     def test_the_gadget_takes_the_headsets_strings(self) -> None:
         gadget = text(LIB / "usb-gadget")
         self.assertIn('write "$OP_USB_MANUFACTURER" "$G/strings/0x409/manufacturer"', gadget)

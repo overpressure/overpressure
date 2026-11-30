@@ -4,7 +4,7 @@
      folder, its release's page. Not while a run or a job is under way. -->
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { installUpdate } from "../lib/bridge";
+  import { installUpdate, restartApp } from "../lib/bridge";
   import type { AppUpdate } from "../lib/protocol";
   import Icon from "./Icon.svelte";
   import Spinner from "./Spinner.svelte";
@@ -86,7 +86,10 @@
   </div>
   <div class="foot">
     <button class="btn ghost" disabled={working} onclick={close}>Later</button>
-    {#if installs}
+    {#if installs && failure}
+      <!-- Its install may have ended the engine: the version installed so far starts again with a new one. -->
+      <button class="btn primary" onclick={() => void restartApp()}>Restart overpressure</button>
+    {:else if installs}
       <button class="btn primary" disabled={working || busy} onclick={install}
         ><Icon name="download" /> {working ? "Updating…" : "Update and restart"}</button
       >

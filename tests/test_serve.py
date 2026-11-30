@@ -476,6 +476,51 @@ class JobsTest(Base):
         self.assertEqual(self.request("stop_job", job=answer["result"]["job"])["result"], {})
         self.job(answer)
 
+    def test_a_plan_that_hangs_ends_its_engine_and_says_so(self):
+        class Silent:
+            def __init__(self) -> None:
+                self.items: queue.Queue = queue.Queue()
+                self.ended = False
+
+            def start(self, _extra: list[str], _early: dict | None = None) -> None:
+                pass
+
+            def end(self) -> None:
+                self.ended = True
+
+        silent = Silent()
+        with (
+            mock.patch.object(self.server, "engines", return_value=silent),
+            mock.patch.object(serve, "PLAN_SECONDS", 0.1),
+        ):
+            answer = self.request("plan", codename="planned")
+        self.assertIn("did not come within", answer["error"])
+        self.assertTrue(silent.ended)  # no engine stays behind
+
+    def test_the_end_of_input_waits_for_a_job_and_stops_only_one_that_may_stop(self):
+        # The app has gone: a step that writes ends by itself, one that does not is stopped; either is read to its
+        # end, so that its program never meets a closed pipe, and the server returns only then.
+        class Source:
+            def __init__(self) -> None:
+                self.items: queue.Queue = queue.Queue()
+                self.stopped = False
+
+            def stop(self) -> None:
+                self.stopped = True
+                self.items.put(("exit", 1))
+
+        for writes in (True, False):
+            source = Source()
+            self.server.start_job("step", "planned", source, writes=writes)
+            for after in self.server.after:
+                after()
+            self.server.after.clear()
+            if writes:  # the write ends a moment later, by itself
+                threading.Timer(0.3, lambda source=source: source.items.put(("exit", 0))).start()
+            self.assertEqual(self.server.serve(io.StringIO("")), 0)
+            self.assertIsNone(self.server.job)  # waited for to its end
+            self.assertEqual(source.stopped, not writes)
+
     def test_checks_come_later(self):
         checks = self.request("checks", codename="planned")["result"]["checks"]
         self.assertIn("missing", {c["status"] for c in checks})

@@ -750,6 +750,14 @@ class DebugStartTests(HeadsetFixture):
         self.assertEqual([p.name for p in made], ["boot.bin"])  # made from the backup's own boot image
         boot = next(c for c in fake.commands if "fake-install write boot" in c)
         self.assertIn(f"--sha256 {sha(debug.read_bytes())}", boot)
+        # A stage 1 that started from boot, not recovery (not the installer's maintenance system): nothing written.
+        fake = self.fake(PROVEN | {"cat /proc/cmdline": "console=x overpressure.part=boot"})
+        with (
+            mock.patch.object(fake, "first_start_boot", return_value=debug),
+            self.assertRaisesRegex(RuntimeError, "maintenance stage 1 in recovery"),
+        ):
+            fake.restore(installed=True, only="system", debug_start=True)
+        self.assertFalse([c for c in fake.commands if "fake-install write" in c])
         # A headset with no debug start of its own: refused before anything is written.
         fake = self.fake(PROVEN | {"cat /proc/cmdline": "console=x overpressure.part=recovery"})
         with self.assertRaisesRegex(ValueError, "no debug start"):
@@ -867,6 +875,31 @@ class InstallTests(HeadsetFixture):
         )
         with self.assertRaisesRegex(ValueError, "no install half"):
             fake.install(only="both")
+
+    def test_a_build_that_fails_leaves_the_whole_restore(self):
+        # The build formats the data partition and writes super before it ends: a failure leaves the maker's system
+        # gone, so a plain restore must bring all of it back, not only the boot image.
+        fake = self.install_setup()
+        seen: list[bool] = []
+        with (
+            mock.patch.object(fake, "format_userdata", side_effect=lambda **_k: seen.append(self.building(fake))),
+            mock.patch.object(fake, "build_on_headset", side_effect=RuntimeError("the build failed")),
+            self.assertRaisesRegex(RuntimeError, "the build failed"),
+        ):
+            fake.install(only=maintenance.BUILD_ONLY)
+        self.assertEqual(seen, [True])  # recorded before the first write
+        self.assertFalse((fake.work / maintenance.INSTALLED).exists())
+        with mock.patch.object(fake, "restore_installed") as whole:
+            fake.restore()
+        whole.assert_called_once_with(None, debug_start=False)
+        # A build that ends records the install instead.
+        fake.install(only=maintenance.BUILD_ONLY)
+        self.assertFalse(self.building(fake))
+        self.assertTrue((fake.work / maintenance.INSTALLED).exists())
+
+    @staticmethod
+    def building(fake: maintenance.Maintenance) -> bool:
+        return (fake.work / maintenance.BUILDING).exists()
 
     def test_install_reads_the_stock_files_before_anything_is_written(self):
         # A backup whose stock files cannot be read fails before boot and super, the headset as it was.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Unlicense
-# POST target=android|bootloader|recovery
+# POST target=android|bootloader|recovery&token=TOKEN (the status page's: cgi-bin/token, lib.sh's web_token)
+. /usr/libexec/overpressure/lib.sh
 printf 'Content-Type: text/plain; charset=utf-8\r\n\r\n'
 if [ "$REQUEST_METHOD" != POST ]; then
 	echo "use POST"
@@ -9,13 +10,16 @@ fi
 len=${CONTENT_LENGTH:-0}
 [ "$len" -gt 100 ] && len=100
 body=$(head -c "$len")
-case "$body" in
+if ! web_allowed "$body"; then
+	echo "refused: only the headset's own status page may restart it (reload the page)"
+	exit 0
+fi
+case "${body%%&*}" in
 target=android) mode="" ;;
 target=bootloader) mode=bootloader ;;
 target=recovery) mode=recovery ;;
 *) echo "unknown target"; exit 0 ;;
 esac
-. /usr/libexec/overpressure/lib.sh
 echo "rebooting ${mode:-to $OP_STOCK} in 2 seconds"
 log "reboot requested from the web UI: ${mode:-android}"
 ( sleep 2; "$OP_REBOOT" $mode ) >/dev/null 2>&1 &
