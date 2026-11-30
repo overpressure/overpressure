@@ -797,12 +797,15 @@ class Recovery[S: DeviceSettings](Modes[S]):
         if done[:2] != ["built", SYSTEM_PART] or len(done) != 4:  # noqa: PLR2004  # built PART BYTES BUILD_ID
             msg = f"the headset did not confirm {SYSTEM_PART}"
             raise RuntimeError(msg)
-        # The installed system's checks find the build by its manifest (out/*/PREFIX-userspace.manifest.json).
+        # The installed system's checks find the build by its manifest (out/*/PREFIX-userspace.manifest.json), whose
+        # SHA-256 is the build's identity: its bytes as the headset has them, LF also on Windows.
         name = f"{self.profile.image_prefix}-userspace.manifest.json"
         manifest = self.out / "headset" / name
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(
-            self.ssh(f"{self.profile.installer} build-file --size {size} out/{name}", 30) + "\n", encoding="utf-8"
+            self.ssh(f"{self.profile.installer} build-file --size {size} out/{name}", 30) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
         return {"bytes": int(done[2]), "build": done[3]}
 

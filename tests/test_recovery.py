@@ -1075,7 +1075,7 @@ class InstallTests(HeadsetFixture):
 
         def ssh(command: str, *_: object, **__: object) -> str:
             seen.append(command)
-            return '{"schema": 2}' if "manifest.json" in command else ""
+            return '{\n "schema": 2\n}' if "manifest.json" in command else ""
 
         def run_streamed(argv: list, _seconds: float, on_line: Callable[[str], None], **kwargs: object) -> str:
             stdin = kwargs["stdin"]
@@ -1114,7 +1114,9 @@ class InstallTests(HeadsetFixture):
             f"fake-install build --size 4096 --system-size {1 << 20} --epoch 1700000000 --commit abc123", argv[-1]
         )
         self.assertIn("fake-install build-file --size 4096 out/fake-userspace.manifest.json", seen)
-        self.assertTrue((fake.out / "headset/fake-userspace.manifest.json").is_file())  # for the installed checks
+        # For the installed checks, which find the build by its manifest's hash: the headset's bytes, LF on Windows too.
+        manifest = fake.out / "headset/fake-userspace.manifest.json"
+        self.assertEqual(manifest.read_bytes(), b'{\n "schema": 2\n}\n')
 
     def test_a_build_that_names_no_system_is_no_install(self):
         fake = self.fake()
