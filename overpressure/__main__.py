@@ -292,7 +292,13 @@ def _command(headset: Headset, argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the command line."""
+    """Run the command line; as the program (no @p argv), its output in UTF-8 (utf8_output).
+
+    The overpressure command a checkout's environment installs (uv run overpressure) calls this directly, past
+    python -m overpressure's own setup below.
+    """
+    if argv is None:
+        utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
     if elevated.elevated():
         text = elevated.message()
@@ -338,5 +344,4 @@ def utf8_output(*streams: object) -> None:
 
 
 if __name__ == "__main__":
-    utf8_output()
     sys.exit(main())
