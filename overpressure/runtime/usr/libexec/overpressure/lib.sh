@@ -72,6 +72,12 @@ boot_arg() {
 	echo "$2"
 }
 
+# stage1_arg NAME DEFAULT: boot_arg's name before interface 2. overpressure/packages' overpressure-base up to
+# 2026.11.25 calls it in the installed system's preinit (the CPU governor, the failover) and fail-to-fastboot.
+stage1_arg() {
+	boot_arg "$@"
+}
+
 # cmdline_arg NAME: value of NAME=... (e.g. androidboot.serialno) or empty.
 cmdline_arg() {
 	local word
