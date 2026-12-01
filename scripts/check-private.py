@@ -61,7 +61,7 @@ TEST_PATHS = re.compile(r"^(?:tests/|devices/[^/]+/tests/|scripts/check-private\
 TEST_ONLY = {"MAC address", "Steam ID", "private key"}
 #: A headset's own binaries (the PICO 4's, in its repository): built from its src/, so the recovery builds without a
 #: compiler.
-BINARIES = re.compile(r"^(?:devices/[^/]+/)?prebuilt/aarch64/pico4-(?:reboot|splash)$")
+BINARIES = re.compile(r"^(?:devices/[^/]+/)?prebuilt/aarch64/pico4-(?:reboot|splash|recovery-ui)$")
 #: Images, and the web fonts of the organization's sites (overpressure.org serves the app's Inter itself).
 BINARY_SUFFIXES = {".png", ".jpg", ".svg", ".ico", ".woff2"}
 
