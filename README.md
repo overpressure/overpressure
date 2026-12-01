@@ -67,8 +67,9 @@ them and says what to install. The disk space and time the install takes are in 
 
 1. Download the app for your computer from [the releases](https://github.com/overpressure/overpressure/releases)
    (while there is no stable release, the newest is a beta, marked *Pre-release*): Windows
-   `overpressure-app-windows-x86_64.setup.exe`, macOS `overpressure-app-darwin-aarch64.app.tar.gz` (unpack it and
-   move `overpressure.app` to Applications; the first time right-click, *Open*), Linux
+   `overpressure-app-windows-x86_64.setup.exe`, macOS `overpressure-app-darwin-aarch64.dmg` (open it and drag
+   overpressure to Applications; it is not notarized, so the first time macOS asks you to allow it: System Settings,
+   Privacy & Security, *Open Anyway*), Linux
    `overpressure-app-linux-x86_64.AppImage` (make it executable). On Windows run the installer: it needs no
    administrator rights. The app brings its own Python; nothing else is installed on the computer.
 2. Start overpressure. On its first start it offers to bring over what an earlier overpressure folder holds: your
