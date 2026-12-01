@@ -128,6 +128,7 @@ cut -d. -f1 /proc/uptime > "$UI/touched"
 while :; do
 	render
 	key=""
+	# shellcheck disable=SC3045  # BusyBox ash, the recovery's shell, reads with a timeout
 	read -r -t 1 key <&3 || key=""
 	finish_job
 	case "$state" in
