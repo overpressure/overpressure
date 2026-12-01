@@ -1247,7 +1247,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 - class `Final(Exception)`: An error that waiting does not cure: until() raises it at once instead of retrying.
 - class `CommandFailed(RuntimeError)`: A program that exited nonzero: the message ends with its output's last part, @p output holds all of it.
-- `run(argv: Sequence[str | os.PathLike[str]], timeout: float = 60, stdin: int | IO[bytes] | None = None, *, check: bool = True, log: str | os.PathLike[str] | None = None) -> str`: Run a program from the repository root; its output goes to LOG too.
+- `run(argv: Sequence[str | os.PathLike[str]], timeout: float = 60, stdin: int | IO[bytes] | None = None, *, check: bool = True, log: str | os.PathLike[str] | None = None, on_line: Callable[[str], None] | None = None) -> str`: Run a program from the repository root; its output goes to LOG too.
 - `run_streamed(argv: Sequence[str | os.PathLike[str]], timeout: float, on_line: Callable[[str], None], *, check: bool = True, stdin: IO[bytes] | None = None) -> str`: Run a program as run() does, handing each line to @p on_line as it comes; return its output.
 - class `Timing(Protocol)`: What a wait needs: the time module, a Clock or a test's fake.
   - `monotonic(self) -> float`: Return a clock that only moves forward, in seconds.

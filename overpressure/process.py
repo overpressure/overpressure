@@ -35,35 +35,42 @@ class CommandFailed(RuntimeError):  # noqa: N818  # a RuntimeError, as the calle
         self.output = output
 
 
-def run(
+def run(  # noqa: PLR0913  # the program, its time and stdin; the rest keyword-only
     argv: Sequence[str | os.PathLike[str]],
     timeout: float = 60,
     stdin: int | IO[bytes] | None = None,
     *,
     check: bool = True,
     log: str | os.PathLike[str] | None = None,
+    on_line: Callable[[str], None] | None = None,
 ) -> str:
     """Run a program from the repository root; its output goes to LOG too.
 
     A nonzero exit raises unless check is off. Without @p stdin it reads nothing: it does not inherit this
     process's stdin, which on Windows can be the installer's answer pipe with a read pending (the window's
-    engine), and a program that inherits it, such as ssh, then waits behind that read for good.
+    engine), and a program that inherits it, such as ssh, then waits behind that read for good. @p on_line
+    takes each line as it comes (run_streamed's reading): a long program's progress reaches the installer while it
+    runs, and its log is still written whole.
     """
-    process = subprocess.run(  # noqa: S603  # the host tools' fixed command lines, no shell
-        [str(a) for a in argv],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=timeout,
-        stdin=subprocess.DEVNULL if stdin is None else stdin,
-        cwd=REPO,
-        check=False,
-    )
+    if on_line is not None:
+        returncode, raw = _streamed(argv, timeout, on_line, None if isinstance(stdin, int) else stdin)
+    else:
+        process = subprocess.run(  # noqa: S603  # the host tools' fixed command lines, no shell
+            [str(a) for a in argv],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            stdin=subprocess.DEVNULL if stdin is None else stdin,
+            cwd=REPO,
+            check=False,
+        )
+        returncode, raw = process.returncode, process.stdout
     if log is not None:
-        Path(log).write_bytes(process.stdout)
-    output = process.stdout.decode("utf-8", "replace").strip()
-    if check and process.returncode:
+        Path(log).write_bytes(raw)
+    output = raw.decode("utf-8", "replace").strip()
+    if check and returncode:
         where = f"; see {Path(log).name}" if log is not None else f": {output[-800:]}"
-        msg = f"{Path(str(argv[0])).name} failed ({process.returncode}){where}"
+        msg = f"{Path(str(argv[0])).name} failed ({returncode}){where}"
         raise CommandFailed(msg, output)
     return output
 
@@ -117,6 +124,21 @@ def run_streamed(
     RuntimeError from it here: the reader goes on emptying the pipe, so the program never waits on
     a full one (a line the console's encoding cannot write hung an install that way).
     """
+    returncode, raw = _streamed(argv, timeout, on_line, stdin)
+    output = raw.decode("utf-8", "replace").strip()
+    if check and returncode:
+        msg = f"{Path(str(argv[0])).name} failed ({returncode}): {output[-800:]}"
+        raise CommandFailed(msg, output)
+    return output
+
+
+def _streamed(
+    argv: Sequence[str | os.PathLike[str]],
+    timeout: float,
+    on_line: Callable[[str], None],
+    stdin: IO[bytes] | None,
+) -> tuple[int, bytes]:
+    """Run a program, handing each line to @p on_line as it comes; return its exit status and its output."""
     proc = subprocess.Popen(  # noqa: S603  # the host tools' fixed command lines, no shell
         [str(a) for a in argv],
         stdout=subprocess.PIPE,
@@ -139,11 +161,7 @@ def run_streamed(
     if lines.failed:
         msg = f"{Path(str(argv[0])).name}'s output could not be handled: {lines.failed[0]}"
         raise RuntimeError(msg) from lines.failed[0]
-    output = b"".join(lines.chunks).decode("utf-8", "replace").strip()
-    if check and proc.returncode:
-        msg = f"{Path(str(argv[0])).name} failed ({proc.returncode}): {output[-800:]}"
-        raise CommandFailed(msg, output)
-    return output
+    return proc.returncode, b"".join(lines.chunks)
 
 
 class Timing(Protocol):
