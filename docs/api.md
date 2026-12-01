@@ -740,6 +740,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `setting: str = ""`: The owner's setting that fills it in and keeps it for later: wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
   - `choice: bool = False`: A yes or no, shown as a checkbox: its answer is "1" when ticked, else "". Always optional.
   - `options: tuple[Option, ...] = ()`: One of these, shown as cards: its answer is the chosen one's value, the first available one until the owner chooses another. Never empty when it has options.
+  - `path: bool = False`: A file's location, chosen with a file dialog or typed (never the file's content).
+  - `event(self) -> dict`: Return the field as its ask event has it.
   - `picked(self, value: object) -> str`: Return the option @p value names when it may be chosen, else the first available one ("" for none).
 - class `Option` (@dataclass(frozen=True)): One answer of a field that takes one of several (Field.options).
   - `value: str`
@@ -747,6 +749,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `text: str = ""`: what it is, in a sentence or two
   - `available: bool = True`: It may be chosen. One that may not is still shown, with its note (why not, or when it will be).
   - `note: str = ""`
+  - `fields: tuple[Field, ...] = ()`: Fields shown while it is chosen (the key file of a choice that takes one): their answers join the form's, and a field that is not optional is needed only while it is chosen.
+  - `event(self) -> dict`: Return the option as its field's event has it.
 - `FLAVOUR = "flavour"`: The install's question which system the headset gets (flavour_ask), and its field.
 - `flavour_ask(flavours: Sequence[Flavour]) -> Ask | None`: Return the question which of @p flavours the install puts on the headset; None with only one to offer.
 - `chosen_flavour(flavours: Sequence[Flavour], values: dict[str, str]) -> str`: Return the flavour's key the owner chose in @p values (flavour_ask's form, as Context.ask returns it).
@@ -759,6 +763,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `accept: str = ""`: the accepting button; empty: "Done" for an action, "Continue" otherwise
   - `decline: str = "Cancel"`
   - `consent: str = ""`: A consent asked before the start (Headset.questions): the sentence the start button agrees to, in the first person ("I agree that my headset and everything on it is erased."). Empty: the app words it.
+  - `every_field(self) -> tuple[Field, ...]`: Return its fields and its options' fields, in order: every name its answer may hold.
+  - `needed(self, values: dict[str, str]) -> list[Field]`: Return the fields @p values leave empty that it needs: its own, and the chosen options'.
   - `event(self) -> dict`: Return the ask as its event.
 - `IMPORT_BACKUP = "import-backup"`: What a failure offers beside Retry, by name (the finished event's "offer"): the backup's import.
 - class `Failed(RuntimeError)`: A task failed: the message says what, in plain words; where says the headset's state and what to do.
@@ -938,7 +944,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `PLACE_PARTS = 2`
 - `RECORDS = Path("out") / "records.json"`: What overpressure found out (the serials, where the backup is), by key, in the root.
 - `OWNER_FILE = Path("settings.json")`: The owner's settings (the app's Settings page), in the root.
-- `OWNER = ("ssh_public_key",)`: The settings the owner sets, by name: the same for every headset (their keys any headset's).
+- `OWNER = ("ssh_public_key", "ssh_private_key")`: The settings the owner sets, by name: the same for every headset (their keys any headset's).
 - `DEVELOPER`: Where a program or a private file comes from: a developer's override only, never recorded.
 - `RETIRED = ".env.old"`: What a migrated .env is kept as.
 - `SHARED = ("backup", "assets")`: The folders of private files in which each headset has a folder of its own (CODENAME).
@@ -963,6 +969,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `edl: str = ""`: empty: the fetched edl-ng (overpressure tools)
   - `ncm_python: str = ""`: empty: this Python on Windows, which has pyusb and libusb-package
   - `ssh_public_key: str = ""`: the owner's own public key file, enrolled besides this PC's key
+  - `ssh_private_key: str = ""`: The owner's own private key file, by its location only (never read or copied): it reaches the installed system of a headset another computer installed, where the owner's public key was enrolled.
   - `edl_program(self) -> Path`: Return the edl setting when set, else the fetched edl-ng, else edl-ng on PATH.
   - `ncm(self) -> Path | None`: Return the Python for the Windows NCM initialization.
 - `own_place(value: str, codename: str) -> str`: Return the place VALUE under backup/ or assets/ in CODENAME's own folder there; any other as it is.
@@ -983,12 +990,16 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 - `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
 - `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (overpressure's recovery), its battery, and the installed image's commit and flavour.
+- `DENIED = "Permission denied"`: What ssh says when the system refuses every key offered.
 - `OWN_SYSTEM`
 - `BUILT = "commit="`: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 - `FLAVOUR = "flavour="`: The installed image's flavour (headset.Flavour's key); an image built before flavours has none and is SteamOS.
+- `REFUSED = "look_refused"`: The keys our system last refused (look.Look.own_system), in the work folder, and for how long the look does not offer them again: each refused login counts against this computer (OpenSSH's PerSourcePenalties: 5 s each, enforced from 15 s, up to 10 min), and a look every few seconds would soon have it refuse every connection, a key that gets in among them.
+- `REFUSED_SECONDS = 600`
 - `NOT_ANSWERING`
 - `NO_TOOLS`: A headset on USB on a computer without adb, whose download failed: the reason follows.
 - `NO_KEY`
+- `OTHER_COMPUTER`: A headset another computer installed, which the owner's own key (Settings) reaches: no upgrade from here.
 - `EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."`
 - `port_open(host: str, port: int, seconds: float) -> bool`: Tell whether @p host accepts a TCP connection on @p port within @p seconds.
 - `fetch_tool(tool: tools.Tool) -> object`: Fetch the pinned host @p tool without a word (overpressure.tools.fetch): the look's default fetch.
@@ -1015,6 +1026,9 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `adb_problem(self) -> str`: Fetch the pinned platform-tools when this computer has no adb of its own yet; return why it failed, or "".
   - `found(self, modes: tuple[UsbMode, ...], edl: UsbMode) -> Found`: Return what runs on the headset, and the workflows that fit (the headset's keys: install, upgrade, ...).
   - `count(self, mode: UsbMode) -> int | None`: Return how many devices of @p mode are on USB: the bus, else this system's own listing; None: neither.
+  - `keys(self) -> list[Path]`: Return the keys the look offers: this computer's, then the owner's own private key Settings names.
+  - `answer(self, keys: list[Path]) -> list[str]`: Return our system's answer to OWN_SYSTEM over @p keys, after its ANSWERED line; [] for none.
+  - `refused_lately(self, keys: list[Path]) -> bool`: Tell whether our system refused these very @p keys within REFUSED_SECONDS (the work folder's REFUSED).
   - `own_system(self) -> Found | None`: Return our own system when it answers on the USB network: installed, or overpressure's recovery.
   - `adb_rows(self, adb: str) -> dict[str, str]`: Return adb's devices by serial with their state (device, unauthorized, recovery, sideload, ...).
 
@@ -1343,6 +1357,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 `overpressure.api.v2.recovery`: a headset's own systems and USB modes, the executor's side ([source](../overpressure/recovery.py)).
 
+- `SSH_PORT = 22`: The port the headset's own systems take SSH on.
+- `ACCEPTED_KEY = "Server accepts key:"`: What ssh -v says of the key the headset took (refuses_this_computer).
 - `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 - `REACH_SECONDS = 60.0`
 - `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
@@ -1435,6 +1451,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `edl_count(self) -> int`: Return how many EDL devices are on USB (edl.QualcommHeadset's).
   - `image(self) -> None`: Build the recovery image for recovery (dev-recovery.img) and the test boot image in the work folder.
   - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
+  - `ssh_keys(self) -> list[Path]`: Return the keys SSH offers: this computer's, then the owner's own private key that Settings names.
+  - `refuses_this_computer(self) -> bool`: Tell whether the headset's own system answers on its link but takes no key of this computer's.
   - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
   - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
   - `answers(self) -> bool`: Tell whether the headset's own system (the recovery or the installed system) answers over SSH now.
@@ -1533,6 +1551,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `OWNER_KEY = "owner-key.pub"`: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
 - `computer_problems(found: Sequence[Check]) -> str`: Return the doctor's failed checks as one message with their fixes.
 - `newer(output: Path, *inputs: Path) -> bool`: Tell whether @p output is there and not older than any of @p inputs that are there (folders: their files).
+- `reach_ask() -> Ask`: Return the restore's question how it reaches a headset another computer installed: a key, or by hand.
 - class `Roles[S: DeviceSettings]`: The tasks a headset's plan shares; the headset's plan derives from it and names what is its own.
   - `settings_class: type[S]`: The headset's settings class (its .env keys), its USB modes and its maker's system's adb mode.
   - `usb_modes: Sequence[UsbMode] = ()`
@@ -1589,6 +1608,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `unfinished_here(self, ctx: Context) -> bool`: Tell whether .env's backup folder holds this headset's unfinished backup, which can go on.
   - `stock_running(self, ctx: Context) -> bool`: Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already.
   - `restore_start_recovery(self, ctx: Context) -> None`: Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
+  - `reach_in_edl(self, ctx: Context, dev: Recovery) -> None`: Bring a headset another computer installed into EDL mode, for the whole backup over EDL.
   - `back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
   - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
@@ -1609,7 +1629,9 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 `overpressure.api.v2.ssh`: SSH with the project's key ([source](../overpressure/ssh.py)).
 
-- `argv(ssh: str, key: Path, known_hosts: Path, target: str, command: str, *, connect_timeout: int = 5) -> list`: Return the ssh command line that runs @p command on @p target (user@host), batch mode, key only.
+- `argv(ssh: str, key: Path | Sequence[Path], known_hosts: Path, target: str, command: str, *, connect_timeout: int = 5) -> list`: Return the ssh command line that runs @p command on @p target (user@host), batch mode, keys only.
+- `PRIVATE_KEY_MOST = 64 << 10`: The most a private key file holds (a 16384-bit RSA key in OpenSSH's format is under 13 kB).
+- `private_key_problem(path: Path) -> str`: Return why @p path cannot be the owner's private key file, or "": by its location alone, never read.
 - `is_public_key(line: bytes) -> bool`: Tell whether LINE is one OpenSSH public key (not a private one): what authorized_keys takes.
 - `authorized_keys(this_pc: bytes, extra: Path | None, setting: str) -> bytes`: Return the authorized_keys a headset's image enrolls: this PC's key, and those of @p extra.
 - `PUBLIC_KEY`: The ask for the owner's own public key, which a headset's install enrolls beside this computer's.

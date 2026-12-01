@@ -65,6 +65,7 @@ DEFAULTS: dict[str, Any] = {
     "appearance": "system",
     "disclaimer_every_start": True,
     "ssh_public_key": "",
+    "ssh_private_key": "",
     "wifi_ssid": "",
 }
 #: The Wi-Fi password the owner keeps for later, in the owner's settings file, protected (overpressure/keep.py).
@@ -522,6 +523,12 @@ class Server:
             if problem:
                 raise RefusedError(problem)
             settings["ssh_public_key"] = key
+        if "ssh_private_key" in message:  # its location only: the file is never read or copied
+            key = str(message["ssh_private_key"] or "").strip()
+            problem = ssh.private_key_problem(Path(key)) if key else ""
+            if problem:
+                raise RefusedError(problem)
+            settings["ssh_private_key"] = key
         if "ssh_public_key_line" in message:
             settings["ssh_public_key"] = self.keep_key_line(str(message["ssh_public_key_line"] or ""))
         if "wifi_ssid" in message:
@@ -582,7 +589,8 @@ class Server:
         found = []
         for ask in headset.questions(workflow, self.looked(headset)):
             event = ask.event()
-            for item in event["fields"]:
+            subs = [s for item in event["fields"] for o in item["options"] for s in o["fields"]]
+            for item in [*event["fields"], *subs]:
                 kept = self.saved(item["setting"]) if item["setting"] else ""
                 item["value"] = "" if item["secret"] else kept
                 item["saved"] = bool(kept) if item["secret"] else False
@@ -606,7 +614,7 @@ class Server:
                 continue
             raw = answer.get("values") if isinstance(answer.get("values"), dict) else {}
             values = {}
-            for item in ask.fields:
+            for item in ask.every_field():
                 value = raw.get(item.name)
                 values[item.name] = self.saved(item.setting) if value is None and item.setting else str(value or "")
             early[ask.id] = {"answer": ask.id, "accepted": answer.get("accepted") is True, "values": values}

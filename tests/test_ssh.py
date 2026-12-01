@@ -16,6 +16,20 @@ class SshTests(unittest.TestCase):
             self.assertIn(option, argv)
         self.assertIn('UserKnownHostsFile="dir/known_hosts"', argv)
 
+    def test_several_keys_are_offered_in_order(self):
+        argv = ssh.argv("ssh", [Path("pc"), Path("own")], Path("known_hosts"), "root@headset", "true")
+        self.assertEqual(argv[:5], ["ssh", "-i", Path("pc"), "-i", Path("own")])
+
+    def test_a_private_key_is_checked_by_its_location_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            private, public = Path(temp) / "id_ed25519", Path(temp) / "id_ed25519.pub"
+            private.write_bytes(b"anything: never read")
+            public.write_bytes(b"ssh-ed25519 AAAA me")
+            self.assertEqual(ssh.private_key_problem(private), "")
+            self.assertIn("public half", ssh.private_key_problem(public))
+            self.assertIn("no private key file", ssh.private_key_problem(Path(temp) / "none"))
+            self.assertIn("no private key file", ssh.private_key_problem(Path(temp)))  # a folder
+
     def test_authorized_keys_are_this_pcs_and_the_owners(self):
         self.assertEqual(ssh.authorized_keys(b"ssh-ed25519 PC\n", None, "X_KEY"), b"ssh-ed25519 PC\n")
         with tempfile.TemporaryDirectory() as temp:

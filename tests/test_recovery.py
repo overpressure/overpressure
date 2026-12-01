@@ -209,6 +209,44 @@ class HeadsetFixture(unittest.TestCase):
 
 
 class RecoveryTests(HeadsetFixture):
+    def test_the_owners_private_key_is_offered_after_this_computers(self):
+        fake = self.fake()
+        self.assertEqual(fake.ssh_keys(), [fake.work / "id_ed25519"])
+        own = self.root / "own_key"
+        fake.s = dataclasses.replace(fake.s, ssh_private_key=str(own))
+        self.assertEqual(fake.ssh_keys(), [fake.work / "id_ed25519"])  # a file that is not there is left out
+        own.write_text("private", encoding="utf-8")
+        self.assertEqual(fake.ssh_keys(), [fake.work / "id_ed25519", own])
+        argv = fake.ssh_argv("true")
+        self.assertEqual([argv[i + 1] for i, word in enumerate(argv) if word == "-i"], [fake.work / "id_ed25519", own])
+
+    def test_a_system_that_refuses_this_computers_key_was_installed_by_another(self):
+        # One login with every key: ssh's own report says which one the headset took (a login that fails on purpose
+        # would make the headset's sshd refuse this computer for a while).
+        fake = self.fake()
+        with mock.patch.object(recovery.socket, "create_connection"):
+            self.assertTrue(fake.refuses_this_computer())  # no key at all: refused, without a login
+        self.assertEqual(fake.commands, [])
+        (fake.work / "id_ed25519").write_text("this computer's", encoding="utf-8")
+        own = self.root / "own_key"
+        own.write_text("private", encoding="utf-8")
+        fake.s = dataclasses.replace(fake.s, ssh_private_key=str(own))
+        mine = str(fake.work / "id_ed25519").replace("\\", "\\\\")  # as Windows' OpenSSH writes it
+        answers = {
+            "nothing": "root@192.0.2.1: Permission denied (publickey).",
+            "the owner's": f"debug1: {recovery.ACCEPTED_KEY} {own} ED25519 SHA256:x explicit\n{recovery.REACHED}",
+            "this computer's": f"debug1: {recovery.ACCEPTED_KEY} {mine} ED25519 SHA256:x explicit\n{recovery.REACHED}",
+        }
+        with mock.patch.object(recovery.socket, "create_connection"):
+            for taken, refused in (("nothing", True), ("the owner's", True), ("this computer's", False)):
+                fake.table[f"echo {recovery.REACHED}"] = answers[taken]
+                self.assertEqual(fake.refuses_this_computer(), refused, taken)
+            self.assertIn(" -v ", fake.commands[-1])
+            self.assertEqual(fake.commands[-1].count("-i"), 2)
+        # Nothing of ours answers there (fastboot, EDL, the stock system): no refusal.
+        with mock.patch.object(recovery.socket, "create_connection", side_effect=OSError("refused")):
+            self.assertFalse(fake.refuses_this_computer())
+
     def test_the_profile_names_the_build_folder_and_the_codename(self):
         self.assertEqual(PROFILE.build_dir, "var/tmp/fake-build")
         self.assertEqual(PROFILE.codename, "fake")
