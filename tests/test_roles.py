@@ -304,6 +304,18 @@ class FindTests(Harness):
         self.assertEqual(ui.notes(), ["More than one Android device is connected: unplug the others."])  # said once
         self.assertNotIn(FakeSettings.key("adb_serial"), self.env.read_text(encoding="utf-8"))
 
+    def test_a_wait_with_nothing_to_do_asks_nothing_and_shows_only_its_progress(self):
+        # A start that answers adb by itself (PICO OS's debug start): no card, no hints about the cable.
+        looks = iter(["List of devices attached\n", f"List of devices attached\n{ADB}\tdevice\n"])
+        self.override = lambda text: (0, next(looks)) if text == "adb devices" else None
+        task = Task("find", "Find the headset", lambda ctx: self.plan.find(ctx, waiting="It starts"), "a moment")
+        ui = self.run_tasks(task)
+        self.assertEqual(ui.finished()["status"], "done", ui.finished())
+        self.assertEqual(ui.notes(), [])
+        self.assertFalse([e for e in ui.events if e["event"] in ("ask", "instruct")])
+        self.assertIn("It starts", [e.get("text") for e in ui.events if e["event"] == "progress"])
+        self.assertIn(ADB, self.env.read_text(encoding="utf-8"))
+
     def test_a_stop_ends_the_wait_for_a_headset_that_is_never_plugged_in(self):
         polls, clock = [], FakeClock()
         ui = Recorder(yes("plug-in"))
