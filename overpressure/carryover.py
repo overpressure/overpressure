@@ -40,7 +40,7 @@ MOVED = "MOVED.txt"
 
 def is_overpressure(folder: Path) -> bool:
     """Tell whether FOLDER is an overpressure folder (a release's or a checkout)."""
-    return (folder / "overpressure" / "__init__.py").is_file() and (folder / "pyproject.toml").is_file()
+    return _there(folder / "overpressure" / "__init__.py", file=True) and _there(folder / "pyproject.toml", file=True)
 
 
 def owners_data(folder: Path) -> list[Path]:
@@ -48,7 +48,19 @@ def owners_data(folder: Path) -> list[Path]:
 
     The app's own settings (settings.json) do not count: they are written before the first setup asks.
     """
-    return [part for part in (SETTINGS, RECORDS, BACKUP, INSTALLER) if (folder / part).exists()]
+    return [part for part in (SETTINGS, RECORDS, BACKUP, INSTALLER) if _there(folder / part)]
+
+
+def _there(path: Path, *, file: bool = False) -> bool:
+    """Tell whether PATH exists (a file, with FILE); not when it cannot be looked at.
+
+    Python before 3.14 raises for a folder this user may not enter (another user's, the system's: /tmp's
+    systemd-private-* on Linux), and the search for an earlier folder passes such folders.
+    """
+    try:
+        return path.is_file() if file else path.exists()
+    except OSError:
+        return False
 
 
 def fresh(root: Path = REPO) -> bool:

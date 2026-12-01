@@ -153,6 +153,8 @@ mod tests {
         let base = std::env::temp_dir().join(format!("overpressure-cli-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         engine(&base.join("engine"));
+        // The twin's own folder, as installed: Linux and macOS resolve bin/.. only through it.
+        fs::create_dir_all(base.join("engine").join("bin")).unwrap();
         let (_, root) = beside(&base.join("overpressure.exe")).expect("beside the app");
         assert!(root.ends_with("root"));
         let (_, root) = beside(&base.join("engine").join("bin").join("overpressure.exe"))
