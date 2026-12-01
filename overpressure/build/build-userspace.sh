@@ -6,6 +6,7 @@
 # upgrade check):
 #   overpressure/build/build-userspace.sh HEADSET BUILD_ROOT OUTPUT_DIR [OPTIONS]
 #
+#   --flavour NAME      the system to build (overpressure/build/flavours/NAME.sh; default steamos, SteamOS)
 #   --packages DIR      a checkout of overpressure/packages instead of the pinned commit (trying a
 #                       change to a package): its recipes that differ from the pinned commit's are
 #                       built here, the others come from the pinned release
@@ -18,13 +19,18 @@
 #                       pacman.conf's repositories (the PC downloaded them before the install: overpressure.prefetch)
 #
 # The image's definition (pacman.conf, packages.txt, packages.lock) and the project's packages are
-# overpressure/packages' (headsets/CODENAME, CODENAME from HEADSET/headset.json, and its layers), at the commit
-# HEADSET/userspace/packages.json pins; the build fetches it into cache/packages. HEADSET/userspace/build.sh is the
-# headset's part: PREFIX (its name in the image's paths: /usr/share/PREFIX, PREFIX-userspace.manifest.json), the units
-# it masks besides (HEADSET_MASKS), the ELF dependencies it leaves out (HEADSET_ELF_OPTIONAL), and the functions
-# headset_snapshot DIR (its inputs into the build's snapshot), headset_files, headset_system and headset_session
-# (its adaptation of the image root $T, at three points of the common one). Each step is skipped when its inputs
-# did not change:
+# overpressure/packages' (headsets/CODENAME/FLAVOUR, CODENAME from HEADSET/headset.json, and its layers; an older
+# commit's headsets/CODENAME is SteamOS's), at the commit HEADSET/userspace/packages.json pins; the build fetches it
+# into cache/packages. The flavour's part is overpressure/build/flavours/FLAVOUR.sh: its session user, its
+# packages and units besides the common ones, and its hooks (flavour_base, flavour_image, flavour_files,
+# flavour_identity, flavour_state, flavour_system, flavour_session), each at its point of the common build.
+# HEADSET/userspace/build.sh is the headset's part: PREFIX (its name in the image's paths: /usr/share/PREFIX,
+# PREFIX-userspace.manifest.json), the units it masks besides (HEADSET_MASKS), the ELF dependencies it leaves out
+# (HEADSET_ELF_OPTIONAL), and the functions headset_snapshot DIR (its inputs into the build's snapshot),
+# headset_files, headset_system and headset_session (its adaptation of the image root $T, at three points of the
+# common one). HEADSET/userspace/flavours/FLAVOUR.sh, when it has one, is its part for that flavour, sourced after
+# it: it may add to those settings and define those functions anew. Each step is skipped when its inputs did not
+# change:
 # 1. Build environment and project packages: overpressure/packages' build/packages.sh, in
 #    Valve/Collabora's Holo Core aarch64 preview rootfs (sha256-pinned), entered with chroot.
 #    The project's packages are the pinned release's (built on arm64 in that repository's CI),
@@ -61,9 +67,10 @@ source "$here/databases.sh"
 build_root=${2:?specify an isolated Linux-filesystem build directory}
 output=${3:?specify an output directory}
 shift 3
-packages_dir="" build_packages=0 refresh=0 databases_dir=""
+packages_dir="" build_packages=0 refresh=0 databases_dir="" flavour=steamos
 while [[ $# -gt 0 ]]; do
     case "$1" in
+    --flavour) flavour=${2:?}; shift 2 ;;
     --packages) packages_dir=$(realpath "${2:?}"); shift 2 ;;
     --build-packages) build_packages=1; shift ;;
     --refresh) refresh=1; shift ;;
@@ -76,9 +83,19 @@ done
 headset_field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$source_dir/headset.json" "$1"; }
 codename=$(headset_field codename)
 headset_name=$(headset_field name)
+# The flavour: its part of the build (flavours/FLAVOUR.sh).
+[[ $flavour =~ ^[a-z0-9-]+$ && -f $here/flavours/$flavour.sh ]] ||
+    { echo "no flavour $flavour (overpressure/build/flavours/$flavour.sh)" >&2; exit 2; }
+FLAVOUR_USER="" FLAVOUR_PACMAN=() FLAVOUR_BASE_KEY=() FLAVOUR_MASKS=() FLAVOUR_ELF_OPTIONAL=""
+# shellcheck source=/dev/null
+source "$here/flavours/$flavour.sh"
+[[ -n $FLAVOUR_USER ]] || { echo "flavours/$flavour.sh names no FLAVOUR_USER" >&2; exit 2; }
 PREFIX="" HEADSET_MASKS=() HEADSET_ELF_OPTIONAL="" RUNTIME=""
 # shellcheck source=/dev/null
 source "$source_dir/userspace/build.sh"
+# The headset's part for this flavour, when it has one: it may set more and define its hooks anew.
+# shellcheck source=/dev/null
+[[ ! -f $source_dir/userspace/flavours/$flavour.sh ]] || source "$source_dir/userspace/flavours/$flavour.sh"
 [[ -n $PREFIX ]] || { echo "$source_dir/userspace/build.sh names no PREFIX" >&2; exit 2; }
 # overpressure's runtime (docs/runtime.md): as the headset's interface has it unless its build.sh sets RUNTIME (1 or
 # 0); on from 1.8 (overpressure.headset.RUNTIME_SINCE), while a headset made for an older one brings its own.
@@ -91,7 +108,8 @@ print(1 if version + (0,) * (2 - len(version)) >= (1, 8) else 0)
 ' "$source_dir/headset.json")
 fi
 [[ $RUNTIME == [01] ]] || { echo "$source_dir/userspace/build.sh: RUNTIME is $RUNTIME, not 1 or 0" >&2; exit 2; }
-for hook in headset_snapshot headset_files headset_system headset_session; do
+for hook in headset_snapshot headset_files headset_system headset_session flavour_base flavour_image flavour_files \
+    flavour_identity flavour_state flavour_system flavour_session; do
     declare -F "$hook" >/dev/null || eval "$hook() { :; }"
 done
 [[ $EUID == 0 && "$build_root" = /* && "$build_root" != / ]] || { echo 'Root and an absolute isolated build directory are required' >&2; exit 2; }
@@ -185,8 +203,12 @@ if [[ -z $packages_dir ]]; then
 else
     packages_source="local $(git -c safe.directory='*' -C "$packages_dir" describe --always --dirty --abbrev=12 2>/dev/null || echo checkout)"
 fi
-[[ -f $packages_dir/headsets/$codename/layers && -f $packages_dir/build/packages.sh ]] ||
-    { echo "$packages_dir is no checkout of overpressure/packages" >&2; exit 2; }
+# The image's definition: headsets/CODENAME/FLAVOUR; an older commit's headsets/CODENAME is SteamOS's alone.
+definition_name=$codename/$flavour
+[[ -f $packages_dir/headsets/$definition_name/layers || $flavour != steamos ]] || definition_name=$codename
+[[ -f $packages_dir/build/packages.sh ]] || { echo "$packages_dir is no checkout of overpressure/packages" >&2; exit 2; }
+[[ -f $packages_dir/headsets/$definition_name/layers ]] ||
+    { echo "$packages_dir has no $flavour for $codename (headsets/$codename/$flavour)" >&2; exit 2; }
 project=$build_root/project
 rm -rf "$project.new"
 mkdir -p "$project.new/packages"
@@ -228,7 +250,7 @@ kernel=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"]
 
 # -- 1. build environment and project packages --------------------------------------------
 # The image's definition and its layers, from the snapshot of overpressure/packages.
-definition=$project/packages/headsets/$codename
+definition=$project/packages/headsets/$definition_name
 mapfile -t layers < <(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$definition/layers")
 repos=$build_root/packages/repositories
 step "the build environment and the project packages"
@@ -269,12 +291,12 @@ if [[ $packages_release == 1 ]]; then
     done
     if [[ ${#changed[@]} -gt 0 ]]; then
         log "built here: ${changed[*]}"
-        bash "$project/packages/build/packages.sh" "$codename" "$build_root/packages" "$repos" "${changed[@]}"
+        bash "$project/packages/build/packages.sh" "$definition_name" "$build_root/packages" "$repos" "${changed[@]}"
     fi
-    bash "$project/packages/build/packages.sh" --databases "$codename" "$build_root/packages" "$repos"
+    bash "$project/packages/build/packages.sh" --databases "$definition_name" "$build_root/packages" "$repos"
     packages_source="$packages_source release${changed[*]:+, built here: ${changed[*]}}"
 else
-    OVERPRESSURE_REFRESH=$([[ $refresh == 1 ]] && echo 1) bash "$project/packages/build/packages.sh" "$codename" \
+    OVERPRESSURE_REFRESH=$([[ $refresh == 1 ]] && echo 1) bash "$project/packages/build/packages.sh" "$definition_name" \
         "$build_root/packages" "$repos"
 fi
 # pacman downloads through ALL_PROXY when it is set (the headset's build: the PC's connection).
@@ -311,13 +333,9 @@ base=$B/base
 # changed sources keeps its version, so a copy there would no longer match the repository
 # (a corrupt package for pacman, the wrong file for the manifest): only the repositories have them.
 while read -r file; do rm -f "$B/var/cache/$PREFIX-pkgs/${file##*/}"; done < <(project_packages)
-# Valve's session ships plasma.desktop (Plasma in Valve's session: plasma-session.target), and so does
-# Holo's plasma-workspace (Plasma alone); the Frame's own Plasma build leaves it out. Valve's copy is
-# installed again over Holo's, so that it owns the file as on the Frame. The base root's key covers
-# how it is installed, too.
-valve_session=(--overwrite '*usr/share/wayland-sessions/plasma.desktop')
-base_key=$({ cat "$definition/packages.txt" "$definition/pacman.conf"; printf '%s\n' "${valve_session[@]}" valve-session-owner; } |
-    sha256sum | cut -d' ' -f1)
+# The base root's key covers how the flavour installs it, too (FLAVOUR_PACMAN, FLAVOUR_BASE_KEY).
+base_key=$({ cat "$definition/packages.txt" "$definition/pacman.conf"; printf '%s\n' "${FLAVOUR_PACMAN[@]}" \
+    "${FLAVOUR_BASE_KEY[@]}"; } | sha256sum | cut -d' ' -f1)
 if [[ $refresh == 1 || ! -d "$base" || "$(cat "$build_root/base.key" 2>/dev/null)" != "$base_key" ]]; then
     phase "installing packages.txt into a new base root"
     # Without --refresh the new base root keeps the package databases of the last one that finished
@@ -343,18 +361,13 @@ if [[ $refresh == 1 || ! -d "$base" || "$(cat "$build_root/base.key" 2>/dev/null
         sync=""
     fi
     mount_api "$base"
-    # The session user, whom steamos-customizations' tmpfiles entries name, comes from the headset's session
+    # The session user, whom the flavour's tmpfiles entries may name, comes from the headset's session
     # package's sysusers file in the same transaction: pacman's sysusers hook runs before its tmpfiles hook.
     # Valve's server is the only one in pacman.conf: a download it cuts short is tried again (fetch.sh).
     fetch_pacman in_b pacman --config /etc/$PREFIX/pacman.conf -r /base --cachedir /var/cache/$PREFIX-pkgs \
-        "-S$sync" --noconfirm --needed "${valve_session[@]}" "${assumed[@]}" "${packages[@]}"
-    fetch_pacman in_b pacman --config /etc/$PREFIX/pacman.conf -r /base --cachedir /var/cache/$PREFIX-pkgs \
-        -S --noconfirm "${valve_session[@]}" "${assumed[@]}" deckard-arch-hotfixes-release-0.3/deckard-steamvr-session
-    owner=$(chroot "$base" /usr/bin/pacman -Qqo /usr/share/wayland-sessions/plasma.desktop)
-    [[ $owner == deckard-steamvr-session ]] || { echo "plasma.desktop is $owner's, not Valve's session's" >&2; exit 1; }
+        "-S$sync" --noconfirm --needed "${FLAVOUR_PACMAN[@]}" "${assumed[@]}" "${packages[@]}"
+    flavour_base
     unmount_below "$base" inner
-    systemd_version=$(chroot "$base" /usr/bin/pacman -Q systemd | cut -d' ' -f2)
-    [[ "$systemd_version" == 257.* ]] || { echo "systemd $systemd_version was selected; the image stays on the Frame's 257.x" >&2; exit 1; }
     # The project packages in the base root, by package file hash.
     project_packages | (cd "$B" && sed 's|^/||' | xargs -r sha256sum) > "$build_root/base.project"
     echo "$base_key" > "$build_root/base.key"
@@ -393,15 +406,7 @@ if [[ ${#changed[@]} -gt 0 ]]; then
     fetch_pacman in_b pacman --config /etc/$PREFIX/pacman.conf -r /target --cachedir /var/cache/$PREFIX-pkgs -S --noconfirm \
         "${names[@]}"
 fi
-# adb (android-platform-tools, with which Lepton installs Android games) was built against
-# protobuf 25; the base has 33. The Frame repository's protobuf 25 libraries go where adb's
-# own libraries are (its RUNPATH), not over the base's; only its libraries are wanted, so its
-# dependencies are not resolved (the ELF check below covers what the libraries need).
-fetch_pacman in_b pacman --config /etc/$PREFIX/pacman.conf -r /target --cachedir /var/cache/$PREFIX-pkgs \
-    -Sw -dd --noconfirm deckard-arch-hotfixes-release-0.3/protobuf >/dev/null
-protobuf=$(cd "$B/var/cache/$PREFIX-pkgs" && ls protobuf-25.*-aarch64.pkg.tar.zst | sort -V | tail -n 1)
-in_b bsdtar -xf "/var/cache/$PREFIX-pkgs/$protobuf" -C /target/usr/lib/aarch64/android \
-    --strip-components 2 'usr/lib/libprotobuf.so.25*'
+flavour_image
 # Same repositories on the headset, but an upgrade must never pull systemd 258+.
 sed -e '/^\[options\]/a IgnorePkg = systemd systemd-libs systemd-sysvcompat systemd-resolvconf' \
     -e '/^\[overpressure-/,/^$/d' "$definition/pacman.conf" > "$T/etc/pacman.conf"
@@ -416,9 +421,7 @@ phase "checking ELF dependencies of Frame and project packages"
 mapfile -t foreign < <(in_b pacman --config /etc/$PREFIX/pacman.conf -r /target -Sl deckard-arch-hotfixes-release-0.3 \
     "${layers[@]/#/overpressure-}" |
     awk '/\[installed\]$/ {print $2}')
-# Optional programs whose libraries are deliberately not installed. SteamVR's desktop
-# tools need Qt5 or GLEW; its launcher puts libopenvr_api and libsteam_api on
-# LD_LIBRARY_PATH for the rest. (Python regular expression.)
+# Optional programs whose libraries are deliberately not installed. (Python regular expression.)
 optional='^(systemd /usr/lib/systemd/systemd-journal-(gatewayd|remote)|libinput /usr/lib/libinput/libinput-debug-gui'
 optional+='|v4l-utils /usr/bin/qv4l2|v4l-utils /usr/bin/qvidcap'
 # The desktop's: KRunner's plugin installer needs PackageKit, the SCIM input panel SCIM (the session's
@@ -427,13 +430,8 @@ optional+='|plasma-desktop /usr/bin/krunner-plugininstaller|plasma-desktop /usr/
 optional+='|qt6-multimedia /usr/lib/libQt6Quick3DSpatialAudio\.so\.[0-9.]+'
 # Valve's Mesa's freedreno debugging tools.
 optional+='|deckard-mesa-linux-aarch64 /usr/bin/(cffdump|crashdec|fdperf|qrisc-asm|qrisc-disasm|rddecompiler)'
-optional+='|deckard-steamvr-rel /opt/steamvr/bin/linuxarm64/(vrmonitor|overlay_viewer|hellovr_sdl)):'
-optional+='|^deckard-steamvr-rel /opt/steamvr/[^:]*:\s*(\./)?lib(openvr_api|steam_api)\.so '
-# Bionic programs and libraries, run in Lepton's Android: SteamVR's Android client, Valve's
-# Android Mesa and Vulkan layers.
-optional+='|^deckard-steamvr-rel /opt/steamvr/bin/androidarm64/'
-optional+='|^deckard-(mesa|vulkan-layers)-android-aarch64 '
-# The headset's own (its userspace/build.sh).
+# The flavour's own (FLAVOUR_ELF_OPTIONAL), then the headset's (its userspace/build.sh).
+optional+=$FLAVOUR_ELF_OPTIONAL
 optional+=$HEADSET_ELF_OPTIONAL
 # The preview's optional parts that depend on a Frame package: glibc's memusagestat (libgd),
 # lm_sensors' sensord (librrd), OpenCV's HDF5 and VTK modules.
@@ -460,33 +458,13 @@ if [[ $RUNTIME == 1 ]]; then
     done
 fi
 headset_files
-# SteamVR's English keyboard has no underscore: its shift plane repeats the number row, and its symbols
-# plane has two tildes (docs/session.md#first-run-setup). The underscore takes the second tilde's
-# place; a layout of Valve's that has an underscore stays as it is.
-python3 - "$T/opt/steamvr/resources/webinterface/dashboard/keyboards/layout_english_overlay.json" <<'EOF'
-import json, sys
-path = sys.argv[1]
-layout = json.load(open(path, encoding="utf-8"))
-rows = [row for plane in layout["shiftPlanes"] for row in plane["rows"]]
-keys = [key for row in rows for key in row]
-tilde = [i for i, key in enumerate(keys) if key == "~"]
-if "_" not in keys and len(tilde) == 2:
-    last = tilde[1]
-    for row in rows:
-        if last < len(row):
-            row[last] = "_"
-            break
-        last -= len(row)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(layout, f, ensure_ascii=False, indent="\t")
-        f.write("\n")
-EOF
+flavour_files
 
 
 in_t systemd-sysusers
-# The Frame's session user (steamos-customizations-deckard refers to it), from
-# the headset's session package's sysusers file. sysusers creates no home: it comes from /etc/skel, as with useradd -m.
-user=steamos
+# The flavour's session user (FLAVOUR_USER), from the headset's session package's sysusers file. sysusers
+# creates no home: it comes from /etc/skel, as with useradd -m.
+user=$FLAVOUR_USER
 in_t id "$user" >/dev/null 2>&1 || in_t useradd -m -u 1000 -U -s /bin/bash "$user"
 if [[ ! -d "$T/home/$user" ]]; then
     in_t cp -a /etc/skel "/home/$user"
@@ -501,7 +479,7 @@ for f in subuid subgid; do [[ -e "$T/etc/$f" ]] || install -m 0644 /dev/null "$T
 grep -q "^$user:" "$T/etc/subuid" 2>/dev/null || in_t usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$user"
 # No password logs in, here or through su: SSH takes keys, the session logs in by itself. Root has
 # none. The session user has none until its owner sets one (passwd, or Steam's Developer > Set user
-# password), as on SteamOS: its empty password lets that first passwd skip the current one, and
+# password), as on SteamOS, in every flavour: its empty password lets that first passwd skip the current one, and
 # authenticates nothing, as system-auth's auth takes no empty password (nullok stays for passwd's
 # password stack only). So sudo, polkit and su refuse it until then, and take the owner's password after.
 in_t usermod -p '*' root
@@ -514,17 +492,7 @@ if grep -qE '^auth[[:space:]].*pam_unix\.so.*\bnullok\b' "$T/etc/pam.d/system-au
 fi
 # The wheel group, the session user's, runs sudo with that user's own password, as on SteamOS.
 install -m 0440 /dev/stdin "$T/etc/sudoers.d/10-$PREFIX-wheel" <<< '%wheel ALL=(ALL:ALL) ALL'
-# SteamOS's steamos-readonly handles a btrfs root only (the image's pacman.conf does not extract it):
-# overpressure-base's for the ext4 image in super, in its place (docs/runtime.md); a headset without the runtime
-# ships its own in its base package.
-readonly_owner=$PREFIX
-[[ $RUNTIME != 1 ]] || readonly_owner=overpressure
-[[ -x "$T/usr/libexec/$readonly_owner/steamos-readonly" && ! -e "$T/usr/bin/steamos-readonly" ]] || {
-    echo "no $readonly_owner steamos-readonly, or Valve's was extracted" >&2
-    exit 1
-}
-ln -s "../libexec/$readonly_owner/steamos-readonly" "$T/usr/bin/steamos-readonly"
-echo "$PREFIX-steamos" > "$T/etc/hostname"
+flavour_identity
 echo LANG=C.UTF-8 > "$T/etc/locale.conf"
 rm -f "$T/etc/machine-id"   # written from the headset serial during the handoff
 # brltty's install script writes a random BrlAPI key into each new base root: no secret in the image, and
@@ -532,10 +500,7 @@ rm -f "$T/etc/machine-id"   # written from the headset serial during the handoff
 rm -f "$T/etc/brlapi.key"
 # pacman's tmpfiles hook ran the packages' entries for /tmp, a fresh tmpfs on the headset.
 find "$T/tmp" -mindepth 1 -delete
-# SteamOS keeps writable state on /home and bind-mounts it over /var/log,
-# /var/tmp, /root, ... (steamos-offload.target, before tmpfiles runs). On the
-# Frame the sources persist; here they are created in the image.
-in_t systemd-tmpfiles --create steamos-offload.conf
+flavour_state
 # The units the project packages' presets enable, Valve's among them (sshd, networkd, NetworkManager, timesyncd,
 # bluetooth, the codec links): each layer's packages carry its prefix (overpressure- for common, the layer's name for
 # the others, the headset's PREFIX for its own), so usr/lib/systemd/system-preset/50-NAME-*.preset of each.
@@ -548,60 +513,13 @@ mapfile -t preset_units < <(for name in "${preset_names[@]}"; do
 done | sed -n 's/^enable[[:space:]]\+\([^[:space:]]\+\).*/\1/p' | sort -u)
 [[ ${#preset_units[@]} == 0 ]] || in_t systemctl preset "${preset_units[@]}"
 # Units that would wait for console input, erase the previous boot's evidence from pstore,
-# or manage boot partitions the system never touches.
-# steamos-dump-info reads the Frame's EEPROM and EFI boot configuration
-# (steamos-bootconf), which do not exist here, and then fails. The Frame's
-# USB gadget units would take the controller from the headset's own link. The headset's own (HEADSET_MASKS):
-# its kernel console's getty, say.
+# or manage boot partitions the system never touches; the flavour's (FLAVOUR_MASKS) and the headset's own
+# (HEADSET_MASKS): its kernel console's getty, say.
 in_t systemctl mask systemd-firstboot.service systemd-pstore.service \
-    systemd-boot-update.service systemd-repart.service steamos-dump-info.service \
-    usb-gadget.target usb-ncm-gadget@.service usb-ncm-dnsmasq@.service "${HEADSET_MASKS[@]}"
+    systemd-boot-update.service systemd-repart.service "${FLAVOUR_MASKS[@]}" "${HEADSET_MASKS[@]}"
 headset_system
-# Valve's VR session: no display manager (the headset's session package
-# starts the session), and none of the Frame-only system units: the controller
-# radio programmer (a firmware OTA for the Frame's nRF, never to run here),
-# the tracking DSP service, kernel-thread priorities (its script stops at its first
-# entry here; a headset sets its own), v4l2loopback and the debug port forwards. The Frame's codec links
-# (steam-video-codec-setup) stay: a headset's vrdevice_path answers them.
-in_t systemctl mask sddm.service dsp_service.service steamvr-program-ble.service \
-    steamvr-set-kernel-thread-priorities.service steamvr-v4l2loopback.service \
-    steamvr-web-debug-portforward.service steam-web-debug-portforward.service
-# The session's user units for Frame hardware (the headset-view loopback camera; the
-# proximity microphone mute, which drives the Frame's codec's mixer: a headset's own does it) and
-# the sched_ext CPU scheduler (scx_lavd needs an option Valve's kernel configuration leaves out;
-# steamos-manager offers no scheduler interface here, and the recovery already sets schedutil).
-in_t systemctl --global mask steamvr-v4l2cam.service steamvr-proxmicmute.service steamos-scheduler.service
-# SteamVR's log forwarder (steamvr-logs) imports inotify_simple, which the Frame's
-# package installs for Python 3.12 only. The module is plain Python: the image's
-# Python shares it.
-python=$(readlink "$T/usr/bin/python3")
-if [[ ! -f "$T/usr/lib/python3.12/site-packages/inotify_simple.py" || ! -d "$T/usr/lib/$python/site-packages" ]]; then
-    echo "inotify_simple or $python's site-packages is missing" >&2
-    exit 1
-fi
-ln -sfn ../../python3.12/site-packages/inotify_simple.py "$T/usr/lib/$python/site-packages/inotify_simple.py"
-# gamescope's session starts MangoHud's mangoapp, the Steam client's
-# performance overlay (overpressure-mangohud).
-if ! grep -q -- '--mangoapp' "$T/usr/lib/steamos/gamescope-session" || [[ ! -x "$T/usr/bin/mangoapp" ]]; then
-    echo "gamescope-session does not start mangoapp, or mangoapp is missing" >&2
-    exit 1
-fi
-# SteamVR's headset driver is the headset's (its session package's openvrpaths.vrpath and steamvr.vrsettings);
-# the Frame's drivers stay off. steamvr_first_init.sh keeps these files.
-install -d -o 1000 -g 1000 -m 0755 "$T/home/$user/.config/openvr" "$T/home/$user/.local/share/Steam/config" \
-    "$T/home/$user/.local/share/Steam/logs" "$T/home/$user/.steam"
-install -o 1000 -g 1000 -m 0644 "$T/usr/share/$PREFIX/openvrpaths.vrpath" "$T/home/$user/.config/openvr/"
-install -o 1000 -g 1000 -m 0644 "$T/usr/share/$PREFIX/steamvr.vrsettings" "$T/home/$user/.local/share/Steam/config/"
-# The Steam client's RUNSTEAM.sh makes these links; SteamVR finds its logs and
-# the Steam folder through them.
-ln -sfn "/home/$user/.local/share/Steam" "$T/home/$user/.steam/steam"
-ln -sfn "/home/$user/.local/share/Steam" "$T/home/$user/.steam/root"
-chown -h 1000:1000 "$T/home/$user/.steam/steam" "$T/home/$user/.steam/root"
-# install -d made the parent directories root's: the session user owns its home.
-chown -R 1000:1000 "$T/home/$user"
-# The compositor's launcher raises its priority (as SteamVR's setup does on
-# desktops); the system's file system keeps file capabilities.
-in_t setcap cap_sys_nice=eip /opt/steamvr/bin/linuxarm64/vrcompositor-launcher
+flavour_system
+flavour_session
 headset_session
 mkdir -p "$T/etc/systemd/system-generators"
 ln -sfn /dev/null "$T/etc/systemd/system-generators/systemd-gpt-auto-generator"
@@ -645,8 +563,8 @@ done
 python3 "$here/check-package-lock.py" "$build_root/upstream-hashes.txt" "$definition/packages.lock" --skip "$PREFIX-" \
     ${update_lock:+--write "$output/packages.lock"}
 install -d -m 0755 "$T/usr/share/$PREFIX"
-printf 'version=%s\ncommit=%s\noverpressure=%s\nkernel=%s\npackages=%s\n' "$version" "$commit" "$overpressure" \
-    "$kernel" "$packages_tag" > "$T/usr/share/$PREFIX/version"
+printf 'version=%s\ncommit=%s\noverpressure=%s\nkernel=%s\npackages=%s\nflavour=%s\n' "$version" "$commit" \
+    "$overpressure" "$kernel" "$packages_tag" "$flavour" > "$T/usr/share/$PREFIX/version"
 unmount_below "$T" inner
 rm -rf "$T/var/cache/pacman/pkg"/* "$T/var/log/pacman.log"
 # pacman records when it installed each package and has no SOURCE_DATE_EPOCH.
@@ -665,9 +583,9 @@ sed -i '/^\[options\]$/a DBPath = /usr/lib/holo/pacmandb/' "$T/etc/pacman.conf"
 installed_bytes=$(du -sb --apparent-size "$T" | cut -f1)
 manifest=$output/$PREFIX-userspace.manifest.json
 python3 - "$build_root" "$packages_source" "$installed_bytes" "$project/userspace/stock-links.txt" \
-    "$version" "$commit" > "$manifest.part" <<'EOF'
+    "$version" "$commit" "$flavour" > "$manifest.part" <<'EOF'
 import json, os, sys, datetime
-root, packages, installed, links, version, commit = sys.argv[1:7]
+root, packages, installed, links, version, commit, flavour = sys.argv[1:8]
 def lines(name):
     with open(os.path.join(root, name)) as f:
         return [l.split() for l in f if l.strip()]
@@ -675,6 +593,7 @@ print(json.dumps({
     "schema": 2,
     "version": version,
     "commit": commit,
+    "flavour": flavour,
     "source_date": datetime.datetime.fromtimestamp(int(os.environ["SOURCE_DATE_EPOCH"]),
                                                    datetime.timezone.utc).isoformat(timespec="seconds"),
     "installed_bytes": int(installed),

@@ -157,13 +157,13 @@ class World:
             )
         )
 
-    def write_archive(self) -> None:
-        """Write GitHub's archive of the pinned commit with pacman.conf and the lock."""
+    def write_archive(self, definition: str = "headsets/example") -> None:
+        """Write GitHub's archive of the pinned commit with pacman.conf and the lock in @p definition."""
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w:gz") as tar:
             for path, text in (
-                ("headsets/example/pacman.conf", self.pacman_conf),
-                ("headsets/example/packages.lock", "".join(f"{s}  {n}\n" for s, n in self.lock)),
+                (f"{definition}/pacman.conf", self.pacman_conf),
+                (f"{definition}/packages.lock", "".join(f"{s}  {n}\n" for s, n in self.lock)),
             ):
                 data = text.encode()
                 info = tarfile.TarInfo(f"packages-{COMMIT}/{path}")
@@ -194,9 +194,10 @@ class PrefetchTests(unittest.TestCase):
         self.cache = self.root / "cache"
         self.world = World(self.root)
 
-    def fetcher(self) -> prefetch.Prefetch:
+    def fetcher(self, flavour: str = "") -> prefetch.Prefetch:
         return prefetch.Prefetch(
             codename="example",
+            flavour=flavour,
             extra=(("downloads/fan-{commit}", "example/fan"),),
             cache=self.cache,
             pin=self.world.pin,
@@ -241,6 +242,12 @@ class PrefetchTests(unittest.TestCase):
             b"alsa with an epoch",
         )
         self.assertEqual((self.cache / "downloads/host/server").read_text().strip(), HOST_SERVER)
+
+    def test_the_flavours_definition_is_its_own_folder_and_an_older_flat_one_is_steamos(self):
+        self.world.write_archive("headsets/example/other")
+        self.assertTrue(self.fetcher("other").run())
+        with self.assertRaisesRegex(ValueError, "headsets/example/steamos/pacman.conf"):
+            self.fetcher().run()  # SteamOS has no folder of its own there, and no flat one
 
     def test_a_second_run_downloads_nothing(self):
         self.fetcher().run()

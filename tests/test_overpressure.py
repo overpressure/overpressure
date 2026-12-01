@@ -74,6 +74,13 @@ class StepTests(unittest.TestCase):
         # Braces inside a word take the value too; an empty parameter word is left out.
         self.assertEqual(us.command({}), ["scripts/build.sh", "/var/tmp/b", "assets/fw-1.2"])  # noqa: S108  # an expected word, nothing is written
 
+    def test_an_option_with_a_value_goes_before_it_and_both_are_left_out_when_empty(self):
+        step = Step(
+            "s", "S", "G", ("dev", "install", "{flavour}"), "", (Param("flavour", "System", option="--flavour"),)
+        )
+        self.assertEqual(step.command({"flavour": "steamos"}), ["dev", "install", "--flavour", "steamos"])
+        self.assertEqual(step.command({}), ["dev", "install"])
+
 
 class RunnerTests(unittest.TestCase):
     def test_linux_root_steps_run_in_the_build_container_on_every_host(self):

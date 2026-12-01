@@ -433,6 +433,9 @@ overpressure backup compact           # the backup's zero runs given back to the
 ([overpressure/install.py](../overpressure/install.py) is the engine, a headset's own module the plan, the PICO 4's
 `tooling/installer/install.py`). A headset without one has no installer (exit status 2). The engine is standard library only.
 
+- **Flavours.** The install asks which system the headset gets when the headset offers more than one
+  ([flavours](adding-a-headset.md#flavours)): SteamOS by default, later overpressure OS. An upgrade builds the one
+  installed; another one means installing again.
 - **Workflows.** A headset may give more than the install (`Headset.workflows()`, each a `Workflow`: key,
   title, summary, whether it erases the headset) with their plans (`Headset.plan(key)`); `install
   --workflow KEY` runs one. Before a run, `Headset.workflow_problem(key)` may refuse it (exit status 2).
@@ -716,7 +719,7 @@ an administrator.
 | [scripts/stock-lib.sh](../scripts/stock-lib.sh) | for a headset's Linux build scripts: a file out of a stock ext4 image |
 | [overpressure/kernelpin.py](../overpressure/kernelpin.py), [kernelimage.py](../overpressure/kernelimage.py) | a headset on Valve's kernel: its pinned release of overpressure/linux (download, hashes, the build in its image, the contracts with the kernel's names), and a boot image with that kernel (the stock header's, command line rewritten by key, archives appended, checked) |
 | [overpressure/pacman.py](../overpressure/pacman.py), [prefetch.py](../overpressure/prefetch.py) | pacman's repositories on any host (Valve's databases, what a package depends on, pacman.conf, packages.lock), and a headset's downloads into a cache before the install writes it, each checked by its pin |
-| [overpressure/build/](../overpressure/build/) | a headset's builds, run with its folder (the build on the headset, `kernel build`): the userspace (`build-userspace.sh`, its prefix and hooks in the headset's `userspace/build.sh`), the system's file system on `super` (`build-system-image.sh`), the build on the headset (`build-on-headset.sh`, a hook for what it runs beside), the kernel by the headset's `kernel.json` (`build-kernel.sh`, on the reproducible core `build-kernel-tree.sh`, which an older headset's `kernel/build-tree.sh` sources itself) and the kernel step, the weekly upgrade check on Valve's newest packages (`upgrade-check.sh`, `upstream.py`); the downloads' retries (`fetch.sh`), the base root's databases and the package lock |
+| [overpressure/build/](../overpressure/build/) | a headset's builds, run with its folder (the build on the headset, `kernel build`): the userspace (`build-userspace.sh`, its flavour's part in `flavours/KEY.sh`, its prefix and hooks in the headset's `userspace/build.sh` and `userspace/flavours/KEY.sh`), the system's file system on `super` (`build-system-image.sh`), the build on the headset (`build-on-headset.sh`, a hook for what it runs beside), the kernel by the headset's `kernel.json` (`build-kernel.sh`, on the reproducible core `build-kernel-tree.sh`, which an older headset's `kernel/build-tree.sh` sources itself) and the kernel step, the weekly upgrade check on Valve's newest packages (`upgrade-check.sh`, `upstream.py`); the downloads' retries (`fetch.sh`), the base root's databases and the package lock |
 | [overpressure/preflight-device.sh](../overpressure/preflight-device.sh), [windows-share-internet.ps1](../overpressure/windows-share-internet.ps1) | the acceptance runner's preflight under the maker's system (a headset's hook adds its checks), and a Windows PC's internet shared with a headset over its USB link (ICS at the link's host address) |
 
 ## RAM boot

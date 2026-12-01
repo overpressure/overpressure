@@ -19,7 +19,8 @@
 # after_build (its cleanup), and its userspace/build.sh names PREFIX (the system's name: PREFIX-system).
 # The PC downloads everything first (overpressure.prefetch) and sends it in BASE/src/prefetch, laid out as BASE:
 # each file goes into place, where the build finds it and downloads nothing again. What the PC did not send is
-# downloaded here, as without it.
+# downloaded here, as without it. BASE/src/flavour, when the PC wrote one, names the system the owner chose
+# (build-userspace.sh --flavour).
 # Downloads go through ALL_PROXY when it is set (the PC's connection: a SOCKS proxy from ssh -R,
 # names resolved there), else over the headset's own network. SOURCE_DATE_EPOCH and
 # OVERPRESSURE_COMMIT name the tree, which has no Git.
@@ -38,7 +39,6 @@ if [ "${3:-}" = --system ]; then
 fi
 src=$base/src host=$base/host
 relative=${headset#"$src"/}   # devices/CODENAME, as the build host sees it under /build/src
-codename=${relative##*/}
 : "${SOURCE_DATE_EPOCH:?the commit time of the tree}" "${OVERPRESSURE_COMMIT:?the commit of the tree}"
 log() { printf '>> %s\n' "$*"; }
 die() { echo "build-on-headset: $*" >&2; exit 1; }
@@ -182,7 +182,13 @@ done
 # A checkout of overpressure/packages the PC sent along (dev install --packages DIR): its
 # recipes that differ from the pinned commit's are built here, as in the build container.
 packages=""
-[ ! -f "$src/packages/headsets/$codename/layers" ] || packages="--packages /build/src/packages"
+[ ! -f "$src/packages/build/packages.sh" ] || packages="--packages /build/src/packages"
 # The image's package databases the PC downloaded, for a new base root.
 [ ! -d "$base/root/downloads/databases" ] || packages="$packages --databases /build/root/downloads/databases"
+# The system the owner chose (src/flavour, which the PC writes into the tree); without it the build's default.
+if [ -s "$src/flavour" ]; then
+	flavour=$(cat "$src/flavour")
+	case "$flavour" in *[!a-z0-9-]*) die "the tree's flavour may hold lowercase letters, digits and dashes" ;; esac
+	packages="$packages --flavour $flavour"
+fi
 in_host bash -c "bash /build/src/overpressure/build/build-userspace.sh /build/src/$relative /build/root /build/out $packages"

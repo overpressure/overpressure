@@ -248,8 +248,22 @@ class OrderTests(unittest.TestCase):
         self.assertEqual((found.state, found.system), (headsets.OVERPRESSURE, "overpressure"))
         self.assertEqual(found.workflows, ("upgrade", "check", "restore"))
         self.assertEqual(
-            found.facts, (("Running", "Installed system"), ("Battery", "80 %"), ("Installed by", "This computer"))
+            found.facts,
+            (
+                ("Running", "Installed system"),
+                ("System", "SteamOS"),  # an image built before flavours names none: SteamOS
+                ("Battery", "80 %"),
+                ("Installed by", "This computer"),
+            ),
         )
+
+    def test_the_installed_systems_flavour_is_shown_by_its_name(self):
+        self.fakes.port = True
+        self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\ncommit=abc\nflavour=overpressure-os\n"
+        (self.work / INSTALLED).write_text("{}", encoding="utf-8")
+        self.assertIn(("System", "overpressure OS"), self.found().facts)
+        self.fakes.answer = f"{look.ANSWERED}\nsh\nrecovery\n80\n"
+        self.assertNotIn("System", dict(self.found().facts))  # the recovery runs: no system to name
 
     def test_a_system_this_computer_has_no_key_for_offers_only_the_way_back(self):
         self.fakes.port = True

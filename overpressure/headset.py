@@ -67,6 +67,52 @@ class Info:
 
 
 @dataclass(frozen=True)
+class Flavour:
+    """A system the install can put on a headset (docs/adding-a-headset.md#flavours).
+
+    Every flavour runs on the same kernel, recovery and hardware layer; each has its own image definition in
+    overpressure/packages (headsets/CODENAME/KEY) and its own part of the build (overpressure/build/flavours/KEY.sh).
+    """
+
+    key: str  #: the build's --flavour, the installed system's record (flavour= in its version file)
+    name: str  #: as the owner sees it
+    summary: str  #: what it is, in a sentence
+    #: It can be installed. One that cannot yet is still offered, with its note, and never chosen.
+    available: bool = True
+    note: str = ""
+
+
+#: Valve's SteamOS as on the Steam Frame: every headset's first flavour, and the one a headset.json without
+#: "flavours" has.
+STEAMOS = Flavour(
+    "steamos",
+    "SteamOS",
+    "Valve's SteamOS, as on the Steam Frame: Steam with your library, SteamVR and Steam Link.",
+)
+#: Linux with open-source VR in place of Steam and SteamVR (overpressure/overpressure#40): not built yet.
+OVERPRESSURE_OS = Flavour(
+    "overpressure-os",
+    "overpressure OS",
+    "Linux with open-source VR in place of Steam and SteamVR: an OpenXR runtime and shell, Linux apps and PC VR "
+    "streaming.",
+    available=False,
+    note="Not available yet",
+)
+#: The flavours this overpressure knows, by key; a headset.json's "flavours" names which of them it offers.
+FLAVOURS: dict[str, Flavour] = {f.key: f for f in (STEAMOS, OVERPRESSURE_OS)}
+
+
+def flavours_of(data: dict) -> tuple[Flavour, ...]:
+    """Return the flavours a headset.json (@p data) offers, in its order: its known "flavours", else SteamOS alone.
+
+    A key this overpressure does not know is left out (a newer headset's), and so is the list when none is known.
+    """
+    keys = data.get("flavours")
+    known = tuple(FLAVOURS[k] for k in keys if isinstance(k, str) and k in FLAVOURS) if isinstance(keys, list) else ()
+    return known or (STEAMOS,)
+
+
+@dataclass(frozen=True)
 class Command:
     """A command of the command line: a module whose main(argv) takes the rest of the words.
 
@@ -92,7 +138,9 @@ class Param:
     kind: str = "text"  #: text, path (a file or folder), choice or flag
     choices: tuple[str, ...] = ()
     help: str = ""
-    option: str = ""  #: a flag's word, given when the flag is on ("1")
+    #: A flag's word, given when the flag is on ("1"); for another kind, the option given before its value, both
+    #: left out when the value is empty ("--flavour").
+    option: str = ""
 
 
 @dataclass(frozen=True)
@@ -129,7 +177,7 @@ class Step:
                     continue
                 if value == "":
                     continue
-                words.append(str(value))
+                words.extend([param.option, str(value)] if param.option else [str(value)])
             else:
                 words.append(
                     word.format(**{k: values.get(k, by_name[k].default) for k in by_name}) if "{" in word else word
@@ -314,6 +362,10 @@ class Headset(ABC):
         the app's server answers it for the engine. Without @p found, every question: what the engine may ask.
         """
         return ()
+
+    def flavours(self) -> Sequence[Flavour]:
+        """Return the systems the install can put on this headset, the default first (headset.json's "flavours")."""
+        return flavours_of(manifest(self.root))
 
     def workflow_problem(self, workflow: str) -> str:  # noqa: ARG002  # a headset's own rule may use it
         """Return why WORKFLOW cannot run now, in plain words, or "" when it can."""

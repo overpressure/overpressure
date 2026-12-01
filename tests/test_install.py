@@ -199,6 +199,7 @@ class EngineTests(unittest.TestCase):
         def remember(ctx: Context) -> None:
             self.ran.append("remember")
             ctx.remember("skip")
+            ctx.remember("steamos", key="flavour")  # a second choice of the same task, under its own key
 
         def at(release: str) -> Engine:
             stages = (Stage("a", "A", "", (Task("one", "One", remember),)),)
@@ -208,11 +209,11 @@ class EngineTests(unittest.TestCase):
         at("v1.0 aaaa").run()  # the same release: done, skipped
         self.assertEqual(self.ran, ["remember"])
         state = json.loads((self.out / "fake" / "state.json").read_text())
-        self.assertEqual((state["release"], state["choices"]), ("v1.0 aaaa", {"one": "skip"}))
+        self.assertEqual((state["release"], state["choices"]), ("v1.0 aaaa", {"one": "skip", "flavour": "steamos"}))
         at("v1.1 bbbb").run()  # another release: the plan runs again, the answer is still there
         self.assertEqual(self.ran, ["remember", "remember"])
         state = json.loads((self.out / "fake" / "state.json").read_text())
-        self.assertEqual((state["release"], state["choices"]), ("v1.1 bbbb", {"one": "skip"}))
+        self.assertEqual((state["release"], state["choices"]), ("v1.1 bbbb", {"one": "skip", "flavour": "steamos"}))
 
     def test_a_missing_backup_fails_in_the_core_s_words_and_offers_its_import(self):
         def no_backup(_ctx: Context) -> None:

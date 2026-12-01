@@ -369,6 +369,39 @@ def after_install(self):
 - Everything else (stages, tasks, asks, notes, the headset's state after a failure) comes from the plan's
   texts.
 
+## Flavours
+
+A flavour is the system the install builds on the headset; every flavour runs on the same kernel, recovery and
+support for the headset's hardware. overpressure knows them (`overpressure.headset.FLAVOURS`, each a `Flavour`:
+key, name, summary, whether it can be installed yet):
+
+| Key | Name | What it is | Can be installed |
+| --- | --- | --- | --- |
+| `steamos` | SteamOS | Valve's SteamOS as on the Steam Frame: Steam, SteamVR, Steam Link | yes, every headset's default |
+| `overpressure-os` | overpressure OS | Linux with open-source VR in place of Steam and SteamVR ([#40](https://github.com/overpressure/overpressure/issues/40)) | not yet |
+
+A headset names the ones it offers in `headset.json`, the default first: `"flavours": ["steamos",
+"overpressure-os"]`; without the list it offers SteamOS alone. `Headset.flavours()` returns them. With two or
+more, `overpressure.install.flavour_ask(flavours)` is the install's question which one (a form whose field takes
+one of several options, `Field.options`: the app shows each as a card, one that cannot be installed yet with its
+note, never chosen), and `chosen_flavour` reads the answer. The install passes the key to the build
+(`dev install --flavour KEY`, `dev prefetch --flavour KEY`); an upgrade passes none and builds the one this
+computer installed (`recovery.installed_flavour`). To change it, the owner installs again.
+
+Each flavour has three parts:
+
+- **overpressure's**, `overpressure/build/flavours/KEY.sh`: its session user, its masks, ELF exceptions and the
+  hooks `flavour_base`, `flavour_image`, `flavour_files`, `flavour_identity`, `flavour_state`, `flavour_system` and
+  `flavour_session`, each at its point of `build-userspace.sh`.
+- **overpressure/packages'**, `headsets/CODENAME/KEY/`: the image's definition for that flavour (`layers`,
+  `pacman.conf`, `packages.txt`, `packages.lock`). An older release's `headsets/CODENAME/` is SteamOS's.
+- **the headset's own**, `userspace/flavours/KEY.sh`, when it needs one: sourced after `userspace/build.sh`, it
+  adds to its settings and defines its hooks anew for that flavour (the PICO 4's SteamVR controller remapping
+  and Steam Link's layer).
+
+The installed system records its flavour (`flavour=` in `/usr/share/PREFIX/version`, `flavour` in the build's
+manifest), and the look shows it.
+
 ## RAM boot
 
 A headset whose bootloader has `fastboot boot` gets `overpressure ram-boot` and its window step

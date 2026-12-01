@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .headset import FLAVOURS
 from .recovery import BUILD_ONLY, RESTORABLE, RESTORE_PARTS, START_ONLY
 
 if TYPE_CHECKING:
@@ -92,6 +93,11 @@ class DevCommands:
             choices=(BUILD_ONLY, START_ONLY),
             help="one half: build the system into super, or go on from that build (boot image, keys, start)",
         )
+        inst.add_argument(
+            "--flavour",
+            choices=sorted(k for k, f in FLAVOURS.items() if f.available),
+            help="the system to build (default: the one this computer installed last, else steamos)",
+        )
         restore = sub.add_parser(
             "restore", help="back to the stock system from the backup: system, boot, recovery, data"
         )
@@ -132,6 +138,7 @@ class DevCommands:
                 packages=args.packages,
                 send_downloads=not args.download_on_headset,
                 only=args.only or "",
+                flavour=args.flavour or "",
             )
         elif args.command == "restore":
             dev.restore(installed=args.installed, only=args.only, debug_start=args.debug_start)
