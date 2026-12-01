@@ -94,6 +94,15 @@ def run_dump(command: list[str], timeout: int = 60) -> str:
     return output
 
 
+def image_arg(text: str) -> tuple[str, Path]:
+    """Return restore-all's --image PARTITION=FILE as (partition, file)."""
+    label, _, file = text.partition("=")
+    if not label or not file:
+        msg = f"--image takes PARTITION=FILE, not {text!r}"
+        raise ValueError(msg)
+    return label, Path(file)
+
+
 def restore_all(args: argparse.Namespace, manifest: dict) -> None:
     """Write the whole verified backup back over EDL, each write read back (qualcomm.write_back); preview by default.
 
@@ -103,6 +112,9 @@ def restore_all(args: argparse.Namespace, manifest: dict) -> None:
     backup leaves out stay as they are. The headset stays in EDL mode afterwards.
     """
     plan = qualcomm.write_back_plan(args.backup, manifest)
+    images = dict(image_arg(text) for text in args.image or ())
+    if images:  # the caller's own images in place of the backup's (a headset's debug start's boot image)
+        plan = qualcomm.with_images(plan, images, args.work.resolve() / "images")
     size = sum(write.size for write in plan) / (1 << 30)
     program = android.executable(args.edl)
     if not args.execute:
@@ -233,6 +245,13 @@ class DeviceCommands:
                     type=Path,
                     default=Path("out/restore-all"),
                     help="where each write is read back, not the backup",
+                )
+                p.add_argument(
+                    "--image",
+                    action="append",
+                    metavar="PARTITION=FILE",
+                    help="FILE in place of the backup's image of PARTITION, padded to its size (a headset's first "
+                    "start after the restore: PICO OS's debug start); repeatable",
                 )
             if name == "stage":
                 p.add_argument("--image", type=Path, required=True)

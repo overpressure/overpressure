@@ -11,6 +11,7 @@ from Android, and edl-ng's serial says it is the configured one.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import re
 import struct
@@ -972,6 +973,35 @@ def write_back_plan(folder: Path, manifest: dict) -> list[Write]:
                 msg = f"the backup holds no image of {label} (LUN {lun})"
                 raise ValueError(msg)
     return plan
+
+
+def with_images(plan: Sequence[Write], images: dict[str, Path], work: Path) -> list[Write]:
+    """Return @p plan with @p images (partition label: file) in place of the backup's images of those partitions.
+
+    Each file goes into @p work padded with zeros to its partition's size, so that it is written and read back as
+    the backup's own would be (a boot image is shorter than its partition). A label the plan does not write, or a
+    file larger than its partition, is refused before anything is written.
+    """
+    labels = {write.label for write in plan if write.image is not None}
+    unknown = sorted(set(images) - labels)
+    if unknown:
+        msg = f"the backup writes no image of {', '.join(unknown)}"
+        raise ValueError(msg)
+    work.mkdir(parents=True, exist_ok=True)
+    found = []
+    for write in plan:
+        source = images.get(write.label)
+        if source is None or write.image is None:
+            found.append(write)
+            continue
+        data = Path(source).read_bytes()
+        if len(data) > write.size:
+            msg = f"{source} is larger than {write.label} ({write.size} bytes)"
+            raise ValueError(msg)
+        padded = work / f"{write.label}.image"
+        padded.write_bytes(data + bytes(write.size - len(data)))
+        found.append(dataclasses.replace(write, image=padded))
+    return found
 
 
 def storage_sectors(output: str) -> dict[int, int]:
