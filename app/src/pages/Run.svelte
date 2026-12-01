@@ -17,7 +17,7 @@
   import { pickPath } from "../lib/bridge";
   import type { JobState } from "../lib/job";
   import { chooseLogsFile, type JobWords } from "../lib/logs";
-  import type { FinishedPage } from "../lib/protocol";
+  import type { AskField, FinishedPage } from "../lib/protocol";
   import { elapsed, type RunState } from "../lib/run";
   import { duration, overall, runLeft, stageFraction, stageStatus } from "../lib/run";
 
@@ -88,13 +88,30 @@
     void tick().then(() => instructCard?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   });
 
+  /** What Settings keeps for a field the engine asks during the run (the private key's location); "" for none. */
+  function kept(f: AskField): string {
+    const setting = f.setting === "ssh_private_key" ? app.settings?.ssh_private_key : undefined;
+    return f.secret ? "" : (setting ?? "");
+  }
+
+  /** Choose a file for a path field: the system's file dialog. */
+  async function browse(f: AskField): Promise<void> {
+    const path = await pickPath({ title: f.label, suggested: values[f.name] || undefined });
+    if (path) values[f.name] = path;
+  }
+
   // The engine asks: its card comes into view, its first field (or its answer) takes the keyboard.
   let asked = "";
   $effect(() => {
     const ask = run.ask;
     if (!ask || ask.id === asked) return;
     asked = ask.id;
-    values = Object.fromEntries((ask.fields ?? []).map((f) => [f.name, ""]));
+    values = Object.fromEntries(
+      (ask.fields ?? []).flatMap((f) => [
+        [f.name, f.options?.find((o) => o.available)?.value ?? ""],
+        ...(f.options ?? []).flatMap((o) => (o.fields ?? []).map((s) => [s.name, kept(s)])),
+      ]),
+    );
     void tick().then(() => {
       turn?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       turn?.querySelector<HTMLElement>("input, button[type=submit]")?.focus({ preventScroll: true });
@@ -294,7 +311,38 @@
       <h3 id="turn-title">{run.ask.title}</h3>
       <p class="ask-text">{run.ask.text}</p>
       {#each run.ask.fields ?? [] as f (f.name)}
-        {#if f.choice}
+        {#if f.options?.length}
+          <div class="choices" role="radiogroup" aria-label={f.label}>
+            {#each f.options as o (o.value)}
+              <label class="card" class:on={values[f.name] === o.value} class:off={!o.available}>
+                <input
+                  type="radio"
+                  name={f.name}
+                  disabled={!o.available}
+                  checked={values[f.name] === o.value}
+                  onchange={() => (values[f.name] = o.value)}
+                />
+                <span
+                  ><b>{o.label}{#if !o.available}<em class="note">{o.note || "Not available"}</em>{/if}</b
+                  >{#if o.text}<small>{o.text}</small>{/if}</span
+                >
+              </label>
+              {#if values[f.name] === o.value}
+                {#each o.fields ?? [] as s (s.name)}
+                  <label class="field sub"
+                    >{s.label}{s.optional ? " (optional)" : ""}
+                    <span class="pick">
+                      <input type="text" autocomplete="off" required={!s.optional} bind:value={values[s.name]} />
+                      {#if s.path}
+                        <button type="button" class="btn secondary" onclick={() => browse(s)}>Browse…</button>
+                      {/if}
+                    </span></label
+                  >
+                {/each}
+              {/if}
+            {/each}
+          </div>
+        {:else if f.choice}
           <label class="field choice"
             ><input
               type="checkbox"
@@ -557,6 +605,72 @@
     border: 1px solid var(--line);
     background: var(--inset);
     color: var(--text);
+  }
+
+  .choices {
+    display: grid;
+    gap: 8px;
+  }
+
+  .card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .card.on {
+    border-color: var(--blue);
+    background: var(--selected);
+  }
+
+  .card.off {
+    cursor: default;
+    opacity: 0.65;
+  }
+
+  .card input {
+    width: 15px;
+    height: 15px;
+    margin-top: 3px;
+    accent-color: var(--blue);
+    flex-shrink: 0;
+  }
+
+  .card span {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .card small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .card .note {
+    margin-left: 8px;
+    font-size: 11px;
+    font-style: normal;
+    color: var(--muted);
+  }
+
+  .field.sub {
+    margin-left: 37px;
+  }
+
+  .pick {
+    display: flex;
+    gap: 8px;
+  }
+
+  .pick input {
+    flex: 1;
+    min-width: 0;
   }
 
   .field.choice {
