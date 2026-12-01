@@ -44,7 +44,7 @@ menu_clears boot-recovery; check
 ! menu_clears normal; check
 ! menu_clears ""; check
 # Every screen that waits for nothing has a way back to the menu or out.
-for state in confirm-wipe failed failed-retry done pc-done done-wipe; do
+for state in confirm-wipe failed failed-retry 'done' pc-done done-wipe; do
 	menu_items "$state" 0 | grep -Eq '^(menu|no)\|item\|'; check
 done
 # The screen description the headset's program draws.
