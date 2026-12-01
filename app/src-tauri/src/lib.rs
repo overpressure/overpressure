@@ -76,6 +76,10 @@ fn command(app: &AppHandle) -> Command {
             .env("PYTHONNOUSERSITE", "1")
             .env_remove("PYTHONPATH")
             .env_remove("PYTHONHOME");
+        if let Some(package) = update::package() {
+            // overpressure/appupdate.py offers no update then: apt or dnf updates the app.
+            command.env("OVERPRESSURE_APP_PACKAGE", package);
+        }
     }
     command
         .current_dir(root)

@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
+from unittest import mock
 
 from overpressure import appupdate
 
@@ -86,6 +88,15 @@ class SemverTests(unittest.TestCase):
         self.assertEqual(appupdate.semver("1.0b4"), "1.0.0-beta.4")
         with self.assertRaises(ValueError):
             appupdate.semver("main")
+
+
+class PackagedTests(unittest.TestCase):
+    def test_an_app_from_a_deb_or_rpm_leaves_its_updates_to_the_package_manager(self):
+        for package in appupdate.PACKAGES:
+            with self.subTest(package), mock.patch.dict(os.environ, {appupdate.PACKAGED: package}):
+                self.assertIsNone(appupdate.check(listing([release("2999.1.0")])))
+        with mock.patch.dict(os.environ, {appupdate.PACKAGED: "appimage"}):
+            self.assertIsNotNone(appupdate.check(listing([release("2999.1.0")])))
 
 
 if __name__ == "__main__":

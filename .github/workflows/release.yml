@@ -86,7 +86,7 @@ jobs:
         include:
           - { os: windows-latest, system: windows-x86_64, bundles: nsis }
           - { os: macos-latest, system: darwin-aarch64, bundles: "app,dmg" }
-          - { os: ubuntu-22.04, system: linux-x86_64, bundles: appimage }
+          - { os: ubuntu-22.04, system: linux-x86_64, bundles: "appimage,deb,rpm" }
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -131,7 +131,7 @@ jobs:
           version=$(uv run --no-project --python 3.12 python ../scripts/app-manifest.py version)
           echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
           pnpm bundle --bundles "${{ matrix.bundles }}" --config src-tauri/tauri.release.json --config src-tauri/tauri.version.json
-      - name: Its update file
+      - name: Its update file and packages
         if: steps.key.outputs.present == 'true'
         run: uv run --no-project --python 3.12 python scripts/app-manifest.py collect --system "${{ matrix.system }}" --out app-files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

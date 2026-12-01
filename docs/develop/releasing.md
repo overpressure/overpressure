@@ -123,7 +123,12 @@ and attaches each system's update file, signed, with the updater's manifest `ove
 | --- | --- | --- | --- |
 | Windows x86-64 | `windows-latest` | `overpressure-app-windows-x86_64.setup.exe` | the same file (per-user NSIS) |
 | macOS arm64 | `macos-latest` | `overpressure-app-darwin-aarch64.app.tar.gz` | `overpressure-app-darwin-aarch64.dmg`, the app to drag to Applications |
-| Linux x86-64 | `ubuntu-22.04` | `overpressure-app-linux-x86_64.AppImage` | the same file |
+| Linux x86-64 | `ubuntu-22.04` | `overpressure-app-linux-x86_64.AppImage` | the same file, and `overpressure-app-linux-x86_64.deb` and `.rpm` for apt and dnf |
+
+The .deb and .rpm are what [packages.overpressure.org](https://github.com/overpressure/repository) serves to apt and
+dnf, signed there with the repository's key. A beta's .deb carries Debian's spelling of its version,
+`2026.12.0~beta.3`, so that dpkg sorts it below `2026.12.0` (the .rpm has it from Tauri); an app installed from either
+leaves its updates to the package manager.
 
 The app is signed by no publisher on either system: Windows' installer has no Authenticode signature, and the macOS
 app is signed ad hoc (`signingIdentity "-"` in [tauri.conf.json](../../app/src-tauri/tauri.conf.json), every program and
