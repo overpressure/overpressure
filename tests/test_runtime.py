@@ -128,6 +128,11 @@ class LibraryTests(unittest.TestCase):
         watch = text(LIB / "recovery-watch")
         self.assertIn('if menu_up && [ "$acknowledged" != 1 ]; then', watch)
         self.assertIn('"$OP_REBOOT" poweroff', watch)
+        # The menu leaves the recovery through leave, which clears misc's bootloader message first.
+        menu = text(LIB / "recovery-menu")
+        for action in ("leave\n", "leave bootloader\n", "leave poweroff\n"):
+            self.assertIn(f"\t\t{action}", menu)
+        self.assertIn("overpressure-install bootmode normal", menu[menu.index("leave() {") :])
 
     def test_a_system_partition_that_stays_read_only_still_unmounts_the_data(self) -> None:
         # writable dies on failure; in a subshell its exit only fails the install, past the data's cleanup.

@@ -18,14 +18,16 @@ check() { checks=$((checks + 1)); }
 [ "$(menu_first menu 0)" = reboot ]; check
 [ "$(menu_first confirm-wipe 0)" = no ]; check
 [ -z "$(menu_first connected 0)" ]; check
-# The keys move and stop at the ends, past what cannot be selected.
+# The keys move past what cannot be selected, and from one end on to the other.
 [ "$(menu_move menu 0 reboot down)" = bootloader ]; check
 [ "$(menu_move menu 0 bootloader down)" = wipe ]; check
 [ "$(menu_move menu 1 bootloader down)" = apply ]; check
 [ "$(menu_move menu 0 wipe up)" = bootloader ]; check
-[ "$(menu_move menu 0 reboot up)" = reboot ]; check
-[ "$(menu_move menu 0 poweroff down)" = poweroff ]; check
+[ "$(menu_move menu 0 reboot up)" = poweroff ]; check
+[ "$(menu_move menu 0 poweroff down)" = reboot ]; check
 [ "$(menu_move confirm-wipe 0 no down)" = yes ]; check
+[ "$(menu_move confirm-wipe 0 yes down)" = no ]; check
+[ "$(menu_move pc-done 0 menu down)" = menu ]; check
 # What a press of power does.
 [ "$(menu_action menu reboot)" = reboot ]; check
 [ "$(menu_action menu bootloader)" = bootloader ]; check
@@ -37,19 +39,29 @@ check() { checks=$((checks + 1)); }
 [ "$(menu_action failed-retry retry)" = retry ]; check
 [ "$(menu_action done-wipe reboot)" = reboot ]; check
 [ "$(menu_action pc-done menu)" = "go menu" ]; check
+# Leaving the recovery clears a bootloader message in misc, which would start it again.
+menu_clears boot-recovery; check
+! menu_clears normal; check
+! menu_clears ""; check
 # Every screen that waits for nothing has a way back to the menu or out.
 for state in confirm-wipe failed failed-retry done pc-done done-wipe; do
 	menu_items "$state" 0 | grep -Eq '^(menu|no)\|item\|'; check
 done
 # The screen description the headset's program draws.
 screen=$(menu_screen menu reboot 0 "PICO 4" "PICO OS")
-[ "$(echo "$screen" | head -n 1)" = "title PICO 4 recovery" ]; check
-echo "$screen" | grep -qx "item reboot Reboot system now"; check
+[ "$(echo "$screen" | head -n 2 | tr '\n' '|')" = "title overpressure recovery|text PICO 4|" ]; check
+echo "$screen" | grep -qx "item reboot Reboot system"; check
 echo "$screen" | grep -qx "off apply Apply update"; check
 echo "$screen" | grep -qx "selected reboot"; check
-menu_screen confirm-wipe no 0 "PICO 4" "PICO OS" | grep -qx "text The system, PICO OS's files and your SSH keys stay."; check
+echo "$screen" | grep -qx "hint Volume to move, power to select"; check
+! echo "$screen" | grep -q '^warning'; check
+# The wipe's confirmation warns, and its Erase data is the dangerous item.
+screen=$(menu_screen confirm-wipe no 0 "PICO 4" "PICO OS")
+echo "$screen" | grep -qx "text The system and PICO OS's files stay."; check
+echo "$screen" | grep -qx warning && echo "$screen" | grep -qx "danger yes"; check
+menu_screen wiping "" 0 "PICO 4" "PICO OS" | grep -qx warning; check
 menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -qx spinner; check
-[ -z "$(menu_screen connected "" 0 "PICO 4" "PICO OS" | grep '^selected')" ]; check
+[ -z "$(menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -E '^(selected|hint)')" ]; check
 menu_screen failed menu 0 "PICO 4" "PICO OS" "no partition userdata" | grep -qx "text no partition userdata"; check
 menu_screen installing "" 0 "PICO 4" "PICO OS" "" 40 | grep -qx "progress 40"; check
 

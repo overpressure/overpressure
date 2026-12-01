@@ -10,23 +10,26 @@
 #   item ID LABEL     a selectable item
 #   off ID LABEL      an item shown but not selectable
 #   selected ID       the selected item
+#   danger ID         the item destroys something (drawn as a warning when selected)
+#   warning           the screen warns: its title and bar in the warning colour
 #   spinner           something runs
 #   progress PERCENT  how far it is
+#   hint TEXT         how the keys work, at the bottom
 
 # menu_items STATE STAGED: the items of STATE, one "ID|kind|LABEL" per line (kind: item or off). STAGED: 1 when an
 # update is staged and checked (Apply update selectable).
 menu_items() {
 	case "$1" in
 	menu)
-		echo "reboot|item|Reboot system now"
+		echo "reboot|item|Reboot system"
 		echo "bootloader|item|Reboot to bootloader"
 		if [ "$2" = 1 ]; then echo "apply|item|Apply update"; else echo "apply|off|Apply update"; fi
-		echo "wipe|item|Wipe data (factory reset)"
+		echo "wipe|item|Factory reset"
 		echo "poweroff|item|Power off"
 		;;
 	confirm-wipe)
-		echo "no|item|No"
-		echo "yes|item|Yes, wipe data"
+		echo "no|item|Cancel"
+		echo "yes|item|Erase data"
 		;;
 	failed-retry)
 		echo "retry|item|Try again"
@@ -36,26 +39,29 @@ menu_items() {
 		echo "menu|item|Back to menu"
 		;;
 	done-wipe)
-		echo "reboot|item|Reboot system now"
+		echo "reboot|item|Reboot system"
 		echo "menu|item|Back to menu"
 		;;
 	esac
 }
 
-# menu_first STATE STAGED: the item selected when STATE shows (confirm-wipe: No).
+# menu_first STATE STAGED: the item selected when STATE shows (confirm-wipe: Cancel).
 menu_first() {
 	menu_items "$1" "$2" | awk -F'|' '$2 == "item" {print $1; exit}'
 }
 
-# menu_move STATE STAGED SELECTED up|down: the selection after the key; it stops at the ends and skips items that
-# cannot be selected.
+# menu_move STATE STAGED SELECTED up|down: the selection after the key; past the last item it goes on at the first
+# and past the first at the last, and it skips items that cannot be selected.
 menu_move() {
 	menu_items "$1" "$2" | awk -F'|' -v sel="$3" -v dir="$4" '
 		{ id[NR] = $1; on[NR] = ($2 == "item"); if ($1 == sel) at = NR }
 		END {
 			if (!at) { for (i = 1; i <= NR; i++) if (on[i]) { print id[i]; exit } exit }
 			step = dir == "up" ? -1 : 1
-			for (i = at + step; i >= 1 && i <= NR; i += step) if (on[i]) { print id[i]; exit }
+			for (n = 1; n < NR; n++) {
+				i = (at - 1 + n * step + n * NR) % NR + 1
+				if (on[i]) { print id[i]; exit }
+			}
 			print sel
 		}'
 }
@@ -77,19 +83,31 @@ menu_action() {
 	esac
 }
 
+# menu_clears BOOTMODE: whether leaving the recovery clears misc's bootloader message first (BOOTMODE: what
+# overpressure-install status names). Any message starts the recovery again; the owner chose to leave it, as
+# Android's recovery clears the message when it ends.
+menu_clears() {
+	case "$1" in
+	'' | normal) return 1 ;;
+	*) return 0 ;;
+	esac
+}
+
 # menu_screen STATE SELECTED STAGED NAME STOCK [REASON] [PROGRESS]: the screen description of STATE. NAME: the
 # headset's (OP_NAME), STOCK: its stock system's (OP_STOCK), REASON: a failure's one line, PROGRESS: per cent.
 menu_screen() {
 	local state=$1 selected=$2 staged=$3 name=$4 stock=$5 reason=${6:-} progress=${7:-}
 	case "$state" in
 	menu)
-		echo "title $name recovery"
-		echo "text Volume up and down move. Power selects."
+		echo "title overpressure recovery"
+		echo "text $name"
 		;;
 	confirm-wipe)
-		echo "title Wipe data?"
-		echo "text Your games, accounts and settings on the headset are erased."
-		echo "text The system, $stock's files and your SSH keys stay."
+		echo "title Erase your data?"
+		echo "text Games, accounts and Wi-Fi are erased."
+		echo "text The system and $stock's files stay."
+		echo "warning"
+		echo "danger yes"
 		;;
 	connected)
 		echo "title Connected to a computer"
@@ -101,8 +119,9 @@ menu_screen() {
 		echo "text The computer is no longer working on the headset."
 		;;
 	wiping)
-		echo "title Wiping data"
+		echo "title Erasing data"
 		echo "text Keep the headset on."
+		echo "warning"
 		echo "spinner"
 		;;
 	installing)
@@ -112,7 +131,7 @@ menu_screen() {
 		[ -z "$progress" ] || echo "progress $progress"
 		;;
 	done-wipe)
-		echo "title Data wiped"
+		echo "title Data erased"
 		echo "text The system starts as after a fresh install."
 		;;
 	done)
@@ -128,4 +147,5 @@ menu_screen() {
 		echo "$kind $id $label"
 	done
 	[ -z "$selected" ] || echo "selected $selected"
+	[ -z "$(menu_first "$state" "$staged")" ] || echo "hint Volume to move, power to select"
 }
