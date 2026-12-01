@@ -141,6 +141,8 @@ On each start, once the disclaimer is accepted, the app looks for a newer overpr
 arrow, *overpressure 2026.12.0 is out*; the settings' *Check for updates* looks again and says when there is none.
 Its dialog shows the release's notes and *Update and restart*, which waits until nothing runs, downloads the update
 with its progress, checks it, installs it (on Windows without questions) and restarts. Your data stays where it is.
+Installed with apt or dnf, the app offers no update of its own: your package manager updates it with the rest of the
+system.
 
 overpressure comes in three channels, as each headset does:
 

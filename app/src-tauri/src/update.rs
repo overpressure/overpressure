@@ -4,7 +4,8 @@
 //! reads the manifest that release carries, downloads this system's installer, checks its signature against the
 //! key the app was built with (tauri.conf.json's plugins.updater.pubkey; the version it was signed for must be the
 //! one the manifest names) and replaces the app: the engine ends first, the app restarts after.
-//! A build without a key, as every development build, cannot update itself.
+//! A build without a key, as every development build, cannot update itself; nor can an app installed from a .deb
+//! or .rpm, which apt or dnf updates from packages.overpressure.org.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Url};
@@ -39,6 +40,26 @@ fn key(app: &AppHandle) -> Result<(), String> {
     }
 }
 
+/// The package this app was installed from, when a package manager updates it: "deb" or "rpm". The bundler
+/// marks each Linux bundle's binary with its kind; an AppImage updates itself.
+pub fn package() -> Option<&'static str> {
+    match tauri::utils::platform::bundle_type() {
+        Some(tauri::utils::config::BundleType::Deb) => Some("deb"),
+        Some(tauri::utils::config::BundleType::Rpm) => Some("rpm"),
+        _ => None,
+    }
+}
+
+/// Nothing, or why this app leaves its updates to a package manager.
+fn managed() -> Result<(), String> {
+    match package() {
+        Some(_) => {
+            Err("overpressure was installed as a package: your package manager updates it.".into())
+        }
+        None => Ok(()),
+    }
+}
+
 /// The manifest's URL, when it is one of overpressure's own releases' files.
 fn manifest_url(manifest: &str) -> Result<Url, String> {
     if !manifest.starts_with(RELEASES) || manifest.contains("..") {
@@ -58,6 +79,7 @@ pub async fn install(
     stop_engine: impl FnOnce(),
 ) -> Result<(), String> {
     key(&app)?;
+    managed()?;
     let url = manifest_url(&manifest)?;
     let wanted = version.clone();
     let updater = app

@@ -16,6 +16,7 @@ A release without MANIFEST (one from before the app, or one whose app build fail
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -32,6 +33,10 @@ REPOSITORY = "overpressure/overpressure"
 MANIFEST = "overpressure-app.json"
 #: How much of a release's notes the app shows; the rest is on its page.
 NOTES = 1200
+#: The environment variable in which the app's core names the package it was installed from (deb, rpm).
+PACKAGED = "OVERPRESSURE_APP_PACKAGE"
+#: Packages whose manager updates the app, not the app itself.
+PACKAGES = ("deb", "rpm")
 
 
 @dataclass(frozen=True)
@@ -110,5 +115,11 @@ def newest(current: str, get: Callable[[str], bytes] = fetch) -> Update | None:
 
 
 def check(get: Callable[[str], bytes] = fetch) -> Update | None:
-    """Return the update for this overpressure (its own files' version), None for none."""
+    """Return the update for this overpressure (its own files' version), None for none.
+
+    An app installed from a .deb or .rpm (the app's core says so in PACKAGED) has none: apt or dnf updates it from
+    packages.overpressure.org, and replacing it here would go behind the package manager's back.
+    """
+    if os.environ.get(PACKAGED) in PACKAGES:
+        return None
     return newest(own_version.current(CODE), get)

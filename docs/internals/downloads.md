@@ -77,4 +77,7 @@ then:
 5. restarts.
 
 The owner's data stays in the data root. A checkout is told of the release and opens its page; a build without the
-update key says that it cannot update itself. What the owner sees: [updating overpressure](../use/app.md#updating-overpressure).
+update key says that it cannot update itself. An app installed from a .deb or .rpm is offered no update: its core
+tells the engine which package it came from (`OVERPRESSURE_APP_PACKAGE`, from the kind of bundle Tauri marks in the
+binary), and apt or dnf updates it from [packages.overpressure.org](https://packages.overpressure.org), which takes
+each release's packages. What the owner sees: [updating overpressure](../use/app.md#updating-overpressure).

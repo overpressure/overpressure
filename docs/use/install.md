@@ -32,6 +32,11 @@ While there is no stable release, the newest is a beta, marked *Pre-release*.
 | macOS (Apple silicon) | `overpressure-app-darwin-aarch64.dmg` | open it and drag overpressure to Applications. It is not notarized, so the first time macOS asks you to allow it: System Settings, Privacy & Security, *Open Anyway* |
 | Linux | `overpressure-app-linux-x86_64.AppImage` | make it executable and start it |
 
+On Debian, Ubuntu, Fedora and their relatives, install it with your package manager instead: apt or dnf then updates
+it with the rest of the system. [packages.overpressure.org](https://packages.overpressure.org) has the two lines to
+add the repository, for the stable or the beta channel. The releases carry the same packages,
+`overpressure-app-linux-x86_64.deb` and `.rpm`.
+
 The app brings its own Python; nothing else is installed on the computer. Start it as yourself, never as an
 administrator or with `sudo`: it refuses to start with those rights, and needs none.
 

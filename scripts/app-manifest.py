@@ -11,6 +11,11 @@ a .tar.gz, the Linux AppImage) with the key in TAURI_SIGNING_PRIVATE_KEY, beside
 the one it made under the name the release carries (overpressure-app-SYSTEM-CPU.EXT); write reads every such pair
 and names each in the manifest with its URL among TAG's files. The app's core installs from that manifest once its
 engine has picked the release (overpressure/appupdate.py).
+
+The files people install from where that is not the update file go along: macOS's disk image, and Linux's .deb and
+.rpm, which packages.overpressure.org serves to apt and dnf (an app installed from them leaves its updates to the
+package manager). A beta's .deb gets the version Debian sorts below its stable release (2026.12.0~beta.3, as the
+.rpm already has it); Tauri writes the semver (2026.12.0-beta.3), which dpkg would sort above 2026.12.0.
 """
 
 from __future__ import annotations
@@ -19,7 +24,9 @@ import argparse
 import datetime as dt
 import json
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,8 +41,11 @@ UPDATE_FILES = {
     "linux-x86_64": ("appimage/*.AppImage", "AppImage"),
 }
 #: What people download to install where it is not the update file: macOS's disk image (the app to drag to
-#: Applications). It carries no updater signature; the updater takes the update file.
-INSTALL_FILES = {"darwin-aarch64": ("dmg/*.dmg", "dmg")}
+#: Applications), Linux's packages for apt and dnf. They carry no updater signature; the updater takes the update file.
+INSTALL_FILES = {
+    "darwin-aarch64": (("dmg/*.dmg", "dmg"),),
+    "linux-x86_64": (("deb/*.deb", "deb"), ("rpm/*.rpm", "rpm")),
+}
 PREFIX = "overpressure-app-"
 DOWNLOADS = "https://github.com/overpressure/overpressure/releases/download"
 
@@ -48,7 +58,8 @@ def bundle_version(root: Path = ROOT) -> str:
 def collect(system: str, bundle: Path, out: Path) -> Path:
     """Copy SYSTEM's update file and its signature from BUNDLE into OUT under the release's names; return the file.
 
-    Where people install from another file (INSTALL_FILES: macOS's disk image), that goes along too.
+    Where people install from other files (INSTALL_FILES: macOS's disk image, Linux's packages), they go along too;
+    a .deb gets Debian's spelling of its version (debian_version).
     """
     pattern, extension = UPDATE_FILES[system]
     found = sorted(bundle.glob(pattern))
@@ -59,14 +70,45 @@ def collect(system: str, bundle: Path, out: Path) -> Path:
     target = out / f"{PREFIX}{system}.{extension}"
     shutil.copy2(found[0], target)
     shutil.copy2(found[0].with_name(found[0].name + ".sig"), target.with_name(target.name + ".sig"))
-    if system in INSTALL_FILES:
-        install_pattern, install_extension = INSTALL_FILES[system]
+    for install_pattern, install_extension in INSTALL_FILES.get(system, ()):
         images = sorted(bundle.glob(install_pattern))
         if len(images) != 1:
             msg = f"one {install_pattern} under {bundle}, found {[p.name for p in images]}"
             raise SystemExit(msg)
-        shutil.copy2(images[0], out / f"{PREFIX}{system}.{install_extension}")
+        copy = out / f"{PREFIX}{system}.{install_extension}"
+        shutil.copy2(images[0], copy)
+        if install_extension == "deb":
+            sort_debian(copy)
     return target
+
+
+def debian_version(version: str) -> str:
+    """Return a semver as Debian sorts it: a pre-release after ~, below its release (2026.12.0-beta.3 is ~beta.3).
+
+    Debian reads 2026.12.0-beta.3 as version 2026.12.0, revision beta.3: newer than 2026.12.0 itself.
+    """
+    release, dash, pre = version.partition("-")
+    return f"{release}~{pre}" if dash else version
+
+
+def sort_debian(package: Path) -> None:
+    """Give the .deb @p package Debian's spelling of its version (debian_version), rebuilt with dpkg-deb."""
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder) / "tree"
+        unpack = ["dpkg-deb", "-R", str(package), str(tree)]
+        subprocess.run(unpack, check=True)  # noqa: S603  # dpkg-deb from PATH, on the release's own file
+        control = tree / "DEBIAN" / "control"
+        lines = control.read_text(encoding="utf-8").splitlines()
+        fields = [
+            f"Version: {debian_version(line.split(':', 1)[1].strip())}" if line.startswith("Version:") else line
+            for line in lines
+        ]
+        control.write_text("\n".join(fields) + "\n", encoding="utf-8", newline="\n")
+        subprocess.run(  # noqa: S603  # a fixed command
+            ["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(tree), str(package)],  # noqa: S607  # the same
+            check=True,
+            capture_output=True,
+        )
 
 
 def manifest(tag: str, folder: Path, notes: str = "", now: dt.datetime | None = None) -> dict:
