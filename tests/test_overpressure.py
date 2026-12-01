@@ -401,6 +401,23 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.strip(), "→".encode())
 
+    def test_the_overpressure_command_writes_utf8_too(self):
+        # uv run overpressure calls main() itself, not python -m overpressure: it wrote cp1252 into a redirected file
+        # on Windows, and a build's arrow ended dev install.
+        probe = (
+            "import sys, overpressure.__main__ as m; sys.argv = ['overpressure', '--help']; m.main(); print('\\u2192')"
+        )
+        done = subprocess.run(  # noqa: S603  # this Python, a fixed script
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            cwd=REPO,
+            env=dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0"),
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout.strip().endswith("→".encode()), done.stdout[-40:])
+
 
 if __name__ == "__main__":
     unittest.main()
