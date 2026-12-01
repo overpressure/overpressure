@@ -519,6 +519,18 @@ class Recovery[S: DeviceSettings](Modes[S]):
         own = self.s.path("ssh_private_key") if self.s.ssh_private_key else None
         return [self.work / "id_ed25519", *([own] if own is not None and own.is_file() else [])]
 
+    def listens(self) -> bool:
+        """Tell whether the headset's own system takes connections on its link.
+
+        overpressure's recovery or the installed system, whichever computer installed it: no login, so nothing
+        counts against this computer.
+        """
+        try:
+            with socket.create_connection((self.profile.host, SSH_PORT), timeout=2):
+                return True
+        except OSError:
+            return False
+
     def refuses_this_computer(self) -> bool:
         """Tell whether the headset's own system answers on its link but takes no key of this computer's.
 
@@ -527,10 +539,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         (ssh_keys) and ssh's own report names the key the headset took: a login that fails on purpose would count
         against this computer (OpenSSH's PerSourcePenalties), which then refuses the next connections for a while.
         """
-        try:
-            with socket.create_connection((self.profile.host, SSH_PORT), timeout=2):
-                pass
-        except OSError:
+        if not self.listens():
             return False  # nothing of ours answers there: fastboot, EDL, the stock system or nothing
         keys = [key for key in self.ssh_keys() if key.is_file()]
         if not keys:
