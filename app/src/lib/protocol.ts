@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Unlicense
-// The engine's messages (python -m overpressure serve --json; docs/tool.md, "The app's server").
+// The engine's messages (python -m overpressure serve --json; docs/reference/engine-protocol.md, "The app's server").
 
 /** The protocol's major version this front end speaks: a newer major is refused. */
 export const PROTOCOL_MAJOR = 1;

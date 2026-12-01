@@ -11,7 +11,7 @@ pull requests.
 
 overpressure is built for more than one headset: the app, the installer's engine, the build container and the formats
 Android-based headsets share are generic, and a headset is a repository of its own with its plan, images and
-drivers, dropped into `devices/`. [docs/adding-a-headset.md](docs/adding-a-headset.md) walks through it; open an
+drivers, dropped into `devices/`. [docs/develop/adding-a-headset.md](docs/develop/adding-a-headset.md) walks through it; open an
 issue early, so the generic parts can grow where your headset needs them.
 
 ## A bug
@@ -32,11 +32,11 @@ command line or the generic tooling here. Attach the headset's support bundle (t
   commit; it is merged by rebase or squash, and `main` takes no direct pushes. CI has to pass: here the host
   tests on Linux with Python 3.12 (the app's) and 3.13 and on Windows and macOS with 3.12, the command line's
   Rust on all three, `make lint` (ruff and ty through uv:
-  [docs/tool.md](docs/tool.md#development)), shellcheck, the link check, the private-data scan, and the tests
+  [docs/develop/setup.md](docs/develop/setup.md#lint-and-tests)), shellcheck, the link check, the private-data scan, and the tests
   of each headset's `main` and of its oldest supported release against the change; a headset's CI runs its
   own tests, lint and checks against this repository's `main`.
 - A change both need lands here first, keeping the headset interface backwards compatible
-  ([the rules](docs/adding-a-headset.md#the-headset-interface)), then in the headset.
+  ([the rules](docs/develop/adding-a-headset.md#the-headset-interface)), then in the headset.
 - [CLAUDE.md](CLAUDE.md) and each headset's CLAUDE.md hold the project's rules, for people and agents alike: hard
   rules, code style, how documents are written.
 - Use conventional commits (`feat:`, `fix:`, `docs:`); the changelog is generated from them.
@@ -49,7 +49,7 @@ command line or the generic tooling here. Attach the headset's support bundle (t
 - Serials, MAC addresses, Steam IDs, network names and other identifiers.
 - Vendor files and vendor data: firmware, Valve's packages, panel commands, sensor settings. They come from the
   public downloads at build time (the PICO 4's:
-  [docs/distribution.md](https://github.com/overpressure/phoenix/blob/main/docs/distribution.md)).
+  [docs/internals/distribution.md](https://github.com/overpressure/phoenix/blob/main/docs/internals/distribution.md)).
 - Code copied from other projects without a license that allows it.
 
 `python scripts/check-private.py` looks for identifiers, vendor register tables and binary files (`--repo

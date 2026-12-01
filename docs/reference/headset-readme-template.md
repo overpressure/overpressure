@@ -9,7 +9,8 @@
 
     ✅ Works      🟡 Works, with limits      ❌ Doesn't work yet      ❔ Not tested yet      ➖ Not on this headset
 
-  Keep it current: when a result changes, change its row. Details belong in docs/, linked from the row.
+  Keep it current: when a result changes, change its row. Details belong in docs/ (an owner's in docs/use/),
+  linked from the row.
 
   python scripts/check-docs.py --repo devices/<codename> checks a README against this template: its sections in
   order, each table's rows (the template's first, in order; the headset's own after them), one status symbol

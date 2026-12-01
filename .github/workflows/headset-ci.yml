@@ -1,4 +1,4 @@
-# A headset repository's checks (docs/adding-a-headset.md#ci), called from its own ci.yml: its tooling dropped
+# A headset repository's checks (docs/develop/adding-a-headset.md#ci), called from its own ci.yml: its tooling dropped
 # into overpressure's main (devices/CODENAME), as an owner's computer has it. Nothing here needs vendor files or a
 # headset. One run per content: a tree that passed once against overpressure's main of the time (a pull
 # request's) is not tested again when it lands on main or is tagged; its checks are skipped. The last job, gate,

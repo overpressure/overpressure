@@ -69,7 +69,8 @@ class Spec:
     arch: str = "aarch64"
     #: overpressure's runtime (RUNTIME) under the overlay: the recovery's /init, PID 1, services, USB
     #: gadget, block policy, recovery deadline and shared library. The headset's overlay then gives its own files
-    #: and its values in etc/overpressure/headset (docs/runtime.md). None: as the headset's interface has it (on
+    #: and its values in etc/overpressure/headset (docs/internals/runtime.md). None: as the headset's interface
+    #: has it (on
     #: from 1.8, headset.RUNTIME_SINCE, by the headset.json at or above the overlay); True or False decides.
     runtime: bool | None = None
 

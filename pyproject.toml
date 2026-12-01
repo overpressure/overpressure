@@ -32,7 +32,7 @@ overpressure = "overpressure.__main__:main"
 include = ["overpressure", "overpressure.*", "devices", "devices.*"]
 exclude = ["devices.*.tests"]
 
-# Development: uv, ruff and ty (docs/tool.md#development).
+# Development: uv, ruff and ty (docs/develop/setup.md).
 [dependency-groups]
 dev = [
     "ruff==0.17.4",

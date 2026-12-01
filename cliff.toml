@@ -1,5 +1,5 @@
-# The changelog, from the conventional commits, by git-cliff (docs/releasing.md); scripts/release.py notes writes
-# a release's notes and CHANGELOG.md with it, starting at the first release:
+# The changelog, from the conventional commits, by git-cliff (docs/develop/releasing.md); scripts/release.py
+# notes writes a release's notes and CHANGELOG.md with it, starting at the first release:
 #   uvx git-cliff@2.14.2 --unreleased        what the next release brings
 # Features and fixes for users, each commit's subject; everything else in one count. scripts/release.py names
 # the contributors (commit.extra.author and .pr, the release's extra.contributors) when it has a token.
@@ -8,7 +8,7 @@
 header = """
 # Changelog
 
-Generated from the conventional commits by git-cliff ([docs/releasing.md](docs/releasing.md)).
+Generated from the conventional commits by git-cliff ([docs/develop/releasing.md](docs/develop/releasing.md)).
 """
 body = """
 {% if version -%}

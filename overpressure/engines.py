@@ -2,7 +2,8 @@
 """The app's child processes: the install engine, a backup's export, import or check, the logs, and the demo's fakes.
 
 The app's server (serve.py) runs ``overpressure install --json`` as a child (ChildEngine), reads its
-events (docs/tool.md, "The installer") line by line on a thread and answers its asks on the child's stdin, so
+events (docs/reference/engine-protocol.md, "Events") line by line on a thread and answers its asks on the
+child's stdin, so
 whatever the app does a terminal does too, and the engine alone decides when it is safe to stop. A backup job
 runs ``overpressure backup`` or ``support-bundle`` the same way. --demo's fakes (DemoEngine,
 DemoBackupJob) send the same lines without touching anything.

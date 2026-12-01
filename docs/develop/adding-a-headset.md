@@ -6,8 +6,8 @@ It starts from [overpressure/headset-template](https://github.com/overpressure/h
 passes its CI and offers one step from the first commit. Its
 `headset.json` names it and the headset interface it was made for; its package `tooling` exports `HEADSET`,
 a `Headset` subclass that names its commands and its window's steps. Add an installer plan, dependency
-checks and a RAM boot where it has them, build on the generic modules below, and check it with `python -m
-overpressure devices` and `--device CODENAME steps`. Once it has a release, an entry in
+checks and a RAM boot where it has them, build on the generic modules below, and check it with
+`overpressure devices` and `overpressure --device CODENAME steps`. Once it has a release, an entry in
 `overpressure/catalogue.py` makes it downloadable. The PICO 4
 ([overpressure/phoenix](https://github.com/overpressure/phoenix)) is the worked example.
 
@@ -33,21 +33,21 @@ form, `CLAUDE.md`, `docs/`, CI, the release workflow, issue forms and CODEOWNERS
 devices/<codename>/   a clone of overpressure/<codename>
   headset.json     codename, name, version, the headset interface (api), commit and date (git archive's)
   __init__.py      makes devices.<codename> importable
-  README.md        what works and what doesn't, and how to install it: headset-readme-template.md's form
+  README.md        what works and what doesn't, and how to install it: the headset README template's form
   CLAUDE.md        its rules and hardware workflow
-  env.example      its keys, with their comments: a developer's overrides (tool.md#settings)
+  env.example      its keys, with their comments: a developer's overrides (docs/reference/settings.md)
   tooling/         its host tooling: HEADSET in __init__.py, the command modules
   tests/           its host tests (with an __init__.py), run by python -m unittest
-  docs/            its documents
+  docs/            its documents: use/, internals/, develop/ and reference/, as overpressure's
   .github/         its CI (against overpressure's main) and its release workflow
   ...              whatever its images need (the recovery, userspace, sources, scripts)
 ```
 
-Its `README.md` is for owners, not developers, and follows [the template](headset-readme-template.md): the same
+Its `README.md` is for owners, not developers, and follows [the template](../reference/headset-readme-template.md): the same
 sections and rows of what works for every headset, so that they read alike. `python scripts/check-docs.py --repo
 devices/<codename>`, which the headset's CI runs, checks it against the template.
 
-`headset.json`:
+### headset.json
 
 ```json
 {
@@ -63,7 +63,7 @@ devices/<codename>`, which the headset's CI runs, checks it against the template
 `api` is the headset interface it was made for, `MAJOR.MINOR` ([the headset
 interface](#the-headset-interface)): `discover()` loads only a headset this overpressure runs, and lists the
 others as refused with the reason (`overpressure devices`). A new headset is made for the newest
-interface: its recovery and its installed system run on the [headset runtime](runtime.md).
+interface: its recovery and its installed system run on the [headset runtime](../internals/runtime.md).
 `.gitattributes` marks `headset.json` `export-subst`, so a release zip carries its commit and time.
 
 `version` is the headset's calendar version ([releasing.md](releasing.md#versions)): `main` carries the next
@@ -71,15 +71,19 @@ release as a development version, which a release's version pull request turns i
 (`python scripts/release.py bump beta --version-file devices/<codename>/headset.json`, from the overpressure
 checkout's root).
 
-**Releases.** An annotated tag that is `headset.json`'s version (`2026.12.0b0`) makes a GitHub release with
+### Releases
+
+An annotated tag that is `headset.json`'s version (`2026.12.0b0`) makes a GitHub release with
 the source zip (`git archive`, one top folder) and its `.sha256`. A headset's
 `release.yml` runs its CI on the tag, then calls overpressure's
-[headset-release.yml](../.github/workflows/headset-release.yml), which takes the codename and the name from
+[headset-release.yml](../../.github/workflows/headset-release.yml), which takes the codename and the name from
 `headset.json`, checks the tag, writes the notes, makes the release and closes the issues it brings.
 `overpressure headset add CODENAME` and the app's *+* take it from there
-([tool.md](tool.md#headsets-in-devices)).
+([headsets in devices/](../internals/downloads.md#headsets-in-devices)).
 
-**CI.** A headset's `ci.yml` calls overpressure's [headset-ci.yml](../.github/workflows/headset-ci.yml) with its
+### CI
+
+A headset's `ci.yml` calls overpressure's [headset-ci.yml](../../.github/workflows/headset-ci.yml) with its
 codename (and `kernel: true` when it pins a release of overpressure/linux), and keeps one job of its own, `ci`,
 the check its rulesets require, which passes when that run did. The shared run checks out overpressure's `main`,
 the headset into `devices/<codename>`, and runs its tests on Linux, Windows and macOS, `ruff`/`ty` on its folder,
@@ -90,9 +94,11 @@ its releases that overpressure still runs, against every change of the generic c
 codename in the matrix and a required check of each). For a change both sides need, the headset's pull request
 passes `overpressure:` with the branch of overpressure's pull request while both are in review, and drops it
 before it merges, once overpressure's has. The workflows' pins agree: uv is the app bundle's version, and
-setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../tests/test_workflows.py)).
+setup-uv and actionlint are pinned the same in each ([tests/test_workflows.py](../../tests/test_workflows.py)).
 
-A headset on Valve's kernel and Holo builds with overpressure's [build/](../overpressure/build/) scripts, which
+### Images on Valve's kernel
+
+A headset on Valve's kernel and Holo builds with overpressure's [build/](../../overpressure/build/) scripts, which
 overpressure runs with its folder: its `userspace/build.sh` gives its prefix (`PREFIX`,
 `SUPER_MIB`), the units and ELF dependencies it leaves out and its adaptation hooks (`headset_snapshot`,
 `headset_files`, `headset_system`, `headset_session`), its `userspace/build-on-headset-hook.sh` what runs beside the
@@ -100,7 +106,7 @@ build on the headset (`before_build`, `after_build`; an older headset's `scripts
 and its `kernel.json` pins its release of overpressure/linux and, under `build`, gives its device tree, config
 fragment and host name, which `build-kernel.sh` builds the kernel with (an older headset's `kernel/build-tree.sh`,
 which sets them and sources `build-kernel-tree.sh`, counts too). Its system takes the
-[headset runtime](runtime.md)'s share: `overpressure-base` from overpressure/packages and the runtime's library and
+[headset runtime](../internals/runtime.md)'s share: `overpressure-base` from overpressure/packages and the runtime's library and
 recovery files, and its `etc/overpressure/headset`. How the images are built is otherwise the headset's own
 business. The PICO 4 keeps overpressure's recovery (Alpine) and boots its userspace, built from Valve's Holo packages, on
 Valve's kernel, which its `kernel.json` pins.
@@ -132,7 +138,7 @@ PICO 4's (`phoenix`) is the model for every setting; `<codename>` is the headset
 | [overpressure/linux](https://github.com/overpressure/linux) | the branch `<codename>/7.2` from `<soc>/7.2`; its line in `.github/layers` and its row in `.github/README.md`, by a pull request into `common/7.2` that moves up the layers; rulesets as phoenix's: the branch in *Layers change by pull request*, *`<codename>/7.2` is merged by `<codename>`*, *`<codename>`'s kernels are tagged by `<codename>`* (`refs/tags/<codename>/*`), and those tags left out of *Other tags are made by core*. Until the headset's repository has `kernel/build-tree.sh`, its branch builds nothing and passes |
 | [overpressure/packages](https://github.com/overpressure/packages) | the folders `<codename>/` (its layer) and `headsets/<codename>/` (its image definition), each with a `.gitkeep` until its first packages; their CODEOWNERS entries (`@overpressure/<codename> @overpressure/core`); its row in the README |
 | [overpressure/.github](https://github.com/overpressure/.github) | its row in the organization's profile, [`profile/README.md`](https://github.com/overpressure/.github/blob/main/profile/README.md), the page GitHub shows for the organization: the repository, and the headset as in development |
-| [overpressure](https://github.com/overpressure/overpressure) | its row in the README's *Headsets* table (in development, until its first release) and in [CLAUDE.md](../CLAUDE.md)'s table of headsets |
+| [overpressure](https://github.com/overpressure/overpressure) | its row in the README's *Headsets* table (in development, until its first release) and in [CLAUDE.md](../../CLAUDE.md)'s table of headsets |
 
 **Later**, when the headset gets there:
 
@@ -140,7 +146,7 @@ PICO 4's (`phoenix`) is the model for every setting; `<codename>` is the headset
 | --- | --- |
 | Its first packages | its image definition in `headsets/<codename>/` (the `.gitkeep`s go), its codename in packages.yml's `HEADSETS`, its packages' name prefix in the layout tests |
 | Its `kernel.json` with its build values | its branch in overpressure/linux builds. Its first build starts by itself from the ccache of another headset on its SoC's layer, as long as it compiles in the same paths and with the same compiler as theirs (`build-kernel.sh` does); the build's ccache statistics show how much the two configurations share |
-| Its first release | its entry in `overpressure/catalogue.py` and its codename in the `headsets` job of [ci.yml](../.github/workflows/ci.yml), whose checks become required; the profile names it among the supported headsets |
+| Its first release | its entry in `overpressure/catalogue.py` and its codename in the `headsets` job of [ci.yml](../../.github/workflows/ci.yml), whose checks become required; the profile names it among the supported headsets |
 
 ## What overpressure already does
 
@@ -153,7 +159,7 @@ Most of what a headset on its stock Android kernel needs is generic:
 | Stock firmware: a boot image or partitions from the vendor's OTA, checked against the zip | `overpressure.ota` |
 | A file pinned by size and SHA-256 out of a vendor's remote zip (a loader, say), over HTTP ranges | `overpressure.ota.PinnedMember`, `fetch_pinned` |
 | A recovery: Alpine Linux in the stock boot image, kernel and device trees untouched | `overpressure.recovery_ramdisk` (a `Spec`: packages, overlay, prebuilt files) |
-| overpressure's recovery on that ramdisk and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
+| overpressure's recovery on that ramdisk and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the headset's hooks, boot attempts ([runtime.md](../internals/runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
 | A boot image's ramdisk and command line changed, the result checked | `overpressure.bootimg.ramdisk_tree`, `with_ramdisk` |
 | adb and fastboot, fail-closed, every command naming the serial; the wait for Android's boot; a partition's size | `overpressure.android` |
 | Flashing through fastboot, big images sparse; the RAM boot | `overpressure.fastboot` (`flash`, `ram_boot`) |
@@ -176,7 +182,7 @@ Step`. Its `headset.json` names the version it was made for, `"api": "MAJOR.MINO
 backwards compatible, so an older headset release keeps installing:
 
 - **A minor version only adds.** A new name, a new optional argument or a new field raises the minor of its
-  major in `SUPPORTED` ([overpressure/headset.py](../overpressure/headset.py)). A headset made for `2.2` runs
+  major in `SUPPORTED` ([overpressure/headset.py](../../overpressure/headset.py)). A headset made for `2.2` runs
   on every overpressure that runs `2.2` or a later `2.x`.
 - **A change that breaks anything makes a new major.** `overpressure.api.v3` gets the new interface, and
   `v2`'s modules become adapters that keep interface 2's names and behaviour on top of it. Both stay in
@@ -199,7 +205,7 @@ its last minor with every name of overpressure's recovery in its new form (`over
 A headset declares; overpressure draws and runs. A headset has no UI code: the app builds every page from what
 the headset declares:
 its steps, its plan's stages and tasks, the questions it asks, the notes it writes and its finished page.
-Interface 2 is what `overpressure.api.v2` exports: this list groups it by purpose, and [the reference](api.md)
+Interface 2 is what `overpressure.api.v2` exports: this list groups it by purpose, and [the reference](../reference/api.md)
 lists every module and name with its signature. A headset's tests use the
 same (the command line and the app are overpressure's to test).
 
@@ -214,7 +220,7 @@ same (the command line and the app are overpressure's to test).
 | The owner's answers: Wi-Fi (`ask`, `remember`, `held`, `problem`, `keyfile`, `COMMAND`: a NetworkManager keyfile over SSH's stdin), the owner's SSH key (`ask_public_key`); the headset's own battery before writes (`headset_refusal`) | `overpressure.wifi`, `overpressure.ssh`, `overpressure.power` |
 | Valve's kernel: the pinned release (`Release`, `release`, `fetch`, `current`, `mismatches`, `build`) and the contracts (`Contract`, `check`, `source_file`, `IN_PACKAGES`); a boot image with it (`command_line`, `keyed_words`, `appended`, `with_kernel`, `DEBUG`, `trace_words`) | `overpressure.kernelpin`, `overpressure.kernelimage` |
 | The image's packages: pacman's databases and closures (`Database`, `closure`, `repositories`, `lock`), the downloads before the install (`Prefetch`, `manifest`, `local`) | `overpressure.pacman`, `overpressure.prefetch` |
-| The headset runtime ([runtime.md](runtime.md)): overpressure's recovery and the installed system on it (unless `Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.recovery_ramdisk`, `overpressure.contract` |
+| The headset runtime ([runtime.md](../internals/runtime.md)): overpressure's recovery and the installed system on it (unless `Spec.runtime` and `RUNTIME` decide otherwise), the PC's side of its contract (`RUN`, `LIB`, `ETC`, `CONTACT`, `TEST_RUN`, `TEST_AUTHENTICATED`, `TEST_CONNECT_TIMEOUT`, `TEST_TIMEOUT`, `BUILD_INFO`, `HEADSET`, `WORD`, `word`) | `overpressure.recovery_ramdisk`, `overpressure.contract` |
 | The executor's side: `overpressure.roles.Roles`, which a headset's plan derives from, holds the tasks every plan shares (its steps, the computer check, `find`, the consent, Wi-Fi, the SSH key and the Wi-Fi profile, the recovery's `flash_task` and `connect_task` with the done checks `prepared` and `flashed`, the EDL `backup`, the check workflow's `check_part`), with hooks (`client`, `link`, `step_values`, `saved_identity`, `capture_backup`, `verify_backup`, `before_edl`) and texts the headset words; `overpressure.recovery.Recovery` is the PC's side of its own systems by a `Profile` (its names: image prefix, folder, build tree, installer, reboot program, session, data label) and hooks (`authenticate`, `same_headset`, `partition_size`, `prepare_stock`, `before_login`, `link_retry`, `check_before_install`, `installed_started`, `build_epoch`, `build_commit`, `headset_folder`, `prefetch_cache`), with `Modes` (fastboot, the maker's system, our own; `before_leaving_stock`) and `InRun` (the replug waits); `overpressure.look.Look` the look, which a headset's look completes (`maker_system`, `bootloader`, `edl_workflows`); `overpressure.edl.QualcommHeadset` a Qualcomm headset's adb and EDL steps (`before_leaving_stock`), and `overpressure.recovery.QualcommRecovery` the two together, which a Qualcomm headset's development class derives from (EDL mode again from the maker's system or our own); `Recovery.image` its recovery image (`recovery_ramdisk_image`, `with_kernel`) and the restore's writes (`authorize_fastboot`); `overpressure.acceptance.AcceptanceRunner` its acceptance runner (`FINGERPRINT`, `STOCK`, `PREFLIGHT_SCRIPT`, `STATUS_MARKER`, `REBOOT`, `authorization`), to which it adds its checks of the installed system; `overpressure.devicecli.DeviceCommands` and `overpressure.devcli.DevCommands` its command lines, which a headset extends with its own words (`add_own`, `run_own`); the runtime's `overpressure-install` writes on the headset by its values (`OP_IMAGE_PREFIX`, `OP_HEADSET_DIR`, `OP_VENDOR_DIR`, `OP_WRITE_PARTS`, `OP_WIPE_PARTS`) | `overpressure.roles`, `overpressure.recovery`, `overpressure.look`, the runtime |
 | A task's parts: `Task.parts`, a tuple of `Part(title, estimate)`, its parts in order, one bar across them by their estimates (the window shows such a task as one task, its bar across its parts); the task tells which part begins with `ctx.begin_part(index)` (from 0) or its program's line `progress part N: text` (`progress.begin(N, text)`, from 1), and its progress lines then fill that part: the bar never goes back, and a part without them moves to and fro | `overpressure.install`, `overpressure.progress` |
 | The stock system's debug start after a restore: `Recovery.first_start_boot(stock)` gives the boot image of its first start with USB debugging on, made from its own (none by default: ValueError), which `restore(debug_start=True)` and `dev restore --debug-start` write in place of the backup's for the system part, and `Roles.restore_part(part, *options)` passes; a yes or no before the start, `Field(choice=True)`, a checkbox whose answer is `"1"` or `""` | `overpressure.recovery`, `overpressure.devcli`, `overpressure.roles`, `overpressure.install` |
@@ -243,7 +249,7 @@ Two rules keep the window the core's own:
 ## HEADSET
 
 `devices/<codename>/tooling/__init__.py` exports `HEADSET`, an instance of a subclass of
-[`overpressure.headset.Headset`](../overpressure/headset.py):
+[`overpressure.headset.Headset`](../../overpressure/headset.py):
 
 ```python
 from overpressure.api.v2.headset import Command, Headset, Info, Param, Step
@@ -277,16 +283,16 @@ HEADSET = Example()
 - **Commands** are the headset's command line: `overpressure --device example build ...` runs
   `devices/example/tooling/image.py`'s `main(["--firmware", ...])`. With `keep=True` the command word is
   passed on too (one module behind several commands). `headset=True`, or a tuple of subcommands, marks
-  what touches the headset: the disclaimer and the power check come first ([tool.md](tool.md#the-command-line)).
+  what touches the headset: the disclaimer and the power check come first ([the command line](../reference/command-line.md#before-anything-touches-the-headset)).
 - **Steps** are what the window offers, in the groups `Setup`, `Image` and `Headset`. `{name}` in a word
   takes a parameter's value. `script=True` runs a program from the headset's folder; `linux_root=True` runs
-  as root in the build container ([tool.md](tool.md#linux-root-steps)): its paths lie in the repository or
+  as root in the build container ([Linux-root steps](../internals/steps.md#linux-root-steps)): its paths lie in the repository or
   under `/var/tmp`, and a tool it needs goes into the build image, by pull request to
   [overpressure/builder](https://github.com/overpressure/builder), then a new pin in `overpressure/linux.py`. `writes=True` makes the
   window ask first.
 - **Settings** are a dataclass derived from `overpressure.localconfig.Settings` with the headset's own key
   prefix, read in layers: the defaults, what the installer recorded, the owner's settings and a developer's
-  overrides ([tool.md](tool.md#settings)). Give a place or a tool a default, never a setting the owner must
+  overrides ([settings](../reference/settings.md#settings)). Give a place or a tool a default, never a setting the owner must
   fill in: the installer records what it finds out. A headset on a stock Android bootloader derives
   from `DeviceSettings`: `adb_serial`, `fastboot_serial`, `edl_serial`, `identity` (default
   `backup/<codename>/device.json`), `backup` (`backup/<codename>/stock`), `loader`
@@ -318,10 +324,10 @@ fastboot's and EDL's do: `qualcomm.EDL_MODE` names Qualcomm's). Example:
 `Headset.install_plan()` returns the installer's stages (`overpressure.install.Stage`, each a list of
 `Task`s); empty, the default, means no installer. A task runs in an `overpressure.install.Context`: it runs
 programs with their output streamed, reports progress (`ctx.progress`, or the programs' own
-[progress lines](tool.md#events); a task without them is shown against its `estimate`) and notes, asks the owner (`Ask`: a consent, an
+[progress lines](../reference/engine-protocol.md#progress-lines); a task without them is shown against its `estimate`) and notes, asks the owner (`Ask`: a consent, an
 action, a form; secret fields never leave the engine) and records what it finds out (`ctx.set_setting`); a `done` check skips
 work whose output is already there. The engine keeps the state in `out/install/<codename>/`, resumes after
-a failure and drives the window through JSON events ([tool.md](tool.md#the-installer)). Reuse the
+a failure and drives the window through JSON events ([the installer's engine](../internals/installer.md)). Reuse the
 headset's steps' command lines. Example:
 [devices/phoenix/tooling/installer/install.py](https://github.com/overpressure/phoenix/blob/main/tooling/installer/install.py).
 
@@ -378,7 +384,7 @@ key, name, summary, whether it can be installed yet):
 | Key | Name | What it is | Can be installed |
 | --- | --- | --- | --- |
 | `steamos` | SteamOS | Valve's SteamOS as on the Steam Frame: Steam, SteamVR, Steam Link | yes, every headset's default |
-| `overpressure-os` | overpressure OS | Linux with open-source VR in place of Steam and SteamVR ([#40](https://github.com/overpressure/overpressure/issues/40)) | not yet |
+| `overpressure-os` | overpressure OS | Linux with open-source VR in place of Steam and SteamVR ([its issue](https://github.com/overpressure/overpressure/issues/40)) | not yet |
 
 A headset names the ones it offers in `headset.json`, the default first: `"flavours": ["steamos",
 "overpressure-os"]`; without the list it offers SteamOS alone. `Headset.flavours()` returns them. With two or
@@ -406,7 +412,7 @@ manifest), and the look shows it.
 
 A headset whose bootloader has `fastboot boot` gets `overpressure ram-boot` and its window step
 by returning a target from `Headset.ram_boot()`, a subclass of
-[`overpressure.fastboot.RamBootTarget`](../overpressure/fastboot.py), and putting
+[`overpressure.fastboot.RamBootTarget`](../../overpressure/fastboot.py), and putting
 `ram_boot_step(default_image)` among its steps.
 
 ```python
@@ -445,6 +451,6 @@ that order, and tells a refusal (`Refused`: no `fastboot boot`) apart from a fai
 
 `overpressure devices` lists the new headset, and `overpressure --device CODENAME
 steps` prints its steps with their command lines. The generic tests
-([tests/test_overpressure.py](../tests/test_overpressure.py)) check that every registered headset's
+([tests/test_overpressure.py](../../tests/test_overpressure.py)) check that every registered headset's
 command modules and step scripts exist; its own tests run with `python -m unittest discover -t . -s
 devices/<codename>/tests`.

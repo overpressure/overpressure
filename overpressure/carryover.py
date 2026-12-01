@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Unlicense
-"""An owner's data from the overpressure folder this one replaces (docs/tool.md#a-newer-overpressure).
+"""An owner's data from the overpressure folder this one replaces.
+
+How it works: docs/internals/architecture.md#an-earlier-overpressure.
 
 A newer release unpacks into a folder of its own (overpressure-VERSION), beside the one before it. What the
 owner made lives in the earlier folder: the owner's settings (settings.json), what overpressure recorded about

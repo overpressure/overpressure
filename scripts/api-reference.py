@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Unlicense
-"""Write docs/api.md, the headset interface's reference, from the code; --check fails when it is out of date.
+"""Write docs/reference/api.md, the headset interface's reference, from the code; --check fails when it is stale.
 
-    python scripts/api-reference.py            # write docs/api.md
-    python scripts/api-reference.py --check    # exit 1 if docs/api.md differs from the code
+    python scripts/api-reference.py            # write docs/reference/api.md
+    python scripts/api-reference.py --check    # exit 1 if docs/reference/api.md differs from the code
 
 Each module of overpressure.api.v2 is an overpressure module as it is, so the reference lists that module's own
 top-level names (no imported ones, none with a leading underscore): functions and classes with their signatures as
@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 API = REPO / "overpressure/api/v2"
-OUTPUT = REPO / "docs/api.md"
+OUTPUT = REPO / "docs/reference/api.md"
 #: A constant's value is shown when its source is one line no longer than this.
 SHORT_VALUE = 60
 
@@ -174,7 +174,7 @@ def anchor(title: str) -> str:
 
 
 def reference() -> str:
-    """Return docs/api.md."""
+    """Return docs/reference/api.md."""
     version = interface_version()
     names = sorted(p.stem for p in API.glob("*.py") if p.stem != "__init__")
     modules = {name: module_lines(name) for name in names}
@@ -187,9 +187,10 @@ def reference() -> str:
         "with the first paragraph of its documentation. A headset imports only these",
         "(`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).",
         "The rules (a minor only adds, a break makes a new major) are in",
-        "[adding-a-headset.md](adding-a-headset.md#the-headset-interface), what each minor added in",
-        "[what a headset may use](adding-a-headset.md#what-a-headset-may-use): a headset made for an older minor",
-        "uses only what that minor had. The source links lead to the code, which says more than its first paragraph.",
+        "[the headset interface](../develop/adding-a-headset.md#the-headset-interface), what each minor added in",
+        "[what a headset may use](../develop/adding-a-headset.md#what-a-headset-may-use): a headset made for an",
+        "older minor uses only what that minor had. The source links lead to the code, which says more than its",
+        "first paragraph.",
         "",
         "`python scripts/api-reference.py` writes this file from the code; a test fails when it is out of date.",
         "",
@@ -204,7 +205,7 @@ def reference() -> str:
         "",
         "## overpressure.api.v2",
         "",
-        "The interface's package itself ([source](../overpressure/api/v2/__init__.py)).",
+        "The interface's package itself ([source](../../overpressure/api/v2/__init__.py)).",
         "",
     ]
     package = (REPO / "overpressure/__init__.py").read_text(encoding="utf-8")
@@ -217,7 +218,7 @@ def reference() -> str:
             "",
             f"## {name}",
             "",
-            f"`overpressure.api.v2.{name}`: {summary} ([source](../overpressure/{name}.py)).",
+            f"`overpressure.api.v2.{name}`: {summary} ([source](../../overpressure/{name}.py)).",
             "",
         ]
         out.extend(lines or ["- no names of its own"])

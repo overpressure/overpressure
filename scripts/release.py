@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Unlicense
-"""A release's version, its tag against the version file, and its notes and changelog (docs/releasing.md).
+"""A release's version, its tag against the version file, and its notes and changelog (docs/develop/releasing.md).
 
     python scripts/release.py bump beta|stable|next [--version-file pyproject.toml|headset.json] [--today DATE]
     python scripts/release.py check TAG [--version-file pyproject.toml|headset.json]
@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
             text = f"{needs_line(args.api, args.tag)}\n\n{text}"
         _write(Path("notes.md"), text)
         _write(Path("CHANGELOG.md"), changes)
-        # The release's title: the tag's first line (docs/releasing.md), else the name and version.
+        # The release's title: the tag's first line (docs/develop/releasing.md), else the name and version.
         print(own_words(args.tag)[0] or f"{args.title} {version.display(args.tag)}")
     except (ValueError, subprocess.CalledProcessError, OSError) as error:
         print(f"release: {error}", file=sys.stderr)

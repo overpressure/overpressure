@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Unlicense
-# A headset's SteamOS-compatible ARM64 userspace (a headset's docs/userspace.md), from overpressure/packages.
+# A headset's SteamOS-compatible ARM64 userspace (a headset's docs/internals/userspace.md), from overpressure/packages.
 #
 # Usage (as root in the headset's own build host: build-on-headset.sh; in the build container for the weekly
 # upgrade check):
@@ -97,8 +97,8 @@ source "$source_dir/userspace/build.sh"
 # shellcheck source=/dev/null
 [[ ! -f $source_dir/userspace/flavours/$flavour.sh ]] || source "$source_dir/userspace/flavours/$flavour.sh"
 [[ -n $PREFIX ]] || { echo "$source_dir/userspace/build.sh names no PREFIX" >&2; exit 2; }
-# overpressure's runtime (docs/runtime.md): as the headset's interface has it unless its build.sh sets RUNTIME (1 or
-# 0); on from 1.8 (overpressure.headset.RUNTIME_SINCE), while a headset made for an older one brings its own.
+# overpressure's runtime (docs/internals/runtime.md): as the headset's interface has it unless its build.sh sets
+# RUNTIME (1 or 0); on from 1.8 (overpressure.headset.RUNTIME_SINCE), while a headset made for an older one brings its own.
 if [[ -z $RUNTIME ]]; then
     RUNTIME=$(python3 -c '
 import json, re, sys
@@ -221,7 +221,8 @@ mv "$project.new" "$project"
 # What the image says it is, from the tree the snapshot was taken of: this headset's release (its
 # headset.json) and Git commit, and the overpressure that built it. The commit's time is every time the
 # build records (SOURCE_DATE_EPOCH: package build dates and file times, install dates, caches, the
-# file system), so that two clean builds of a commit give the same system (docs/userspace.md#reproducible-builds).
+# file system), so that two clean builds of a commit give the same system
+# (docs/internals/userspace.md#reproducible-builds).
 field() { sed -n "s/^ \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$source_dir/headset.json"; }
 version=$(field version)
 overpressure=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/pyproject.toml")
@@ -239,7 +240,7 @@ commit=${OVERPRESSURE_COMMIT:-$commit}
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-${epoch:-$(date +%s)}}
 export SOURCE_DATE_EPOCH
 # A preview (main between releases holds a development version) is named by its commit's time, as overpressure names
-# one: 2026.11.0.dev0 becomes 2026.11.0.dev202611221154 (overpressure's docs/releasing.md, versions).
+# one: 2026.11.0.dev0 becomes 2026.11.0.dev202611221154 (overpressure's docs/develop/releasing.md, versions).
 if [[ $version == *.dev* ]]; then
     version="${version%.dev*}.dev$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M)"
 fi
@@ -450,8 +451,8 @@ overlay() {
     install -D -o 0 -g 0 -m "$mode" "$1" "$2"
 }
 # overpressure's runtime shared with overpressure's recovery, at the same paths: its library (the installed system's
-# preinit sources it), the recovery policy and the recovery deadline (docs/runtime.md), for a headset that takes
-# the runtime (RUNTIME, above).
+# preinit sources it), the recovery policy and the recovery deadline (docs/internals/runtime.md), for a headset
+# that takes the runtime (RUNTIME, above).
 if [[ $RUNTIME == 1 ]]; then
     for f in lib.sh recovery-policy.sh recovery-watch; do
         overlay "$project/overpressure/runtime/usr/libexec/overpressure/$f" "$T/usr/libexec/overpressure/$f"
@@ -559,7 +560,7 @@ for db in "$T"/var/lib/pacman/sync/*.db; do
 done
 (cd "$T/var/lib/pacman/sync" && sha256sum ./*.db) > "$build_root/db-hashes.txt"
 # Every upstream package is the tested one, or the build stops: Valve's repositories publish no
-# signatures, and the Frame's hotfix repository moves on (docs/userspace.md#package-lock).
+# signatures, and the Frame's hotfix repository moves on (docs/internals/userspace.md#package-lock).
 python3 "$here/check-package-lock.py" "$build_root/upstream-hashes.txt" "$definition/packages.lock" --skip "$PREFIX-" \
     ${update_lock:+--write "$output/packages.lock"}
 install -d -m 0755 "$T/usr/share/$PREFIX"

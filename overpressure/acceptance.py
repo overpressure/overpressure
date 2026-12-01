@@ -167,7 +167,8 @@ def system_counted_read_only(mounts: str, storage: str, system: str) -> tuple[st
     """Return /proc/mounts and the block inventory with the writable system image counted read-only.
 
     steamos-readonly disable makes the root, the image in super (@p system, /dev/sda7, which the headset
-    confirmed is the root's device), writable until enable or the next upgrade (docs/userspace.md#a-writable-system).
+    confirmed is the root's device), writable until enable or the next upgrade
+    (docs/internals/runtime.md#a-writable-system).
     The root is one mount of a device (/proc/mounts names it /dev/root or by its node); every other device and mount
     is then checked by the storage policy as always.
     """

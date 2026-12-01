@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""docs/api.md, the headset interface's reference, against the code it is written from (scripts/api-reference.py)."""
+"""docs/reference/api.md, the headset interface's reference, against the code it is written from (api-reference.py)."""
 
 import importlib.util
 import unittest
@@ -25,9 +25,9 @@ class ApiReferenceTests(unittest.TestCase):
     def test_the_reference_is_current(self):
         # A change to a module of the interface rewrites it: python scripts/api-reference.py.
         self.assertEqual(
-            (REPO / "docs/api.md").read_text(encoding="utf-8"),
+            (REPO / "docs/reference/api.md").read_text(encoding="utf-8"),
             self.text,
-            "docs/api.md is out of date: python scripts/api-reference.py",
+            "docs/reference/api.md is out of date: python scripts/api-reference.py",
         )
 
     def test_every_module_of_the_interface_has_a_section(self):

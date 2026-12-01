@@ -1,4 +1,4 @@
-# A release from its tag (docs/releasing.md): a pushed tag YYYY.M.PATCH[bN] runs every CI check on the
+# A release from its tag (docs/develop/releasing.md): a pushed tag YYYY.M.PATCH[bN] runs every CI check on the
 # tagged commit (skipped when its tree passed on main already, except the headsets', whose own main and
 # releases move), then makes the GitHub release: the tag's subject as its title, the tag's own words and the
 # changelog since the release before as its notes; the app for each system follows (the app job). No image,
@@ -7,7 +7,7 @@
 name: Release
 on:
   push:
-    tags: ["20[0-9][0-9].*"] # calendar versions (docs/releasing.md); the v1.0-beta.N releases were before them
+    tags: ["20[0-9][0-9].*"] # calendar versions (docs/develop/releasing.md); the v1.0-beta.N releases were before them
 
 permissions:
   contents: read
@@ -74,7 +74,7 @@ jobs:
           [ "${{ steps.version.outputs.kind }}" = prerelease ] && flag=--prerelease
           gh release create "$GITHUB_REF_NAME" $flag --verify-tag --title "$TITLE" --notes-file notes.md
 
-  # The app for each system with its bundled engine (docs/releasing.md#the-app), its update file signed with the
+  # The app for each system with its bundled engine (docs/develop/releasing.md#the-app), its update file signed with the
   # updater's key (the secret TAURI_SIGNING_PRIVATE_KEY, whose public half is tauri.conf.json's plugins.updater.pubkey). After the
   # release, so a failed build leaves it published: a system whose build failed is left out of the manifest, and a
   # release without the manifest offers the app no update. Without the key nothing is built.

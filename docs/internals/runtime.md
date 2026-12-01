@@ -1,6 +1,6 @@
 # The headset runtime
 
-**TL;DR.** The headset runtime is the part of a headset's Linux that every headset shares. It covers the
+**TL;DR.** The headset runtime is the part of a headset's Linux that every headset shares. It covers
 overpressure's recovery in `recovery`, where the installed system is built, written and rescued. It also covers the
 installed system's first process and policies. The runtime keeps every disk read-only, sets up the same USB link
 to the PC in both systems, and returns to the bootloader on its own when no PC uses it. The installed system gets
@@ -9,10 +9,10 @@ two more jobs: counting boots that never finish and laying the data partition on
 A headset gives the runtime its values in one file and brings its own programs: its writer, its reboot
 program, its probe and the hooks of its first process. The runtime comes from three places:
 
-- [overpressure/runtime/](../overpressure/runtime/): overpressure's recovery;
+- [overpressure/runtime/](../../overpressure/runtime/): overpressure's recovery;
 - [`common/overpressure-base`](https://github.com/overpressure/packages/tree/main/common/overpressure-base) in
   overpressure/packages: the installed system's share;
-- [overpressure/contract.py](../overpressure/contract.py): the PC's side of it.
+- [overpressure/contract.py](../../overpressure/contract.py): the PC's side of it.
 
 It is part of the headset interface: every headset overpressure runs (interface 2, `api` in its `headset.json`)
 runs on it without saying so. A headset may still decide either way: `recovery_ramdisk.Spec(runtime=...)` for overpressure's recovery, `RUNTIME=1`
@@ -20,7 +20,7 @@ or `RUNTIME=0` in its `userspace/build.sh` for the installed system.
 
 | | |
 | --- | --- |
-| overpressure's recovery | [overpressure/runtime/](../overpressure/runtime/) under the headset's recovery overlay |
+| overpressure's recovery | [overpressure/runtime/](../../overpressure/runtime/) under the headset's recovery overlay |
 | Installed system | `overpressure-base` and the runtime's library and recovery files |
 | Headset's values | `/etc/overpressure/headset` in both systems, from the headset's recovery overlay |
 | PC's side | `overpressure.contract` (`overpressure.api.v2.contract`) |
@@ -40,7 +40,7 @@ A headset's own programs, units and files keep its own names (the PICO 4's `pico
 
 ## The headset's values
 
-The runtime's library, [lib.sh](../overpressure/runtime/usr/libexec/overpressure/lib.sh), sources
+The runtime's library, [lib.sh](../../overpressure/runtime/usr/libexec/overpressure/lib.sh), sources
 `/etc/overpressure/headset`. The headset's recovery overlay carries the file. The installed system's image build
 installs the same file at the same path. A value the file leaves out keeps the library's default.
 
@@ -65,7 +65,7 @@ anyone at the headset: the PC's tooling drives it. On the headset it offers no m
 recovery menu: restart, the bootloader, a staged update, a reset of the owner's data, power off. Any other use of
 the headset belongs to the installed system or the stock system.
 
-The recovery build puts [overpressure/runtime/](../overpressure/runtime/) into the ramdisk under the headset's
+The recovery build puts [overpressure/runtime/](../../overpressure/runtime/) into the ramdisk under the headset's
 overlay, and the headset's files replace the runtime's where both have one. The headset's overlay holds
 at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
 
@@ -81,29 +81,31 @@ at least `etc/overpressure/headset`; the rest is the runtime's, by those values:
   `/run/overpressure/report/` and `report.tar.gz` (no debugfs GPIO or clock dumps, PCIe reads or DSP mixer
   controls, which crash Qualcomm devices);
 - the QEMU self-test (`/usr/libexec/overpressure/selftest`, `overpressure.selftest=1`), which
-  [tests/qemu/](../tests/qemu/) runs on a mainline arm64 kernel configured like a stock Android one (no devtmpfs,
+  [tests/qemu/](../../tests/qemu/) runs on a mainline arm64 kernel configured like a stock Android one (no devtmpfs,
   a configfs gadget), with `dummy_hcd` so that the VM is the PC too: `bash tests/qemu/build-test-kernel.sh` in the
   build container, then `tests/qemu/run-selftest.sh [RAMDISK.cpio.gz]` on Linux with qemu-system-aarch64, PASS or
-  FAIL. The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
+  FAIL.
+
+The writer is the runtime's own, `overpressure-install`, by the headset's values (`OP_WRITE_PARTS` and the
 others above): it writes an image from the PC's stream (`boot`), read back, formats the data partition, writes
 the SSH keys and the install ID, the stock system's files, builds the system there and makes its file system
 straight on `OP_SYSTEM_PART` from the build's image root, checked by `e2fsck` from the partition, wipes
 the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
-`pico4-install`). The PC's side is [overpressure/recovery.py](../overpressure/recovery.py).
+`pico4-install`). The PC's side is [overpressure/recovery.py](../../overpressure/recovery.py).
 
 | Step | What happens |
 | --- | --- |
-| 1 | [/init](../overpressure/runtime/init) mounts the pseudo file systems and fills `/dev` (devtmpfs, or `mdev` on a stock kernel without it) |
-| 2 | every disk and partition becomes read-only as it appears ([block-hotplug](../overpressure/runtime/usr/libexec/overpressure/block-hotplug)), with `/dev/block/by-name/*` links as on Android |
+| 1 | [/init](../../overpressure/runtime/init) mounts the pseudo file systems and fills `/dev` (devtmpfs, or `mdev` on a stock kernel without it) |
+| 2 | every disk and partition becomes read-only as it appears ([block-hotplug](../../overpressure/runtime/usr/libexec/overpressure/block-hotplug)), with `/dev/block/by-name/*` links as on Android |
 | 3 | the stock ramdisk's modules (`modules.load`) |
-| 4 | the USB gadget ([usb-gadget](../overpressure/runtime/usr/libexec/overpressure/usb-gadget)): NCM (RNDIS or ECM where the kernel lacks it), ACM; `OP_IP` on it, `udhcpd` gives the PC `OP_HOST_IP` |
-| 5 | CPU power management as a stock post-boot script does ([power](../overpressure/runtime/usr/libexec/overpressure/power)): `schedutil`, deep idle states after 30 s, Qualcomm's crash-dump mode off |
-| 6 | [overpressure-init](../overpressure/runtime/usr/libexec/overpressure/overpressure-init) becomes PID 1 and runs [/etc/inittab](../overpressure/runtime/etc/inittab): `udhcpd`, `telnetd`, `dropbear`, `httpd`, the serial getty, the USB link watcher and the recovery deadline |
+| 4 | the USB gadget ([usb-gadget](../../overpressure/runtime/usr/libexec/overpressure/usb-gadget)): NCM (RNDIS or ECM where the kernel lacks it), ACM; `OP_IP` on it, `udhcpd` gives the PC `OP_HOST_IP` |
+| 5 | CPU power management as a stock post-boot script does ([power](../../overpressure/runtime/usr/libexec/overpressure/power)): `schedutil`, deep idle states after 30 s, Qualcomm's crash-dump mode off |
+| 6 | [overpressure-init](../../overpressure/runtime/usr/libexec/overpressure/overpressure-init) becomes PID 1 and runs [/etc/inittab](../../overpressure/runtime/etc/inittab): `udhcpd`, `telnetd`, `dropbear`, `httpd`, the serial getty, the USB link watcher and the recovery deadline |
 | 7 | `OP_PROBE --boot` 15 s after the USB setup |
 
 `overpressure-init` runs inittab's `::respawn:` and `::shutdown:` entries like busybox init. Its stop signals reach
 only user processes: busybox init's `kill(-1)` also reaches kernel threads that accept signals, and the USB link
-must outlive every stop. Each service runs through [svc](../overpressure/runtime/usr/libexec/overpressure/svc),
+must outlive every stop. Each service runs through [svc](../../overpressure/runtime/usr/libexec/overpressure/svc),
 which waits for its prerequisites and rate-limits restarts. SIGTERM to PID 1 stops and reboots; SIGUSR1 and
 SIGUSR2 stop, then halt or power off. `overpressure-mount-ro PARTITION` mounts a stock partition read-only for
 inspection.
@@ -113,9 +115,9 @@ which survives a warm reboot. Its services log to `/run/overpressure/svc-NAME.lo
 
 ## The recovery deadline
 
-[recovery-watch](../overpressure/runtime/usr/libexec/overpressure/recovery-watch) runs in both systems. It checks
+[recovery-watch](../../overpressure/runtime/usr/libexec/overpressure/recovery-watch) runs in both systems. It checks
 every 2 s and calls `OP_REBOOT bootloader` when
-[recovery-policy.sh](../overpressure/runtime/usr/libexec/overpressure/recovery-policy.sh) gives a reason:
+[recovery-policy.sh](../../overpressure/runtime/usr/libexec/overpressure/recovery-policy.sh) gives a reason:
 
 - **Unused.** Without a test run, it reboots after `overpressure.autoreboot` seconds (300; `0` never). It never
   reboots once a packet from the PC arrived on the USB network or a login shell started (the runtime's
@@ -136,7 +138,7 @@ kernel without `/dev/watchdog` leaves the service idle.
 ## The installed system
 
 The installed system's image takes `overpressure-base`.
-[build-userspace.sh](../overpressure/build/build-userspace.sh) also installs the runtime's `lib.sh`,
+[build-userspace.sh](../../overpressure/build/build-userspace.sh) also installs the runtime's `lib.sh`,
 `recovery-policy.sh` and `recovery-watch` from the same overpressure, at the same paths. It installs the headset's
 `/etc/overpressure/headset` (the headset's `headset_files`) and links `/usr/bin/steamos-readonly` to
 `overpressure-base`'s.
@@ -241,7 +243,7 @@ makes both read-only again.
 | `overpressure.modules` | `1` | load the stock ramdisk's modules |
 | `overpressure.devtmpfs` | `1` | mount devtmpfs where the kernel has it |
 | `overpressure.probe`, `overpressure.probe_delay` | `1`, `15` | run `OP_PROBE --boot`, that many seconds after the USB setup |
-| `overpressure.selftest` | `0` | the QEMU self-test (`/usr/libexec/overpressure/selftest`, [tests/qemu/](../tests/qemu/)) |
+| `overpressure.selftest` | `0` | the QEMU self-test (`/usr/libexec/overpressure/selftest`, [tests/qemu/](../../tests/qemu/)) |
 | `overpressure.root` | | `installed`: the installed system (its storage policy's exceptions) |
 | `overpressure.failover` | `recovery` | where a failed start of the installed system reboots to; `reboot`: plainly |
 | `overpressure.emergency_delay` | `30` | seconds emergency and rescue mode wait before the bootloader |
@@ -269,5 +271,5 @@ PICO 4's `overpressure.part`, `overpressure.kernel`, `overpressure.test_run`).
 - `scripts/run-shellcheck.py` checks every runtime script.
 - `overpressure-base`'s build runs its tests: boot attempts, `steamos-readonly`, the USB link's internet route,
   SSH and the watchdog.
-- A overpressure's recovery on the headset and installed system are tested on the headset (the PICO 4's
-  [hardware-testing.md](https://github.com/overpressure/phoenix/blob/main/docs/hardware-testing.md)).
+- overpressure's recovery and the installed system are tested on the headset (the PICO 4's
+  [hardware-testing.md](https://github.com/overpressure/phoenix/blob/main/docs/develop/hardware-testing.md)).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Unlicense
-"""The app's release files: its version for the bundle, and the updater's manifest (docs/releasing.md).
+"""The app's release files: its version for the bundle, and the updater's manifest (docs/develop/releasing.md).
 
     python scripts/app-manifest.py version                      the bundle's version (semver), from pyproject.toml
     python scripts/app-manifest.py collect --system S --out DIR this system's update file and signature, renamed

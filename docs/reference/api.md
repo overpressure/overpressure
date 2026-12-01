@@ -5,9 +5,10 @@ modules, and in each its functions and classes with their signatures, dataclass 
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
 The rules (a minor only adds, a break makes a new major) are in
-[adding-a-headset.md](adding-a-headset.md#the-headset-interface), what each minor added in
-[what a headset may use](adding-a-headset.md#what-a-headset-may-use): a headset made for an older minor
-uses only what that minor had. The source links lead to the code, which says more than its first paragraph.
+[the headset interface](../develop/adding-a-headset.md#the-headset-interface), what each minor added in
+[what a headset may use](../develop/adding-a-headset.md#what-a-headset-may-use): a headset made for an
+older minor uses only what that minor had. The source links lead to the code, which says more than its
+first paragraph.
 
 `python scripts/api-reference.py` writes this file from the code; a test fails when it is out of date.
 
@@ -64,13 +65,13 @@ uses only what that minor had. The source links lead to the code, which says mor
 
 ## overpressure.api.v2
 
-The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
+The interface's package itself ([source](../../overpressure/api/v2/__init__.py)).
 
 - `REPO`: The data root: .env, the private, ignored folders (out/, cache/, assets/, backup/) and the headsets in devices/. In a checkout and a release's folder the same as CODE.
 
 ## acceptance
 
-`overpressure.api.v2.acceptance`: the acceptance runner's scaffolding ([source](../overpressure/acceptance.py)).
+`overpressure.api.v2.acceptance`: the acceptance runner's scaffolding ([source](../../overpressure/acceptance.py)).
 
 - `MAX_HEADER_VERSION = 2`: The boot image header versions whose fields the stock and test images are compared by.
 - `IDENTITY_COMMANDS`: What the maker's system shows to identify the headset, one line each.
@@ -120,7 +121,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## android
 
-`overpressure.api.v2.android`: adb and fastboot, fail-closed, each command naming the serial ([source](../overpressure/android.py)).
+`overpressure.api.v2.android`: adb and fastboot, fail-closed, each command naming the serial ([source](../../overpressure/android.py)).
 
 - `DEVICE_ROW_FIELDS = 2`: The fields of a `devices` line that matter: the serial and the state.
 - `run(command: list[str], timeout: int = 60) -> str`: Adb or fastboot, logged to stderr; a nonzero exit, FAILED or ERROR raises ValueError.
@@ -137,7 +138,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## assets
 
-`overpressure.api.v2.assets`: a headset's assets out of its stock folder ([source](../overpressure/assets.py)).
+`overpressure.api.v2.assets`: a headset's assets out of its stock folder ([source](../../overpressure/assets.py)).
 
 - `SCHEMA = 2`
 - `CHUNK = 1 << 22`
@@ -161,7 +162,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## avb
 
-`overpressure.api.v2.avb`: Android Verified Boot footers and vbmeta ([source](../overpressure/avb.py)).
+`overpressure.api.v2.avb`: Android Verified Boot footers and vbmeta ([source](../../overpressure/avb.py)).
 
 - `FOOTER = struct.Struct(">4sIIQQQ28x")`
 - `FOOTER_MAGIC = b"AVBf"`
@@ -171,7 +172,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## backup
 
-`overpressure.api.v2.backup`: verified backups, their archives, and the window's words for them ([source](../overpressure/backup.py)).
+`overpressure.api.v2.backup`: verified backups, their archives, and the window's words for them ([source](../../overpressure/backup.py)).
 
 - `ARCHIVE_META = "overpressure-backup.json"`: The archive's first member: what it holds and for which headset.
 - `ARCHIVE_SCHEMA = 1`
@@ -209,7 +210,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## bootimg
 
-`overpressure.api.v2.bootimg`: Android boot images ([source](../overpressure/bootimg.py)).
+`overpressure.api.v2.bootimg`: Android boot images ([source](../../overpressure/bootimg.py)).
 
 - `BOOT_MAGIC = b"ANDROID!"`
 - `BOOT_NAME_SIZE = 16`
@@ -256,7 +257,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## compress
 
-`overpressure.api.v2.compress`: the compressions images use ([source](../overpressure/compress.py)).
+`overpressure.api.v2.compress`: the compressions images use ([source](../../overpressure/compress.py)).
 
 - `LZ4_LEGACY_MAGIC = 0x184C2102`
 - `LZ4_LENGTH_MORE = 15`
@@ -272,7 +273,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## contract
 
-`overpressure.api.v2.contract`: the headset runtime's contract on the PC's side ([source](../overpressure/contract.py)).
+`overpressure.api.v2.contract`: the headset runtime's contract on the PC's side ([source](../../overpressure/contract.py)).
 
 - `RUN = "/run/overpressure"`: The runtime's state (tmpfs), its programs and its settings, on the headset.
 - `LIB = "/usr/libexec/overpressure"`
@@ -289,7 +290,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## cpio
 
-`overpressure.api.v2.cpio`: cpio archives (ramdisks) ([source](../overpressure/cpio.py)).
+`overpressure.api.v2.cpio`: cpio archives (ramdisks) ([source](../../overpressure/cpio.py)).
 
 - `NEWC_MAGIC = b"070701"`
 - `NEWC_CRC_MAGIC = b"070702"`
@@ -321,7 +322,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## devcli
 
-`overpressure.api.v2.devcli`: a headset's development loop on the command line ([source](../overpressure/devcli.py)).
+`overpressure.api.v2.devcli`: a headset's development loop on the command line ([source](../../overpressure/devcli.py)).
 
 - `DESCRIPTION = __doc__`: The command line's help: this module's own words.
 - class `DevCommands`: The development loop's command line: the generic commands, and a headset's own.
@@ -338,7 +339,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## devicecli
 
-`overpressure.api.v2.devicecli`: a Qualcomm Android headset's device commands ([source](../overpressure/devicecli.py)).
+`overpressure.api.v2.devicecli`: a Qualcomm Android headset's device commands ([source](../../overpressure/devicecli.py)).
 
 - `CLOCK: process.Timing = process.Clock()`: The time the bootloader's waits use; tests replace it.
 - `confirm(args: argparse.Namespace, identity: dict) -> None`: Refuse to execute unless --confirm-device names the identity's serial.
@@ -369,7 +370,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## doctor
 
-`overpressure.api.v2.doctor`: dependency checks ([source](../overpressure/doctor.py)).
+`overpressure.api.v2.doctor`: dependency checks ([source](../../overpressure/doctor.py)).
 
 - `MARK`
 - `HEADSET = "working on the headset"`: What the checks of a headset's settings and tools are needed for, unless the headset names it.
@@ -423,7 +424,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## edl
 
-`overpressure.api.v2.edl`: a Qualcomm Android headset's adb and EDL steps ([source](../overpressure/edl.py)).
+`overpressure.api.v2.edl`: a Qualcomm Android headset's adb and EDL steps ([source](../../overpressure/edl.py)).
 
 - `ADB_LIST_SECONDS = 5`: How long a just-started adb server may list no device before none counts (adb_devices).
 - class `QualcommHeadset[S: DeviceSettings]`: Waits and adb/EDL steps of a Qualcomm Android headset; the headset's class names its modes and words.
@@ -453,7 +454,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## evidence
 
-`overpressure.api.v2.evidence`: runs on the headset that record every step ([source](../overpressure/evidence.py)).
+`overpressure.api.v2.evidence`: runs on the headset that record every step ([source](../../overpressure/evidence.py)).
 
 - `HTTP_LIMIT = 32 * 1024 * 1024`: What one HTTP fetch may return.
 - class `NoRedirect(HTTPRedirectHandler)`: Follow no redirect: the headset's address is the only one a run talks to.
@@ -469,7 +470,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## ext4
 
-`overpressure.api.v2.ext4`: ext4 images, read without mounting ([source](../overpressure/ext4.py)).
+`overpressure.api.v2.ext4`: ext4 images, read without mounting ([source](../../overpressure/ext4.py)).
 
 - `MAGIC = 0xEF53`
 - `SUPERBLOCK = 1024`
@@ -529,7 +530,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## fastboot
 
-`overpressure.api.v2.fastboot`: flashing through fastboot, the RAM boot ([source](../overpressure/fastboot.py)).
+`overpressure.api.v2.fastboot`: flashing through fastboot, the RAM boot ([source](../../overpressure/fastboot.py)).
 
 - `NOT_IN_FASTBOOT`: A wait for fastboot that ran out. A headset showing its fastboot screen is sometimes not seen by the computer after the reboot into it (the USB link does not come up); unplugging and plugging the cable in brings it.
 - `REFUSED`: How bootloaders say that they do not boot from RAM.
@@ -557,7 +558,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## fat
 
-`overpressure.api.v2.fat`: FAT images, read without mounting ([source](../overpressure/fat.py)).
+`overpressure.api.v2.fat`: FAT images, read without mounting ([source](../../overpressure/fat.py)).
 
 - `ENTRY = 32`
 - `ATTR_VOLUME = 0x08`
@@ -591,19 +592,19 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## headset
 
-`overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../overpressure/headset.py)).
+`overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 0}`: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 0}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
-- `RUNTIME_SINCE = (1, 8)`: The interface from which a headset runs on overpressure's runtime (docs/runtime.md) unless it says otherwise: one made for an older interface brings its own /init, PID 1 and preinit.
+- `RUNTIME_SINCE = (1, 8)`: The interface from which a headset runs on overpressure's runtime (docs/internals/runtime.md) unless it says otherwise: one made for an older interface brings its own /init, PID 1 and preinit.
 - class `Info` (@dataclass(frozen=True)): What names and describes a headset.
   - `codename: str`: devices/<codename>, also the --device name
   - `name: str`: the product's name
   - `soc: str = ""`
   - `summary: str = ""`
-- class `Flavour` (@dataclass(frozen=True)): A system the install can put on a headset (docs/adding-a-headset.md#flavours).
+- class `Flavour` (@dataclass(frozen=True)): A system the install can put on a headset (docs/develop/adding-a-headset.md#flavours).
   - `key: str`: the build's --flavour, the installed system's record (flavour= in its version file)
   - `name: str`: as the owner sees it
   - `summary: str`: what it is, in a sentence
@@ -714,7 +715,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## install
 
-`overpressure.api.v2.install`: the installer: stages, tasks, asks and the context a task runs in ([source](../overpressure/install.py)).
+`overpressure.api.v2.install`: the installer: stages, tasks, asks and the context a task runs in ([source](../../overpressure/install.py)).
 
 - `OUT = REPO / "out" / "install"`: Where the lock lives, and each headset's folder with its state and its tasks' logs.
 - `STATE = "state.json"`
@@ -866,7 +867,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## kernelimage
 
-`overpressure.api.v2.kernelimage`: a boot image with another kernel ([source](../overpressure/kernelimage.py)).
+`overpressure.api.v2.kernelimage`: a boot image with another kernel ([source](../../overpressure/kernelimage.py)).
 
 - `DEBUG`: --debug: every driver probe logged (the RAM console then ends with the probe a stalled boot waits for), every task and CPU on a panic, msm's debug output, and a hard lockup a panic.
 - `trace_words(function: str) -> tuple[str, ...]`: Return the words that record the function graph below one kernel function and print it on a panic.
@@ -878,7 +879,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## kernelinfo
 
-`overpressure.api.v2.kernelinfo`: a kernel image's version and configuration ([source](../overpressure/kernelinfo.py)).
+`overpressure.api.v2.kernelinfo`: a kernel image's version and configuration ([source](../../overpressure/kernelinfo.py)).
 
 - `FDT_MAGIC = b"\xd0\x0d\xfe\xed"`
 - `FDT_HEADER_SIZE = 40`
@@ -900,7 +901,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## kernelpin
 
-`overpressure.api.v2.kernelpin`: a headset's pin of overpressure/linux and its contracts ([source](../overpressure/kernelpin.py)).
+`overpressure.api.v2.kernelpin`: a headset's pin of overpressure/linux and its contracts ([source](../../overpressure/kernelpin.py)).
 
 - `Log = Callable[[str], None]`
 - `Opener = Callable[..., object]`
@@ -937,7 +938,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## localconfig
 
-`overpressure.api.v2.localconfig`: a headset's settings in .env ([source](../overpressure/localconfig.py)).
+`overpressure.api.v2.localconfig`: a headset's settings in .env ([source](../../overpressure/localconfig.py)).
 
 - `ROOT = REPO`
 - `EXE = ".exe" if sys.platform == "win32" else ""`
@@ -987,7 +988,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## look
 
-`overpressure.api.v2.look`: a look at a headset on USB without changing it ([source](../overpressure/look.py)).
+`overpressure.api.v2.look`: a look at a headset on USB without changing it ([source](../../overpressure/look.py)).
 
 - `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
 - `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (overpressure's recovery), its battery, and the installed image's commit and flavour.
@@ -1035,7 +1036,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## lp
 
-`overpressure.api.v2.lp`: dynamic partitions: super's logical partitions, a new layout's metadata ([source](../overpressure/lp.py)).
+`overpressure.api.v2.lp`: dynamic partitions: super's logical partitions, a new layout's metadata ([source](../../overpressure/lp.py)).
 
 - `SECTOR = 512`
 - `RESERVED = 4096`
@@ -1078,7 +1079,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## ota
 
-`overpressure.api.v2.ota`: a vendor's OTA: boot images and partitions, pinned members ([source](../overpressure/ota.py)).
+`overpressure.api.v2.ota`: a vendor's OTA: boot images and partitions, pinned members ([source](../../overpressure/ota.py)).
 
 - `CHUNK = 8 * 1024 * 1024`
 - `CONNECTIONS = 8`: Range requests one member downloads with at once: PICO's server gives each connection about 3 MB/s.
@@ -1118,7 +1119,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## pacman
 
-`overpressure.api.v2.pacman`: pacman's repositories on any host ([source](../overpressure/pacman.py)).
+`overpressure.api.v2.pacman`: pacman's repositories on any host ([source](../../overpressure/pacman.py)).
 
 - class `Download` (@dataclass(frozen=True)): One file: where it lies in the build folder, where it comes from, and how it is checked.
   - `path: str`
@@ -1144,7 +1145,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## payload
 
-`overpressure.api.v2.payload`: Android A/B OTA payloads ([source](../overpressure/payload.py)).
+`overpressure.api.v2.payload`: Android A/B OTA payloads ([source](../../overpressure/payload.py)).
 
 - `PAYLOAD_MAGIC = b"CrAU"`
 - `OP_NAMES`
@@ -1195,7 +1196,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## power
 
-`overpressure.api.v2.power`: this computer's power, and the headset's battery before writes ([source](../overpressure/power.py)).
+`overpressure.api.v2.power`: this computer's power, and the headset's battery before writes ([source](../../overpressure/power.py)).
 
 - `MIN_BATTERY = 30`: The least battery charge a computer off mains may have for a run that touches the headset.
 - `SYSFS = Path("/sys/class/power_supply")`
@@ -1216,7 +1217,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## prefetch
 
-`overpressure.api.v2.prefetch`: a headset's downloads before an install ([source](../overpressure/prefetch.py)).
+`overpressure.api.v2.prefetch`: a headset's downloads before an install ([source](../../overpressure/prefetch.py)).
 
 - `MANIFEST = "manifest.txt"`: The pin's files in a cache, one path per line: what an install sends.
 - `PACKAGE_CACHE = "root/downloads/packages"`: The upstream packages, beside build-userspace.sh's environment, which a new environment's unpacking would empty: build-userspace.sh links them into its package cache (its --cachedir).
@@ -1244,7 +1245,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## process
 
-`overpressure.api.v2.process`: bounded waits and running tools ([source](../overpressure/process.py)).
+`overpressure.api.v2.process`: bounded waits and running tools ([source](../../overpressure/process.py)).
 
 - class `Final(Exception)`: An error that waiting does not cure: until() raises it at once instead of retrying.
 - class `CommandFailed(RuntimeError)`: A program that exited nonzero: the message ends with its output's last part, @p output holds all of it.
@@ -1260,7 +1261,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## progress
 
-`overpressure.api.v2.progress`: progress lines ([source](../overpressure/progress.py)).
+`overpressure.api.v2.progress`: progress lines ([source](../../overpressure/progress.py)).
 
 - `PREFIX = "progress"`
 - `CHUNK = 1 << 20`
@@ -1282,7 +1283,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## qualcomm
 
-`overpressure.api.v2.qualcomm`: Qualcomm: SoC ID, EDL, partition maps, verified writes ([source](../overpressure/qualcomm.py)).
+`overpressure.api.v2.qualcomm`: Qualcomm: SoC ID, EDL, partition maps, verified writes ([source](../../overpressure/qualcomm.py)).
 
 - `EDL_USB = ("05c6", "9008")`
 - `EDL_MODE`: EDL as a USB mode: the device edl-ng opens, which Linux grants through a udev rule and Windows through Qualcomm's serial driver (its own has none for it).
@@ -1357,7 +1358,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## recovery
 
-`overpressure.api.v2.recovery`: a headset's own systems and USB modes, the executor's side ([source](../overpressure/recovery.py)).
+`overpressure.api.v2.recovery`: a headset's own systems and USB modes, the executor's side ([source](../../overpressure/recovery.py)).
 
 - `SSH_PORT = 22`: The port the headset's own systems take SSH on.
 - `ACCEPTED_KEY = "Server accepts key:"`: What ssh -v says of the key the headset took (refuses_this_computer).
@@ -1506,7 +1507,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## recovery_ramdisk
 
-`overpressure.api.v2.recovery_ramdisk`: an Alpine recovery in a stock boot image ([source](../overpressure/recovery_ramdisk.py)).
+`overpressure.api.v2.recovery_ramdisk`: an Alpine recovery in a stock boot image ([source](../../overpressure/recovery_ramdisk.py)).
 
 - `RUNTIME = Path(__file__).resolve().parent / "runtime"`: overpressure's headset runtime: the files a recovery takes under its headset's overlay (Spec.runtime).
 - `REQUIRED_CONFIG`: Kernel options every recovery relies on (checked against the stock kernel's IKCONFIG).
@@ -1521,7 +1522,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `alpine_version: str = "3.24.2"`
   - `alpine_repos: tuple[str, ...] = ("main", "community")`
   - `arch: str = "aarch64"`
-  - `runtime: bool | None = None`: overpressure's runtime (RUNTIME) under the overlay: the recovery's /init, PID 1, services, USB gadget, block policy, recovery deadline and shared library. The headset's overlay then gives its own files and its values in etc/overpressure/headset (docs/runtime.md). None: as the headset's interface has it (on from 1.8, headset.RUNTIME_SINCE, by the headset.json at or above the overlay); True or False decides.
+  - `runtime: bool | None = None`: overpressure's runtime (RUNTIME) under the overlay: the recovery's /init, PID 1, services, USB gadget, block policy, recovery deadline and shared library. The headset's overlay then gives its own files and its values in etc/overpressure/headset (docs/internals/runtime.md). None: as the headset's interface has it (on from 1.8, headset.RUNTIME_SINCE, by the headset.json at or above the overlay); True or False decides.
 - `takes_runtime(spec: Spec) -> bool`: Return whether SPEC's the recovery takes overpressure's runtime: as it says, else by its headset's interface.
 - `analyse(label: str, data: bytes, interesting_config: Iterable[str] = ()) -> tuple[dict, bootimg.BootImage, kernelinfo.KernelInfo, list[tuple[str, cpio.Node]]]`: Return (report dict, BootImage, KernelInfo, stock ramdisk cpio entries).
 - `print_report(rep: dict, log: Callable[[str], None] = print) -> None`: Log the summary of a report of analyse().
@@ -1534,7 +1535,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## roles
 
-`overpressure.api.v2.roles`: the building blocks of a headset's workflows ([source](../overpressure/roles.py)).
+`overpressure.api.v2.roles`: the building blocks of a headset's workflows ([source](../../overpressure/roles.py)).
 
 - `NOTHING_CHANGED = "Nothing was changed on your headset."`: What a failure in a task that changes nothing says, unless it says more itself.
 - `AGAIN = "Start the installer again to go on where it stopped."`
@@ -1620,7 +1621,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## runner
 
-`overpressure.api.v2.runner`: a step's command line ([source](../overpressure/runner.py)).
+`overpressure.api.v2.runner`: a step's command line ([source](../../overpressure/runner.py)).
 
 - `process(headset: Headset, step: Step, values: dict[str, str], *, python: str = sys.executable) -> list[str]`: Return the argv that runs @p step with @p values; its working directory is the repository.
 - `stop(proc: subprocess.Popen, argv: list[str]) -> None`: End a step's program @p proc; a build's container first, which outlives a client that is killed.
@@ -1629,7 +1630,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## ssh
 
-`overpressure.api.v2.ssh`: SSH with the project's key ([source](../overpressure/ssh.py)).
+`overpressure.api.v2.ssh`: SSH with the project's key ([source](../../overpressure/ssh.py)).
 
 - `argv(ssh: str, key: Path | Sequence[Path], known_hosts: Path, target: str, command: str, *, connect_timeout: int = 5) -> list`: Return the ssh command line that runs @p command on @p target (user@host), batch mode, keys only.
 - `PRIVATE_KEY_MOST = 64 << 10`: The most a private key file holds (a 16384-bit RSA key in OpenSSH's format is under 13 kB).
@@ -1642,7 +1643,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## storage
 
-`overpressure.api.v2.storage`: the read-only storage policy ([source](../overpressure/storage.py)).
+`overpressure.api.v2.storage`: the read-only storage policy ([source](../../overpressure/storage.py)).
 
 - `BLOCK_FIELDS = 3`: A row of the storage inventory: BLOCK, the device's name and its read-only flag.
 - `MOUNT_FIELDS = 6`: A row of /proc/mounts: device, mount point, type, options, dump and pass.
@@ -1654,7 +1655,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## tools
 
-`overpressure.api.v2.tools`: the pinned host tools ([source](../overpressure/tools.py)).
+`overpressure.api.v2.tools`: the pinned host tools ([source](../../overpressure/tools.py)).
 
 - `CACHE = REPO / "cache" / "tools"`
 - `EXE = ".exe" if sys.platform == "win32" else ""`
@@ -1680,7 +1681,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## usbaccess
 
-`overpressure.api.v2.usbaccess`: USB access on Linux and Windows, a headset's USB modes ([source](../overpressure/usbaccess.py)).
+`overpressure.api.v2.usbaccess`: USB access on Linux and Windows, a headset's USB modes ([source](../../overpressure/usbaccess.py)).
 
 - `RULE_DIRS`: Where udev reads rules; a file in an earlier folder hides one of the same name in a later one.
 - `SEAT_LATE = "73-seat-late.rules"`: uaccess takes effect only when tagged before this file, which turns the tag into the user's access.
@@ -1734,7 +1735,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## usblink
 
-`overpressure.api.v2.usblink`: a headset's USB network link on a Linux computer ([source](../overpressure/usblink.py)).
+`overpressure.api.v2.usblink`: a headset's USB network link on a Linux computer ([source](../../overpressure/usblink.py)).
 
 - `SYS_NET = Path("/sys/class/net")`
 - `Run = Callable[[Sequence[str]], "tuple[int, str]"]`: Runs a program and returns its exit status and output; tests pass a fake.
@@ -1762,7 +1763,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## web
 
-`overpressure.api.v2.web`: HTTPS downloads ([source](../overpressure/web.py)).
+`overpressure.api.v2.web`: HTTPS downloads ([source](../../overpressure/web.py)).
 
 - `USER_AGENT = "overpressure"`
 - `RETRY_SECONDS = 120`: How long a short outage is tried again before a download fails, and the waits between the tries.
@@ -1789,7 +1790,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## wifi
 
-`overpressure.api.v2.wifi`: the owner's Wi-Fi for a headset's installed system ([source](../overpressure/wifi.py)).
+`overpressure.api.v2.wifi`: the owner's Wi-Fi for a headset's installed system ([source](../../overpressure/wifi.py)).
 
 - `FILE`: Where the keyfile goes on the installed system, and the command that puts it there from SSH's stdin.
 - `COMMAND`
@@ -1805,7 +1806,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 
 ## windows_ncm
 
-`overpressure.api.v2.windows_ncm`: Windows' USB network link ([source](../overpressure/windows_ncm.py)).
+`overpressure.api.v2.windows_ncm`: Windows' USB network link ([source](../../overpressure/windows_ncm.py)).
 
 - `SCRIPT = Path(__file__).resolve()`
 - `USB_CLASS_CDC = 2`

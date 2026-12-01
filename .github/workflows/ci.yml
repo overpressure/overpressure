@@ -193,7 +193,7 @@ jobs:
 
   # Each headset of the catalogue (overpressure/catalogue.py) dropped into devices/: this change must not break
   # its main, nor the oldest of its releases this overpressure still runs (backwards compatibility,
-  # docs/adding-a-headset.md#the-headset-interface). Its own CI tests its changes against overpressure's main.
+  # docs/develop/adding-a-headset.md#the-headset-interface). Its own CI tests its changes against overpressure's main.
   headsets:
     needs: tree
     if: needs.tree.outputs.passed != 'true' || inputs.fresh

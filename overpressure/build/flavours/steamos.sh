@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: Unlicense
 # The SteamOS flavour's part of build-userspace.sh, sourced by it: Valve's SteamOS as on the Steam Frame, with Valve's
-# session, SteamVR and the Steam client (docs/tool.md#flavours). The settings and hooks are the ones build-userspace.sh
-# names; each hook runs at its point of the common build, with its variables and functions ($B, $T, $PREFIX, in_b,
+# session, SteamVR and the Steam client (docs/develop/adding-a-headset.md#flavours). The settings and hooks are
+# the ones build-userspace.sh names; each hook runs at its point of the common build, with its variables and functions ($B, $T, $PREFIX, in_b,
 # in_t, fetch_pacman).
 # shellcheck disable=SC2034,SC2154  # build-userspace.sh reads the settings and defines what the hooks use
 
@@ -54,7 +54,7 @@ flavour_image() {
 # flavour_files: after the headset's files: SteamVR's English keyboard.
 flavour_files() {
     # SteamVR's English keyboard has no underscore: its shift plane repeats the number row, and its symbols
-    # plane has two tildes (docs/session.md#first-run-setup). The underscore takes the second tilde's
+    # plane has two tildes (docs/internals/onboarding.md#first-run-setup). The underscore takes the second tilde's
     # place; a layout of Valve's that has an underscore stays as it is.
     python3 - "$T/opt/steamvr/resources/webinterface/dashboard/keyboards/layout_english_overlay.json" <<'EOF'
 import json, sys
@@ -79,8 +79,8 @@ EOF
 # flavour_identity: after the session user: steamos-readonly and the host name.
 flavour_identity() {
     # SteamOS's steamos-readonly handles a btrfs root only (the image's pacman.conf does not extract it):
-    # overpressure-base's for the ext4 image in super, in its place (docs/runtime.md); a headset without the runtime
-    # ships its own in its base package.
+    # overpressure-base's for the ext4 image in super, in its place (docs/internals/runtime.md); a headset without
+    # the runtime ships its own in its base package.
     local readonly_owner=$PREFIX
     [[ $RUNTIME != 1 ]] || readonly_owner=overpressure
     [[ -x "$T/usr/libexec/$readonly_owner/steamos-readonly" && ! -e "$T/usr/bin/steamos-readonly" ]] || {

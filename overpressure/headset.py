@@ -16,7 +16,7 @@ headset. backup_set and adopt_backup let the installer export and import its bac
 
 A new headset needs: devices/<codename>/tooling/__init__.py with HEADSET, the command modules
 that build its images and talk to it (any transport: fastboot, ADB, EDL, SSH, ...), and the
-steps that string them together. docs/adding-a-headset.md walks through it.
+steps that string them together. docs/develop/adding-a-headset.md walks through it.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from .install import Ask, Stage
     from .usbaccess import UsbMode
 
-#: The headset interface, MAJOR.MINOR (docs/adding-a-headset.md#the-headset-interface): each major this
+#: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 SUPPORTED: dict[int, int] = {2: 0}
@@ -51,7 +51,8 @@ API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"
 RETIRED: dict[int, str] = {1: "2026.11.0b1"}
 #: A headset folder's description of itself: devices/<codename>/headset.json.
 MANIFEST = "headset.json"
-#: The interface from which a headset runs on overpressure's runtime (docs/runtime.md) unless it says otherwise:
+#: The interface from which a headset runs on overpressure's runtime (docs/internals/runtime.md) unless it says
+#: otherwise:
 #: one made for an older interface brings its own /init, PID 1 and preinit.
 RUNTIME_SINCE = (1, 8)
 
@@ -68,7 +69,7 @@ class Info:
 
 @dataclass(frozen=True)
 class Flavour:
-    """A system the install can put on a headset (docs/adding-a-headset.md#flavours).
+    """A system the install can put on a headset (docs/develop/adding-a-headset.md#flavours).
 
     Every flavour runs on the same kernel, recovery and hardware layer; each has its own image definition in
     overpressure/packages (headsets/CODENAME/KEY) and its own part of the build (overpressure/build/flavours/KEY.sh).

@@ -5,8 +5,8 @@
 python scripts/check-docs.py [--repo DIR]   (DIR: another repository, a headset's in devices/)
 
 A link may not leave its repository: on GitHub it would lead nowhere. A headset's repository (one with a
-headset.json) also has its README checked against docs/headset-readme-template.md, so that every headset's
-README reads the same.
+headset.json) also has its README checked against docs/reference/headset-readme-template.md, so that every
+headset's README reads the same.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-TEMPLATE = REPO / "docs" / "headset-readme-template.md"
+TEMPLATE = REPO / "docs" / "reference" / "headset-readme-template.md"
 LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 CODE = re.compile(r"`[^`\n]*`")
@@ -83,7 +83,10 @@ def matches(pattern: str, text: str) -> bool:
 
 
 def readme_problems(readme: str, template: str) -> list[str]:
-    """Return how a headset's @p readme departs from the @p template (docs/headset-readme-template.md)."""
+    """Return how a headset's @p readme departs from the @p template (docs/reference/headset-readme-template.md).
+
+    The template's sections and its tables' first rows are the contract every headset's README keeps.
+    """
     problems = [f"a placeholder is left: {left}" for left in PLACEHOLDER.findall(COMMENT.sub("", readme))]
     ours, theirs = sections(readme), sections(template)
     titles = [title for title, _ in ours]

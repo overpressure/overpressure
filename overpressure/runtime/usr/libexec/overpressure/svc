@@ -38,7 +38,7 @@ dropbear)
 	mkdir -p /etc/dropbear
 	# -R: generate host keys on first connection. -W: a 4 MiB receive window: with the default
 	# 24 KiB, uploads over the USB link (the system image) stopped at about 4.4 MB/s.
-	# -B: the empty root password, on the USB cable (docs/security.md).
+	# -B: the empty root password, on the USB cable (docs/internals/security.md).
 	exec dropbear -F -E -R -B -p 22 -W 4194304
 	;;
 httpd)
