@@ -280,17 +280,21 @@ class Roles[S: DeviceSettings]:
             raise Failed(computer_problems(problems), UNCHANGED)
 
     # -- the headset in its maker's system -------------------------------------------------------
-    def find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False) -> None:  # noqa: C901  # one wait, what it tells
+    def find(  # noqa: C901  # one wait, what it tells
+        self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False, waiting: str = ""
+    ) -> None:
         """Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
 
         With @p instruct the ask is an instruction the run waits out by itself (a reset, the maker's setup): the
-        headset answering adb is its end, within SETUP_SECONDS.
+        headset answering adb is its end, within SETUP_SECONDS. With @p waiting there is nothing for the owner to
+        do (a start that answers adb by itself): @p waiting is the task's progress, no instruction is shown, and
+        the wait's hints (the cable, USB debugging) are not told either.
         """
         ask = ask or self.PLUG_IN
         if ask is None:
             msg = "the headset's plan names no PLUG_IN ask"
             raise RuntimeError(msg)
-        if not instruct:
+        if not (instruct or waiting):
             ctx.ask(ask)
         settings = ctx.settings(self.settings_class)
         adb = settings.tool("adb")
@@ -316,13 +320,16 @@ class Roles[S: DeviceSettings]:
                 problem = "No headset on USB yet: check the cable and USB debugging."
             else:
                 return ready[0]
-            if problem not in told:
+            if problem not in told and not waiting:
                 told.add(problem)
                 ctx.note(problem, "warning")
             raise RuntimeError(problem)
 
         try:
-            if instruct:
+            if waiting:
+                ctx.progress(None, waiting)
+                serial = until("the headset on USB", SETUP_SECONDS, one, ctx.clock)
+            elif instruct:
                 serial = ctx.instruct_until(ask, "the headset on USB", SETUP_SECONDS, one)
             else:
                 serial = until("the headset on USB", PLUG_IN_SECONDS, one, ctx.clock)

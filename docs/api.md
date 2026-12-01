@@ -1589,7 +1589,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `out(self, *parts: str) -> Path`: Return a path under the data root's out/.
   - static `tools_there(_ctx: Context) -> bool`: Tell whether this host's pinned tools are fetched.
   - `check_computer(self, ctx: Context) -> None`: Run the doctor's checks; what the installer does not provide itself and fails stops the run.
-  - `find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False) -> None`: Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
+  - `find(self, ctx: Context, ask: Ask | None = None, *, instruct: bool = False, waiting: str = "") -> None`: Ask the owner to plug in (@p ask, PLUG_IN); wait for exactly one adb device and record its serial.
   - static `consented(ctx: Context, later: Sequence[str]) -> bool`: Tell whether the consent is needed no more: every write it covers is done.
   - `prepared(self, ctx: Context) -> bool`: Tell whether the headset was prepared before this run: this computer's recovery answers on it.
   - `flashed(self, ctx: Context) -> bool`: Tell whether the flash is done: the headset was prepared and recovery holds this run's recovery image.
