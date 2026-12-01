@@ -5,7 +5,7 @@ One long-lived process, JSON lines both ways. The app sends requests, ``{"id": N
 each gets one answer, ``{"id": N, "result": {...}}`` or ``{"id": N, "error": TEXT}``. An answer that takes
 time (the network, the checks) comes later, from a thread; the other requests are answered meanwhile.
 
-Events flow freely. A run's are install --json's events (docs/tool.md, "The installer"), each with
+Events flow freely. A run's are install --json's events (docs/reference/engine-protocol.md, "Events"), each with
 ``"run"`` set to the run's id, then ``{"event": "exited", "run": ID, "code": N}``. A job (a download, a
 backup's export or import, the logs, a step of Advanced mode) sends ``job-line``, ``job-progress`` and
 last ``job-ended``, each with ``"job"`` set to its id.
@@ -14,7 +14,8 @@ One thing at a time: a run, a download, a backup's export or import, the logs or
 releases and the plan only look, and may come any time.
 
 The protocol is versioned (PROTOCOL, in hello's answer): an app refuses a newer major. Its requests are
-listed in docs/tool.md, "The app's server". --demo runs nothing: fake engines, steps, checks, downloads
+listed in docs/reference/engine-protocol.md, "The app's server". --demo runs nothing: fake engines, steps,
+checks, downloads
 and backups (the window's demo fakes), as if an earlier install had done all but its last stage;
 --demo-fresh starts with nothing done. The demo treats a development checkout as a downloaded release.
 """

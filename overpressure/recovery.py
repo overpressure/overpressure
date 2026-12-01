@@ -595,7 +595,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         """Return the installed system's authorized_keys.
 
         This PC's key, and the owner's own when .env names one. These are the only logins the
-        system takes, on USB and on Wi-Fi (docs/security.md).
+        system takes, on USB and on Wi-Fi (docs/internals/security.md).
         """
         this_pc = (self.work / "id_ed25519.pub").read_bytes()
         own = self.s.path("ssh_public_key") if self.s.ssh_public_key else None
@@ -607,7 +607,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         """Write the enrolled keys and the install ID to the data partition (the installer keys).
 
         The installed system reads them there: /root and /etc's changes live on the data
-        partition. They are never in the system image or a boot image (docs/security.md).
+        partition. They are never in the system image or a boot image (docs/internals/security.md).
         """
         size = self.partition_size(self.profile.data_part)
         keys = self.enrolled_keys()

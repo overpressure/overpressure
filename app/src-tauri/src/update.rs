@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Unlicense
-//! The app's own update (docs/tool.md#the-apps-updates). The engine picks the release (`app_update`); this core
+//! The app's own update (docs/internals/downloads.md#the-apps-updates). The engine picks the release
+//! (`app_update`); this core
 //! reads the manifest that release carries, downloads this system's installer, checks its signature against the
 //! key the app was built with (tauri.conf.json's plugins.updater.pubkey; the version it was signed for must be the
 //! one the manifest names) and replaces the app: the engine ends first, the app restarts after.

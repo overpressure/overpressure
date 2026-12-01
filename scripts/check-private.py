@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Unlicense
-"""Nothing private in what the repository publishes (docs/releasing.md).
+"""Nothing private in what the repository publishes (docs/develop/releasing.md).
 
     python scripts/check-private.py            the tracked files and new, not ignored ones
     python scripts/check-private.py --history  every version of every file, and every commit message

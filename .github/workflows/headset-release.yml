@@ -1,5 +1,5 @@
-# A headset repository's release from its tag (docs/adding-a-headset.md#releases), called from its own release.yml
-# once its checks passed: the tag must be headset.json's version, annotated and on main. It makes the GitHub
+# A headset repository's release from its tag (docs/develop/adding-a-headset.md#releases), called from its own
+# release.yml once its checks passed: the tag must be headset.json's version, annotated and on main. It makes the GitHub
 # release overpressure downloads (python -m overpressure headset add CODENAME): the tag's first line as its title,
 # the tag's own words and the changelog since the release before as its notes (scripts/release.py, as
 # overpressure's own release), the source zip (git archive: headset.json carries the commit and its time) and its

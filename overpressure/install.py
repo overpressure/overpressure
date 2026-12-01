@@ -14,7 +14,7 @@ the output of each task's child programs <task>.log beside it. A workflow that f
 what the others had done: each starts again from the headset as this one left it. One engine runs
 at a time on this computer, whatever the headset (out/install/lock: builds share their caches).
 
-The engine talks in events (docs/tool.md, "The installer"): with --json one JSON object per
+The engine talks in events (docs/reference/engine-protocol.md, "Events"): with --json one JSON object per
 line on stdout, answers to its asks one per line on stdin, for the window; without it
 the same as text for a terminal, its asks through input() and getpass(). --plan only shows the
 plan and what is done; --restart STAGE forgets what was done from that stage on.

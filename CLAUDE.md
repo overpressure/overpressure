@@ -22,7 +22,7 @@ git clone https://github.com/overpressure/phoenix devices/phoenix
 
 Its changes are commits in its own repository, by pull request there. A change both sides need lands
 here first, keeping the headset interface backwards compatible
-([docs/adding-a-headset.md](docs/adding-a-headset.md#the-headset-interface): an addition raises the minor in
+([docs/develop/adding-a-headset.md](docs/develop/adding-a-headset.md#the-headset-interface): an addition raises the minor in
 `SUPPORTED`, a break adds `overpressure/api/vN` and keeps the old major as adapters), then in the headset,
 which imports overpressure only through `overpressure.api.vN`. CI checks both ways: this
 repository's `headsets` job runs each headset's `main` and its oldest supported release against the change,
@@ -62,9 +62,11 @@ Keeping the issues current is mandatory whenever work touches one, not a wrap-up
 
 ## Documentation
 
-`docs/` documents the generic tool ([tool.md](docs/tool.md)), adding a headset, the headset interface
-([api.md](docs/api.md)) and releasing; each headset's documents are in `devices/<codename>/docs/`, its overview in
-its `README.md`. Documents
+`docs/` documents the generic tool in four parts by reader ([docs/README.md](docs/README.md)): `use/` for owners
+(plain words, no source paths or developer commands), `internals/` how it works, `develop/` for contributors
+(adding a headset, releasing), `reference/` to look facts up (the command line, settings, the headset interface
+[api.md](docs/reference/api.md)); each folder's `README.md` lists its documents in reading order. Each headset's
+documents are in `devices/<codename>/docs/`, in the same four parts, its overview in its `README.md`. Documents
 state facts, short, with a TL;DR first: what the system is, how it works, how to build, run and
 verify it, verified results and open work. No work logs: no dated entries, no history of
 attempts, no evidence file paths, no test counts, no issue keys; git history is the log. When a
@@ -76,7 +78,7 @@ link may not leave its repository, so links between this repository and a headse
 
 - `overpressure/`: the generic host package (Python 3.12+, which the app carries): the command line, the
   `Headset` interface, the installer's engine and the app's server, the build container, the shared formats. Its
-  module map: [docs/tool.md](docs/tool.md#how-it-fits-together).
+  module map: [docs/internals/architecture.md](docs/internals/architecture.md#the-modules).
 - `app/`: the app (Svelte in Tauri) with the bundled engine; its executable is the command line too
   (`app/src-tauri/src/cli.rs`; on Windows the console twin `app/src-tauri/cli`, on the user's PATH).
 - `devices/<codename>/` (ignored): one headset, downloaded (`overpressure headset add`)
@@ -85,7 +87,7 @@ link may not leave its repository, so links between this repository and a headse
   `device.mk`. `overpressure/catalogue.py` lists the headsets there are.
 - `tests/`: host tests of the generic package. `scripts/`: the repositories' checks
   (`check-private.py`, `check-docs.py`, `run-shellcheck.py`, each with `--repo DIR` for a headset's;
-  `release.py`; `api-reference.py`, which writes [docs/api.md](docs/api.md) from the code: rerun it when a module of
+  `release.py`; `api-reference.py`, which writes [docs/reference/api.md](docs/reference/api.md) from the code: rerun it when a module of
   the headset interface changes, a test fails until then).
 - Private and generated, ignored: `backup/`, `assets/`, `cache/`, `out/`, `settings.json`, `.env`.
 
@@ -108,7 +110,7 @@ cd app && pnpm bundle --bundles nsis              # the Windows installer with t
 Commands that touch the headset show the disclaimer and ask y/n first: in unattended runs pass
 `--accept-disclaimer` (anywhere) or set `OVERPRESSURE_ACCEPT_DISCLAIMER=1`. They also refuse on a
 laptop on battery below 30 %, and keep the computer awake until they end (`overpressure/awake.py`,
-[docs/tool.md](docs/tool.md#the-command-line)). Each headset's
+[docs/reference/command-line.md](docs/reference/command-line.md#before-anything-touches-the-headset)). Each headset's
 CLAUDE.md lists its build and hardware commands.
 
 ## Hard rules (every headset)

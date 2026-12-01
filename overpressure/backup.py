@@ -56,7 +56,7 @@ ARCHIVE_SCHEMA = 1
 ARCHIVE_SUFFIX = ".overpressure-backup.tar"
 CHUNK = 1024 * 1024
 #: The window's backup buttons, and how a headset's texts point at them: the window's words stay here, so a
-#: headset never names a control of the window itself (docs/adding-a-headset.md#what-a-headset-may-use).
+#: headset never names a control of the window itself (docs/develop/adding-a-headset.md#what-a-headset-may-use).
 EXPORT_LABEL, IMPORT_LABEL = "Export backup\N{HORIZONTAL ELLIPSIS}", "Import backup\N{HORIZONTAL ELLIPSIS}"
 HOW_TO_IMPORT = f"import the one you exported ({IMPORT_LABEL} in the window, or overpressure backup import FILE)"
 HOW_TO_EXPORT = f"{EXPORT_LABEL} in the window writes it into one file (overpressure backup export FILE)"

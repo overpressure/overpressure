@@ -5,7 +5,7 @@ overpressure's runtime (overpressure/runtime/, overpressure's recovery on the he
 overpressure/packages' common/overpressure-base) keeps its state in RUN, its programs in LIB and its settings in ETC,
 and reads its kernel command line words as overpressure.NAME (word). The host renews the recovery's
 deadline through CONTACT, proves a test run's endpoint by TEST_RUN and marks it in TEST_AUTHENTICATED, and reads
-the recovery's build in BUILD_INFO (docs/runtime.md).
+the recovery's build in BUILD_INFO (docs/internals/runtime.md).
 """
 
 from __future__ import annotations

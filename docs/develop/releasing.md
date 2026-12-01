@@ -4,13 +4,13 @@
 annotated tag that is the release's calendar version (`2026.12.0`, a beta `2026.12.0b3`): a GitHub release with
 its notes and, for overpressure, the app for each system; a headset's with its source zip and SHA-256; nothing
 uploaded by hand. An owner downloads overpressure's app; it downloads the headset's release
-([tool.md](tool.md#headsets-in-devices)). This page is overpressure's release and
+([headsets in devices/](../internals/downloads.md#headsets-in-devices)). This page is overpressure's release and
 the [versions across the project](#versions-across-the-project); a headset's release is in its repository (the
-PICO 4's: [docs/releasing.md](https://github.com/overpressure/phoenix/blob/main/docs/releasing.md)).
+PICO 4's: [docs/develop/releasing.md](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
 
 ## Versions
 
-Calendar versions, as Home Assistant's ([overpressure/version.py](../overpressure/version.py)):
+Calendar versions, as Home Assistant's ([overpressure/version.py](../../overpressure/version.py)):
 
 | | Version | Example |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ version, so the catalogue and `headset update` take the calendar ones as newer.
 
 A headset's version is its own, in its `headset.json`; the image it builds reports both (the PICO 4's
 `/usr/share/pico4/version`). Which overpressure runs a headset release is its `api`, the headset interface
-(`MAJOR.MINOR`, [adding-a-headset.md](adding-a-headset.md#the-headset-interface)): a release keeps every headset
+(`MAJOR.MINOR`, [the headset interface](adding-a-headset.md#the-headset-interface)): a release keeps every headset
 release it ran before running; an addition to the interface raises its minor in `SUPPORTED`; a break adds a major
 and keeps the old one as adapters; only a major change of the interface retires one (`RETIRED`, with the last
 overpressure version that ran it). A headset release's notes name the oldest overpressure release that runs it.
@@ -52,7 +52,7 @@ that repository's CI enforces.
 ## Changelog
 
 What changed is in each release's notes and in the `CHANGELOG.md` inside its zip, both generated from the
-conventional commits by [git-cliff](https://git-cliff.org/) as [cliff.toml](../cliff.toml) sets it up: features
+conventional commits by [git-cliff](https://git-cliff.org/) as [cliff.toml](../../cliff.toml) sets it up: features
 and fixes by their subjects, everything else as a count (`python scripts/release.py notes TAG`). Both name the
 contributors: each feature and fix the account that opened its pull request, and the pull request (a commit's own
 name and address may belong to no GitHub account), each release everyone whose pull requests it brings. The names
@@ -78,7 +78,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
 3. **The headsets.** Each supported headset has a published release (a beta at least; *Newest stable* never takes
    a beta, so a headset with betas only is downloaded as a beta, and one without any release only as a preview of
    a branch), and that release runs its checklist with this commit (the
-   PICO 4's: [release-checklist.md](https://github.com/overpressure/phoenix/blob/main/docs/release-checklist.md)).
+   PICO 4's: [its releasing page](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
 4. **The tag.** An annotated tag on that commit of `main`, named exactly as the version: its first line the
    release's title, the rest the release's own words, the checklist's results and what is known not to work.
    Then push it.
@@ -88,9 +88,9 @@ A pushed tag makes the release; nothing is uploaded by hand.
    git push origin 2026.12.0b0
    ```
 
-5. **CI** ([.github/workflows/release.yml](../.github/workflows/release.yml), on GitHub, for tags of the form
+5. **CI** ([.github/workflows/release.yml](../../.github/workflows/release.yml), on GitHub, for tags of the form
    `YYYY.…`):
-   - runs every check of [ci.yml](../.github/workflows/ci.yml) on the tagged commit, the private-data scan over
+   - runs every check of [ci.yml](../../.github/workflows/ci.yml) on the tagged commit, the private-data scan over
      the whole history among them, unless the same tree passed already (on its pull request or on `main`): CI runs
      once per content. The headsets' checks run again in any case, against each headset's `main` and oldest
      supported release as they are now;
@@ -101,7 +101,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
    - creates the GitHub release titled by the tag's first line, with the notes, as a pre-release for a beta.
    - then closes the issues the release brings: every open issue whose Stage is Awaiting release gets a comment
      linking the release and is closed as completed (`python scripts/release.py close TAG --repo OWNER/NAME`,
-     `--dry-run` lists them; [CLAUDE.md](../CLAUDE.md#backlog)). A failure there leaves the release published.
+     `--dry-run` lists them; [CLAUDE.md](../../CLAUDE.md#backlog)). A failure there leaves the release published.
    - builds [the app](#the-app) for Windows, macOS and Linux and attaches it with its updater's manifest.
 
    No headset, image, package or vendor file is attached: the installer downloads the headset's release, and
@@ -115,9 +115,9 @@ A pushed tag makes the release; nothing is uploaded by hand.
 ## The app
 
 After the release, CI builds the app on each system with its bundled engine (`pnpm bundle`, with
-[tauri.release.json](../app/src-tauri/tauri.release.json) and the release's version in semver, `2026.12.0-beta.3`)
+[tauri.release.json](../../app/src-tauri/tauri.release.json) and the release's version in semver, `2026.12.0-beta.3`)
 and attaches each system's update file, signed, with the updater's manifest `overpressure-app.json`
-([scripts/app-manifest.py](../scripts/app-manifest.py)):
+([scripts/app-manifest.py](../../scripts/app-manifest.py)):
 
 | System | Runner | Update file | The installer people download |
 | --- | --- | --- | --- |
@@ -126,13 +126,13 @@ and attaches each system's update file, signed, with the updater's manifest `ove
 | Linux x86-64 | `ubuntu-22.04` | `overpressure-app-linux-x86_64.AppImage` | the same file |
 
 The app is signed by no publisher on either system: Windows' installer has no Authenticode signature, and the macOS
-app is signed ad hoc (`signingIdentity "-"` in [tauri.conf.json](../app/src-tauri/tauri.conf.json), every program and
+app is signed ad hoc (`signingIdentity "-"` in [tauri.conf.json](../../app/src-tauri/tauri.conf.json), every program and
 library of its engine too, `scripts/bundle-app.py`) and not notarized. macOS then opens it once its owner allows it
 (Privacy & Security, *Open Anyway*), not calling it damaged; Windows' SmartScreen asks once. A system whose build fails
 is left out of the manifest; a release without the manifest offers the installed app
-no update ([tool.md](tool.md#the-apps-updates)). The build signs with the updater's key, the secret
+no update ([the app's updates](../internals/downloads.md#the-apps-updates)). The build signs with the updater's key, the secret
 `TAURI_SIGNING_PRIVATE_KEY` (with `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`); the app checks each download against its
-public half, `plugins.updater.pubkey` in [tauri.conf.json](../app/src-tauri/tauri.conf.json), which it was built
+public half, `plugins.updater.pubkey` in [tauri.conf.json](../../app/src-tauri/tauri.conf.json), which it was built
 with, and refuses a file signed for another version than the manifest names (`requireSignedVersion`). Without the
 secret CI builds no app, and a build with an empty `pubkey` cannot update itself. The key is made once, by an owner of
 the repository, and kept apart from it:

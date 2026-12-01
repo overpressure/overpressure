@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Unlicense
-"""The headset runtime (docs/runtime.md): its names, its library's defaults, the PC's side and the recovery's use of it.
+"""The headset runtime: its names, its library's defaults, the PC's side and the recovery's use of it.
+
+The runtime is docs/internals/runtime.md's subject.
 
 tests/test_recovery_policy.sh checks the recovery policy's decisions; overpressure/packages' common/overpressure-base
 tests the installed system's share in its build.

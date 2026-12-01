@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Unlicense
-"""The app's own updates: a newer overpressure release that carries the app (docs/tool.md#the-apps-updates).
+"""The app's own updates: a newer overpressure release that carries the app.
+
+How they work: docs/internals/downloads.md#the-apps-updates.
 
 A release of overpressure/overpressure carries the installed app for each system and MANIFEST, the updater's
 manifest: the release's version, its notes and each system's installer with its signature (scripts/app-manifest.py

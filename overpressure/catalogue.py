@@ -2,7 +2,7 @@
 """The headsets overpressure knows, their releases, and one of them downloaded into devices/<codename>/.
 
 Each headset is its own repository (overpressure/<codename>) with its own releases: tags that are calendar
-versions (2026.12.0, a beta 2026.12.0b3; docs/releasing.md), each with a source zip and its SHA-256, as
+versions (2026.12.0, a beta 2026.12.0b3; docs/develop/releasing.md), each with a source zip and its SHA-256, as
 overpressure's own. "headset add"
 puts one into devices/<codename>/, checked against its checksum and its headset.json:
 

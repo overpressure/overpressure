@@ -1,7 +1,7 @@
 # Entry points for a Linux or macOS shell; on Windows, run the commands directly ("uv run python -m
 # overpressure ...", "uv run python -m unittest"). uv runs Python 3.12 or newer (pyproject.toml), as the app
 # carries; inside the build container its own python3 runs the tests. The builds' Linux side runs in the build
-# container on every host (docs/tool.md#linux-root-steps).
+# container on every host (docs/internals/steps.md#linux-root-steps).
 PYTHON ?= python3
 UV ?= uv
 DEVICE ?= phoenix
