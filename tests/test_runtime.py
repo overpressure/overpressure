@@ -115,6 +115,14 @@ class LibraryTests(unittest.TestCase):
         self.assertFalse(commands & {"hash", "busy", "status", "stock-hash", "build-file"})
         self.assertIn("BUSY=75", writer)
 
+    def test_lib_keeps_the_helpers_released_packages_call(self) -> None:
+        # The installed system takes lib.sh from here and overpressure-base from a packages release: a helper that
+        # a released overpressure-base calls stays, renamed ones as aliases (without it preinit left the governor).
+        lib = text(LIB / "lib.sh")
+        for helper in ("log", "boot_arg", "cmdline_arg", "stage1_arg"):
+            self.assertRegex(lib, rf"(?m)^{helper}\(\) {{$")
+        self.assertIn('stage1_arg() {\n\tboot_arg "$@"\n}', lib)
+
     def test_the_menu_runs_only_where_the_headset_draws_it(self) -> None:
         self.assertEqual(defaults()["OP_UI"], "")
         inittab = text(RUNTIME / "etc/inittab")
