@@ -112,21 +112,26 @@ without a computer. Deliberately small, like Android's stock recovery: no settin
   screen program only draws and reads keys. `svc` starts both only with `OP_UI`; without it, nothing changes.
 - **The screen program** runs as `OP_UI DIR` (`DIR`: `/run/overpressure/ui`). It draws `DIR/screen` on both eyes every
   time the file is replaced, writes `up`, `down` or `select` to the FIFO `DIR/keys`, one per line, and touches
-  `DIR/shown` after its first frame. Its keys: volume up and down move, a short press of power selects; a long press
-  stays the hardware's own.
+  `DIR/shown` after its first frame. Its keys: volume up and down move, from the last item on to the first and back,
+  a short press of power selects; a long press stays the hardware's own. It draws an item's icon by its ID.
 - **The screen description**, one field per line: `title TEXT`, `text TEXT` (lines in order), `item ID LABEL` and
-  `off ID LABEL` (shown, not selectable), `selected ID`, `spinner`, `progress PERCENT`.
+  `off ID LABEL` (shown, not selectable), `selected ID`, `danger ID` (the item destroys something), `warning` (the
+  screen warns: its title and bar in a warning colour), `spinner`, `progress PERCENT`, `hint TEXT` (how the keys
+  work). A screen program skips a field it does not know.
 - **The screens.**
 
   | Screen | Shows | Items |
   | --- | --- | --- |
-  | Menu | the headset's name, how the keys work | *Reboot system now*, *Reboot to bootloader*, *Apply update* (only with a staged update), *Wipe data (factory reset)*, *Power off* |
-  | Wipe data? | what goes and what stays | *No* (selected), *Yes, wipe data* |
-  | Wiping data | a spinner | none: the writer's `wipe-data` runs |
-  | Data wiped, Failed | the result; a failure's reason in one line | *Reboot system now*, *Back to menu* |
+  | overpressure recovery | the headset's name | *Reboot system*, *Reboot to bootloader*, *Apply update* (only with a staged update), *Factory reset*, *Power off* |
+  | Erase your data? (warns) | what goes and what stays | *Cancel* (selected), *Erase data* (danger) |
+  | Erasing data (warns) | a spinner | none: the writer's `wipe-data` runs |
+  | Data erased, Failed | the result; a failure's reason in one line | *Reboot system*, *Back to menu* |
   | Connected to a computer | a spinner while the PC works | none |
   | Done | the computer left | *Back to menu* |
 
+- **Leaving.** *Reboot system*, *Reboot to bootloader* and *Power off* first clear a bootloader message in misc
+  (`overpressure-install bootmode normal`), as Android's recovery does when it ends: `dev recovery`'s, or the one a
+  bootloader writes for its own restart into the recovery, would start the recovery again.
 - **The PC takes over.** Its commands each mark their uptime (`host-contact`): while the last one is under 2 minutes
   old, or the PC holds the writer, the menu shows *Connected to a computer*, and the PC's flows run as without it.
 - **Where it stops.** An untouched menu on battery powers the headset off after `overpressure.menuidle` seconds (600)

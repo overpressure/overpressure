@@ -83,6 +83,17 @@ finish_job() {
 	fi
 }
 
+# leave [ARG]: out of the recovery, as the owner chose, through OP_REBOOT. A bootloader message in misc
+# ("boot-recovery": dev recovery, or the bootloader's own restart into the recovery) would start the recovery again
+# at the next start, so it goes first (menu_clears).
+leave() {
+	if menu_clears "$(overpressure-install status 2>/dev/null | sed -n 's/^bootmode: //p')"; then
+		overpressure-install bootmode normal > /dev/null 2>&1 || log "menu: misc's boot mode stays (the writer is busy)"
+	fi
+	sync
+	exec "$OP_REBOOT" "$@"
+}
+
 act() {
 	local action
 	action=$(menu_action "$state" "$selected")
@@ -93,18 +104,15 @@ act() {
 		;;
 	reboot)
 		log "menu: reboot"
-		sync
-		exec "$OP_REBOOT"
+		leave
 		;;
 	bootloader)
 		log "menu: reboot to the bootloader"
-		sync
-		exec "$OP_REBOOT" bootloader
+		leave bootloader
 		;;
 	poweroff)
 		log "menu: power off"
-		sync
-		exec "$OP_REBOOT" poweroff
+		leave poweroff
 		;;
 	wipe)
 		state=wiping
