@@ -8,9 +8,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest import mock
 
 from overpressure import carryover, localconfig
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def folder(root: Path, name: str) -> Path:
@@ -56,6 +60,24 @@ class CarryOverTests(unittest.TestCase):
         self.assertIsNone(carryover.previous(self.new))  # it has its data now: never asked again
         record = json.loads((self.new / carryover.RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["from"], str(self.old))
+
+    def test_a_folder_beside_it_that_cannot_be_entered_is_passed_by(self):
+        locked = self.root / "systemd-private-x"
+        locked.mkdir()
+        is_file, exists = Path.is_file, Path.exists
+
+        def refuse(look: Callable[[Path], bool]) -> Callable[[Path], bool]:
+            """Raise as Python before 3.14 does in a folder this user may not enter."""
+
+            def checked(path: Path) -> bool:
+                if locked in path.parents:
+                    raise PermissionError(13, "Permission denied", str(path))
+                return look(path)
+
+            return checked
+
+        with mock.patch.object(Path, "is_file", refuse(is_file)), mock.patch.object(Path, "exists", refuse(exists)):
+            self.assertEqual(carryover.previous(self.new), self.old)
 
     def test_it_reports_how_far_it_is_by_bytes(self):
         (self.old / "backup" / "stock" / "image.bin").write_bytes(b"x" * 3000)
