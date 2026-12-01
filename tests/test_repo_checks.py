@@ -102,6 +102,11 @@ class PrivateDataTests(unittest.TestCase):
     def test_its_own_binaries_pass(self):
         self.assertEqual(private.findings("devices/phoenix/prebuilt/aarch64/pico4-reboot", b"\x7fELF\0\0"), [])
 
+    def test_images_and_web_fonts_pass(self):
+        for name in ("docs/logo/a.png", "page/assets/a.jpg", "page/assets/fonts/inter.woff2"):
+            with self.subTest(name):
+                self.assertEqual(private.findings(name, b"wOF2\0\1\0\0"), [])
+
     def test_the_tree_is_clean(self):
         found = [line for name, data in private.tracked() for line in private.findings(name, data)]
         self.assertEqual(found, [])
