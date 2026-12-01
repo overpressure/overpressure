@@ -3,8 +3,10 @@
 
 import importlib.util
 import re
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("bundle_app", ROOT / "scripts" / "bundle-app.py")
@@ -29,6 +31,21 @@ class PinTests(unittest.TestCase):
                 version, found, digest = bundle_app.uv_pin(system, machine)
                 self.assertEqual((version, found), (bundle_app.UV_VERSION, asset))
                 self.assertRegex(digest, "^[0-9a-f]{64}$")
+
+    def test_on_macos_every_mach_o_of_the_engine_is_signed_ad_hoc(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "python" / "lib").mkdir(parents=True)
+            (folder / "python" / "python3").write_bytes(b"\xcf\xfa\xed\xfe" + bytes(8))  # arm64 program
+            (folder / "python" / "lib" / "_ssl.so").write_bytes(b"\xca\xfe\xba\xbe" + bytes(8))  # universal
+            (folder / "python" / "lib" / "os.py").write_text("import sys\n", encoding="utf-8")
+            (folder / "python" / "empty").write_bytes(b"")
+            found = bundle_app.machos(folder)
+            self.assertEqual([p.name for p in found], ["_ssl.so", "python3"])
+            with mock.patch.object(bundle_app, "run") as ran:
+                bundle_app.sign_ad_hoc(folder)
+            self.assertEqual(ran.call_args.args[0][:4], ["codesign", "--force", "--sign", "-"])
+            self.assertEqual(ran.call_args.args[0][4:], found)
 
     def test_a_system_without_a_pin_stops_the_bundle(self):
         for system, machine in (("linux", "riscv64"), ("win32", "x86")):

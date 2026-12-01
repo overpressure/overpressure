@@ -33,6 +33,9 @@ UPDATE_FILES = {
     "darwin-aarch64": ("macos/*.app.tar.gz", "app.tar.gz"),
     "linux-x86_64": ("appimage/*.AppImage", "AppImage"),
 }
+#: What people download to install where it is not the update file: macOS's disk image (the app to drag to
+#: Applications). It carries no updater signature; the updater takes the update file.
+INSTALL_FILES = {"darwin-aarch64": ("dmg/*.dmg", "dmg")}
 PREFIX = "overpressure-app-"
 DOWNLOADS = "https://github.com/overpressure/overpressure/releases/download"
 
@@ -43,7 +46,10 @@ def bundle_version(root: Path = ROOT) -> str:
 
 
 def collect(system: str, bundle: Path, out: Path) -> Path:
-    """Copy SYSTEM's update file and its signature from BUNDLE into OUT under the release's names; return the file."""
+    """Copy SYSTEM's update file and its signature from BUNDLE into OUT under the release's names; return the file.
+
+    Where people install from another file (INSTALL_FILES: macOS's disk image), that goes along too.
+    """
     pattern, extension = UPDATE_FILES[system]
     found = sorted(bundle.glob(pattern))
     if len(found) != 1 or not found[0].with_name(found[0].name + ".sig").is_file():
@@ -53,6 +59,13 @@ def collect(system: str, bundle: Path, out: Path) -> Path:
     target = out / f"{PREFIX}{system}.{extension}"
     shutil.copy2(found[0], target)
     shutil.copy2(found[0].with_name(found[0].name + ".sig"), target.with_name(target.name + ".sig"))
+    if system in INSTALL_FILES:
+        install_pattern, install_extension = INSTALL_FILES[system]
+        images = sorted(bundle.glob(install_pattern))
+        if len(images) != 1:
+            msg = f"one {install_pattern} under {bundle}, found {[p.name for p in images]}"
+            raise SystemExit(msg)
+        shutil.copy2(images[0], out / f"{PREFIX}{system}.{install_extension}")
     return target
 
 

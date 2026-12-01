@@ -164,6 +164,8 @@ def bundle(out: Path) -> dict:
     run([python, "-m", "compileall", "-q", out / "root"])
     if sys.platform == "win32":
         twin(out / "bin")
+    if sys.platform == "darwin":
+        sign_ad_hoc(out)
     version = run([python, "-c", "import sys; print(sys.version.split()[0])"]).strip()
     packages = run([uv, "pip", "list", "--python", python, "--format", "json"], env=env)
     manifest = {
@@ -177,6 +179,33 @@ def bundle(out: Path) -> dict:
     }
     (out / "bundle.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
+
+
+#: The first bytes of a Mach-O file (32- and 64-bit, either byte order) and of a universal one.
+MACH_O = (b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+
+
+def machos(folder: Path) -> list[Path]:
+    """Return the Mach-O files (programs, libraries, extension modules) below @p folder, by their first bytes."""
+    found = []
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and not path.is_symlink():
+            with path.open("rb") as stream:
+                if stream.read(4) in MACH_O:
+                    found.append(path)
+    return found
+
+
+def sign_ad_hoc(folder: Path) -> None:
+    """Sign every Mach-O file of the engine ad hoc (codesign --sign -), as the app itself is (tauri.conf.json).
+
+    No identity, so no Apple account: macOS then runs the downloaded app once its owner allows it (Privacy &
+    Security, Open Anyway) instead of calling it damaged, and the app's own signature seals code that is signed
+    throughout.
+    """
+    files = machos(folder)
+    for start in range(0, len(files), 200):  # a command line of bounded length
+        run(["codesign", "--force", "--sign", "-", *files[start : start + 200]])
 
 
 def main() -> int:

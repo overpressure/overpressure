@@ -85,7 +85,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, system: windows-x86_64, bundles: nsis }
-          - { os: macos-latest, system: darwin-aarch64, bundles: app }
+          - { os: macos-latest, system: darwin-aarch64, bundles: "app,dmg" }
           - { os: ubuntu-22.04, system: linux-x86_64, bundles: appimage }
     runs-on: ${{ matrix.os }}
     permissions:

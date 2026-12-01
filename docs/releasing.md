@@ -122,10 +122,14 @@ and attaches each system's update file, signed, with the updater's manifest `ove
 | System | Runner | Update file | The installer people download |
 | --- | --- | --- | --- |
 | Windows x86-64 | `windows-latest` | `overpressure-app-windows-x86_64.setup.exe` | the same file (per-user NSIS) |
-| macOS arm64 | `macos-latest` | `overpressure-app-darwin-aarch64.app.tar.gz` | the same, unpacked (not notarized) |
+| macOS arm64 | `macos-latest` | `overpressure-app-darwin-aarch64.app.tar.gz` | `overpressure-app-darwin-aarch64.dmg`, the app to drag to Applications |
 | Linux x86-64 | `ubuntu-22.04` | `overpressure-app-linux-x86_64.AppImage` | the same file |
 
-A system whose build fails is left out of the manifest; a release without the manifest offers the installed app
+The app is signed by no publisher on either system: Windows' installer has no Authenticode signature, and the macOS
+app is signed ad hoc (`signingIdentity "-"` in [tauri.conf.json](../app/src-tauri/tauri.conf.json), every program and
+library of its engine too, `scripts/bundle-app.py`) and not notarized. macOS then opens it once its owner allows it
+(Privacy & Security, *Open Anyway*), not calling it damaged; Windows' SmartScreen asks once. A system whose build fails
+is left out of the manifest; a release without the manifest offers the installed app
 no update ([tool.md](tool.md#the-apps-updates)). The build signs with the updater's key, the secret
 `TAURI_SIGNING_PRIVATE_KEY` (with `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`); the app checks each download against its
 public half, `plugins.updater.pubkey` in [tauri.conf.json](../app/src-tauri/tauri.conf.json), which it was built

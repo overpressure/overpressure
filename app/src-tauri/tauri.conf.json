@@ -35,7 +35,8 @@
       "icons/app-256.png",
       "icons/overpressure.ico"
     ],
-    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" } },
+    "macOS": { "signingIdentity": "-" }
   },
   "plugins": {
     "updater": {

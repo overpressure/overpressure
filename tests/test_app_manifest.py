@@ -44,6 +44,22 @@ class ManifestTests(unittest.TestCase):
             },
         )
 
+    def test_macos_brings_its_disk_image_for_first_installs_beside_the_update_file(self):
+        bundle = self.temp / "bundle"
+        (bundle / "macos").mkdir(parents=True)
+        (bundle / "dmg").mkdir()
+        (bundle / "macos" / "overpressure.app.tar.gz").write_bytes(b"app")
+        (bundle / "macos" / "overpressure.app.tar.gz.sig").write_text("c2ln\n")
+        (bundle / "dmg" / "overpressure_2026.12.0_aarch64.dmg").write_bytes(b"image")
+        out = self.temp / "out"
+        app_manifest.collect("darwin-aarch64", bundle, out)
+        self.assertEqual((out / "overpressure-app-darwin-aarch64.dmg").read_bytes(), b"image")
+        data = app_manifest.manifest("2026.12.0", out)
+        self.assertTrue(data["platforms"]["darwin-aarch64"]["url"].endswith(".app.tar.gz"))  # the updater's
+        (bundle / "dmg" / "overpressure_2026.12.0_aarch64.dmg").unlink()
+        with self.assertRaises(SystemExit):  # a macOS build without its disk image
+            app_manifest.collect("darwin-aarch64", bundle, self.temp / "again")
+
     def test_an_unsigned_or_missing_build_is_refused(self):
         (self.temp / "nsis").mkdir()
         (self.temp / "nsis" / "overpressure_1_x64-setup.exe").write_bytes(b"")
