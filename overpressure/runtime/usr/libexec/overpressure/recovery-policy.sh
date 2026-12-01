@@ -20,3 +20,12 @@ recovery_reason() {
 		fi
 	fi
 }
+
+# Return why an untouched recovery menu powers the headset off, or nothing. Arguments: uptime, the uptime of the
+# last key or contact of the PC (0 or empty: none), on battery (1), and the idle time (seconds, 0: never). On the
+# cable it waits: the PC may come back, and the battery does not run down.
+menu_reason() {
+	if [ "$3" = 1 ] && [ "$4" -gt 0 ] && [ "$(($1 - ${2:-0}))" -ge "$4" ]; then
+		echo "the menu was untouched on battery for ${4}s"
+	fi
+}

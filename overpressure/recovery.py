@@ -116,6 +116,10 @@ EDL_NOT_REACHED = (
 )
 #: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
 LINK_RETRY_SECONDS = 60
+#: How long a session waits for the headset's own writer, and how often it asks: the recovery menu's factory reset
+#: or update holds it (overpressure-install busy), and every write of the PC's would be refused meanwhile.
+WRITER_WAIT_SECONDS = 3600
+WRITER_POLL_SECONDS = 10
 #: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
 SYSTEM_PART = "super"
 #: The parts of an install as its progress names them (progress.begin), for a task of these parts (Task.parts; the
@@ -666,6 +670,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         (self.work / "known_hosts").unlink(missing_ok=True)
         self.before_login()
         self.until("recovery SSH", 120, self.authenticate)
+        self.wait_writer()
         # The partition the running recovery came from, by its command line.
         name = "recovery" if f"{PART_MARK}recovery" in self.ssh("cat /proc/cmdline", 10).split() else "boot"
         # The flash is verified by reading that partition back from the running recovery.
@@ -683,6 +688,26 @@ class Recovery[S: DeviceSettings](Modes[S]):
                 return name
         print(f"the recovery authenticated, started from {name}, which holds the dev image")
         return name
+
+    def wait_writer(self) -> None:
+        """Return once the headset's own writer is free: the recovery menu's factory reset or update holds it.
+
+        A recovery from before the menu answers no "busy" (its writer has no such command): it is free.
+        """
+        end = self.clock.monotonic() + WRITER_WAIT_SECONDS
+        told = False
+        while True:
+            last = self.ssh(f"{self.profile.installer} busy", 30, check=False).strip().splitlines()[-1:]
+            if not last or not last[0].startswith("busy"):
+                return
+            what = last[0].removeprefix("busy").strip() or "its own task"
+            if not told:
+                print(f"the headset is busy ({what}): waiting until it is done", flush=True)
+                told = True
+            if self.clock.monotonic() >= end:
+                msg = f"the headset stayed busy ({what}) for {WRITER_WAIT_SECONDS // 60} minutes"
+                raise RuntimeError(msg)
+            self.clock.sleep(WRITER_POLL_SECONDS)
 
     def holds_dev_image(self) -> bool:
         """Tell whether recovery holds out/dev's current dev image, read back from the running recovery.

@@ -1,0 +1,139 @@
+#!/bin/sh
+# SPDX-License-Identifier: Unlicense
+# The recovery menu (docs/runtime.md): the state of the screens the headset's screen program (OP_UI) draws, the keys
+# it reports, and the actions they choose. Started by svc only where the headset names a screen program.
+#
+# $OP_RUN/ui/screen   the screen description (recovery-menu.sh), replaced whole on every change
+# $OP_RUN/ui/keys     a FIFO the screen program writes "up", "down" or "select" to, one per line
+# $OP_RUN/ui/touched  the uptime of the last key: an untouched menu on battery powers off (recovery-watch)
+. /usr/libexec/overpressure/lib.sh
+. /usr/libexec/overpressure/recovery-menu.sh
+
+UI=$OP_RUN/ui
+WRITER=$OP_RUN/writer
+# How long after the PC's last command the screen still says it is connected (seconds): the PC prepares images
+# between its commands, and a build renews its contact every 30 s.
+PC_GRACE=120
+
+mkdir -p "$UI"
+[ -p "$UI/keys" ] || { rm -f "$UI/keys"; mkfifo "$UI/keys"; }
+# Read and write: opening a FIFO only for reading waits for a writer.
+exec 3<>"$UI/keys"
+
+state=menu
+selected=""
+reason=""
+progress=""
+job=""
+shown=""
+
+now() { cut -d. -f1 /proc/uptime; }
+
+# The PC is at work: its last command is recent, or it holds the writer (a command of the menu's own job is not
+# the PC's).
+pc_active() {
+	local contact pid
+	contact=$(cat "$OP_RUN/host-contact" 2>/dev/null)
+	case "$contact" in '' | *[!0-9]*) contact="" ;; esac
+	[ -n "$contact" ] && [ $(($(now) - contact)) -lt "$PC_GRACE" ] && return 0
+	pid=$(cat "$WRITER/pid" 2>/dev/null)
+	[ -n "$pid" ] && [ "$pid" != "$job" ] && kill -0 "$pid" 2>/dev/null
+}
+
+# A staged, checked update (overpressure#88's updates come later): none yet.
+staged() { echo 0; }
+
+go() {
+	state=$1
+	selected=$(menu_first "$state" "$(staged)")
+}
+
+render() {
+	local text
+	text=$(menu_screen "$state" "$selected" "$(staged)" "$OP_NAME" "$OP_STOCK" "$reason" "$progress")
+	[ "$text" != "$shown" ] || return 0
+	printf '%s\n' "$text" > "$UI/screen.new" && mv "$UI/screen.new" "$UI/screen"
+	shown=$text
+}
+
+# start_job WHAT COMMAND...: an action through the writer, in the background; its result in $UI/job.rc.
+start_job() {
+	local what=$1
+	shift
+	rm -f "$UI/job.rc" "$UI/job.log"
+	("$@" > "$UI/job.log" 2>&1; echo $? > "$UI/job.rc") &
+	job=$!
+	log "menu: $what"
+}
+
+# finish_job: the job's end, once it has one: done or failed with the writer's last line.
+finish_job() {
+	local rc
+	[ -n "$job" ] && [ -s "$UI/job.rc" ] || return 0
+	rc=$(cat "$UI/job.rc")
+	job=""
+	if [ "$rc" = 0 ]; then
+		log "menu: $state done"
+		go done-wipe
+	else
+		reason=$(grep -v '^kept ' "$UI/job.log" | tail -n 1 | sed 's/^[a-z0-9-]*: //')
+		[ "$rc" != 75 ] || reason="The computer is writing to the headset."
+		log "menu: $state failed ($reason)"
+		go failed
+	fi
+}
+
+act() {
+	local action
+	action=$(menu_action "$state" "$selected")
+	case "$action" in
+	"go "*)
+		reason=""
+		go "${action#go }"
+		;;
+	reboot)
+		log "menu: reboot"
+		sync
+		exec "$OP_REBOOT"
+		;;
+	bootloader)
+		log "menu: reboot to the bootloader"
+		sync
+		exec "$OP_REBOOT" bootloader
+		;;
+	poweroff)
+		log "menu: power off"
+		sync
+		exec "$OP_REBOOT" poweroff
+		;;
+	wipe)
+		state=wiping
+		selected=""
+		start_job "wipe data" overpressure-install wipe-data
+		;;
+	esac
+}
+
+log "menu: shown by $OP_UI"
+go menu
+cut -d. -f1 /proc/uptime > "$UI/touched"
+while :; do
+	render
+	key=""
+	read -r -t 1 key <&3 || key=""
+	finish_job
+	case "$state" in
+	menu | confirm-wipe | pc-done | done-wipe | failed | failed-retry)
+		pc_active && { log "menu: the computer is at work"; go connected; continue; }
+		;;
+	connected)
+		pc_active || { log "menu: the computer left"; go pc-done; continue; }
+		;;
+	esac
+	[ -n "$key" ] || continue
+	now > "$UI/touched"
+	case "$key" in
+	up | down) [ -z "$selected" ] || selected=$(menu_move "$state" "$(staged)" "$selected" "$key") ;;
+	select) [ -z "$selected" ] || act ;;
+	esac
+done

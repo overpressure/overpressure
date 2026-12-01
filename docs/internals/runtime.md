@@ -3,11 +3,12 @@
 **TL;DR.** The headset runtime is the part of a headset's Linux that every headset shares. It covers
 overpressure's recovery in `recovery`, where the installed system is built, written and rescued. It also covers the
 installed system's first process and policies. The runtime keeps every disk read-only, sets up the same USB link
-to the PC in both systems, and returns to the bootloader on its own when no PC uses it. The installed system gets
+to the PC in both systems, and returns to the bootloader on its own when no PC uses it. Where the headset can draw,
+the recovery shows a small menu the owner works with the headset's keys. The installed system gets
 two more jobs: counting boots that never finish and laying the data partition onto the read-only image.
 
 A headset gives the runtime its values in one file and brings its own programs: its writer, its reboot
-program, its probe and the hooks of its first process. The runtime comes from three places:
+program, its probe, the hooks of its first process and its recovery menu's screen program. The runtime comes from three places:
 
 - [overpressure/runtime/](../../overpressure/runtime/): overpressure's recovery;
 - [`common/overpressure-base`](https://github.com/overpressure/packages/tree/main/common/overpressure-base) in
@@ -57,6 +58,8 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_HEADSET_DIR` | none | the headset's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
 | `OP_VENDOR_DIR` | `var/lib/PREFIX-stock` | where the stock system's files the installed system needs go on the data partition |
 | `OP_WRITE_PARTS`, `OP_SYSTEM_PART`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `super`, `userdata metadata`, `misc` | what `overpressure-install` may write, where the build makes the system's file system (one of them), what the way back wipes, and the bootloader message's partition |
+| `OP_RESET_KEEP`, `OP_RESET_WIPE` | `OP_VENDOR_DIR root/.ssh/authorized_keys etc/upper/overpressure/install-id`, `home var etc/upper root` | the factory reset (`overpressure-install wipe-data`): what stays on the data partition and what goes |
+| `OP_UI` | none | the headset's screen program for [the recovery menu](#the-recovery-menu); none: no menu |
 
 ## overpressure's recovery
 
@@ -90,8 +93,45 @@ The writer is the runtime's own, `overpressure-install`, by the headset's values
 others above): it writes an image from the PC's stream (`boot`), read back, formats the data partition, writes
 the SSH keys and the install ID, the stock system's files, builds the system there and makes its file system
 straight on `OP_SYSTEM_PART` from the build's image root, checked by `e2fsck` from the partition, wipes
-the way back's partitions and sets the bootloader message. A headset may give it its own name too (the PICO 4's
-`pico4-install`). The PC's side is [overpressure/recovery.py](../../overpressure/recovery.py).
+the way back's partitions and sets the bootloader message, and resets the owner's data (`wipe-data`, the factory
+reset: `OP_RESET_WIPE` goes, `OP_RESET_KEEP` stays, moved aside within the partition, and the next start is a first
+one, [data-reset.sh](../../overpressure/runtime/usr/libexec/overpressure/data-reset.sh)). One writing command runs at a
+time: it holds `/run/overpressure/writer` (its command and process), and another one, from the PC or the menu, ends at
+once with exit status 75; `overpressure-install busy` says which holds it. A headset may give the writer its own name
+too (the PICO 4's `pico4-install`). The PC's side is [overpressure/recovery.py](../../overpressure/recovery.py): a session
+waits while the headset's own writer is busy (`Recovery.wait_writer`, at most an hour).
+
+## The recovery menu
+
+On a headset that names a screen program (`OP_UI`), overpressure's recovery shows a small menu on the headset itself:
+the owner restarts, reaches the bootloader, installs a staged update, resets the data or turns the headset off,
+without a computer. Deliberately small, like Android's stock recovery: no settings, no translations, English only.
+
+- **Who does what.** [recovery-menu](../../overpressure/runtime/usr/libexec/overpressure/recovery-menu) keeps the state
+  and decides ([recovery-menu.sh](../../overpressure/runtime/usr/libexec/overpressure/recovery-menu.sh)); the headset's
+  screen program only draws and reads keys. `svc` starts both only with `OP_UI`; without it, nothing changes.
+- **The screen program** runs as `OP_UI DIR` (`DIR`: `/run/overpressure/ui`). It draws `DIR/screen` on both eyes every
+  time the file is replaced, writes `up`, `down` or `select` to the FIFO `DIR/keys`, one per line, and touches
+  `DIR/shown` after its first frame. Its keys: volume up and down move, a short press of power selects; a long press
+  stays the hardware's own.
+- **The screen description**, one field per line: `title TEXT`, `text TEXT` (lines in order), `item ID LABEL` and
+  `off ID LABEL` (shown, not selectable), `selected ID`, `spinner`, `progress PERCENT`.
+- **The screens.**
+
+  | Screen | Shows | Items |
+  | --- | --- | --- |
+  | Menu | the headset's name, how the keys work | *Reboot system now*, *Reboot to bootloader*, *Apply update* (only with a staged update), *Wipe data (factory reset)*, *Power off* |
+  | Wipe data? | what goes and what stays | *No* (selected), *Yes, wipe data* |
+  | Wiping data | a spinner | none: the writer's `wipe-data` runs |
+  | Data wiped, Failed | the result; a failure's reason in one line | *Reboot system now*, *Back to menu* |
+  | Connected to a computer | a spinner while the PC works | none |
+  | Done | the computer left | *Back to menu* |
+
+- **The PC takes over.** Its commands each mark their uptime (`host-contact`): while the last one is under 2 minutes
+  old, or the PC holds the writer, the menu shows *Connected to a computer*, and the PC's flows run as without it.
+- **Where it stops.** An untouched menu on battery powers the headset off after `overpressure.menuidle` seconds (600)
+  since the last key or the PC's last command; on the cable it waits. While the menu shows and no test run's PC has
+  proven its endpoint, this replaces the deadlines to the bootloader below.
 
 | Step | What happens |
 | --- | --- |
@@ -100,7 +140,7 @@ the way back's partitions and sets the bootloader message. A headset may give it
 | 3 | the stock ramdisk's modules (`modules.load`) |
 | 4 | the USB gadget ([usb-gadget](../../overpressure/runtime/usr/libexec/overpressure/usb-gadget)): NCM (RNDIS or ECM where the kernel lacks it), ACM; `OP_IP` on it, `udhcpd` gives the PC `OP_HOST_IP` |
 | 5 | CPU power management as a stock post-boot script does ([power](../../overpressure/runtime/usr/libexec/overpressure/power)): `schedutil`, deep idle states after 30 s, Qualcomm's crash-dump mode off |
-| 6 | [overpressure-init](../../overpressure/runtime/usr/libexec/overpressure/overpressure-init) becomes PID 1 and runs [/etc/inittab](../../overpressure/runtime/etc/inittab): `udhcpd`, `telnetd`, `dropbear`, `httpd`, the serial getty, the USB link watcher and the recovery deadline |
+| 6 | [overpressure-init](../../overpressure/runtime/usr/libexec/overpressure/overpressure-init) becomes PID 1 and runs [/etc/inittab](../../overpressure/runtime/etc/inittab): `udhcpd`, `telnetd`, `dropbear`, `httpd`, the serial getty, the USB link watcher, the recovery deadline and, where the headset has a screen program, [the recovery menu](#the-recovery-menu) |
 | 7 | `OP_PROBE --boot` 15 s after the USB setup |
 
 `overpressure-init` runs inittab's `::respawn:` and `::shutdown:` entries like busybox init. Its stop signals reach
@@ -127,6 +167,9 @@ every 2 s and calls `OP_REBOOT bootloader` when
     `/run/overpressure/test-authenticated` after proving the run's endpoint;
   - a maximum runtime (`test-timeout`), which counts from the PC's last contact (`/run/overpressure/host-contact`,
     the uptime of its last command).
+
+While [the recovery menu](#the-recovery-menu) shows, before a test run's PC proves its endpoint, its own rule takes
+over: an untouched menu on battery powers off (`menu_reason`), and nothing reboots to the bootloader.
 
 The installed system's boot image passes `overpressure.autoreboot=0`, so there the deadline only covers test runs.
 
@@ -231,6 +274,7 @@ makes both read-only again.
 | --- | --- | --- |
 | `overpressure.rw` | `0` | `1` leaves block devices writable |
 | `overpressure.autoreboot` | `300` | seconds without a usable connection before overpressure's recovery reboots to the bootloader; `0` never |
+| `overpressure.menuidle` | `600` | seconds an untouched recovery menu waits on battery before it powers the headset off; `0` never |
 | `overpressure.usbnet` | `ncm,rndis,ecm` | the network functions to try, in order |
 | `overpressure.usbserial` | `acm` | the serial shell's function; `none` disables it |
 | `overpressure.usbkick` | `20` | seconds of silence on a configured link before a software replug (at most 2); `0` never |
