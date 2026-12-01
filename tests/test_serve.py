@@ -19,7 +19,7 @@ from unittest import mock
 from overpressure import disclaimer, keep, localconfig, serve, ssh, wifi
 from overpressure import headset as headsets
 from overpressure.headset import Action, AfterInstall, Found, Headset, Info, Param, Registry, Step, Workflow
-from overpressure.install import Ask, Stage, Task
+from overpressure.install import Ask, Field, Option, Stage, Task
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -280,6 +280,22 @@ class ServeTest(Base):
         self.assertEqual(early["wifi"]["values"], {"ssid": "Home", "password": SECRET})
         self.assertEqual(early["ssh-key"]["values"], {"key": line})
         self.assertEqual(sorted(early), ["plug-in", "ssh-key", "wifi"])  # only the workflow's own questions
+
+    def test_a_question_only_the_look_brought_keeps_its_answer_for_the_engine(self):
+        # The restore of a headset another computer installed asks how it reaches it: the look brings that question.
+        way = Ask("way", "form", "Way in", "How.", fields=(Field("way", "Way", options=(Option("key", "Key"),)),))
+
+        class Looked(Planned):
+            def questions(self, workflow: str, found: Found | None = None) -> tuple[Ask, ...]:
+                looked = found is not None and found.state == headsets.MAKER
+                return ((way,) if looked else ()) + tuple(super().questions(workflow, found))
+
+        self.request("assess", codename="planned", first=True)
+        given = {"way": {"accepted": True, "values": {"way": "key"}}}
+        with mock.patch.object(serve, "LOOK_FRESH", -1):  # however old the look is by the start
+            early = self.server.early_answers(Looked(), "install", given)
+        self.assertEqual(early["way"]["values"], {"way": "key"})
+        self.assertNotIn("way", self.server.early_answers(Looked(), "install", {}))  # not answered: not invented
 
     def test_what_the_look_shows_is_not_asked_and_still_answered_for_the_engine(self):
         ids = [q["id"] for q in self.request("plan", codename="planned")["result"]["questions"]]

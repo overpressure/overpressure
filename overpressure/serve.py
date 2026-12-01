@@ -603,10 +603,21 @@ class Server:
         An action without an answer was not shown (the look found it done: the headset plugged in), as the app
         starts only once each it shows is answered: it is answered here, so the engine does not ask it either. The
         look is not asked again: it may have gone stale on the way to the start. A consent or a form never is.
+        A question only the latest look brought (the restore's way into a headset another computer installed)
+        is taken too when the app answered it, however old that look is now: the app showed it from that look.
         """
         given = given if isinstance(given, dict) else {}
         early: dict[str, dict] = {}
-        for ask in headset.questions(workflow):
+        asks = list(headset.questions(workflow))
+        latest = self.looks.get(headset.info.codename)
+        if latest is not None:
+            seen = {ask.id for ask in asks}
+            asks += [
+                a
+                for a in headset.questions(workflow, latest[1])
+                if a.id not in seen and isinstance(given.get(a.id), dict)
+            ]
+        for ask in asks:
             answer = given.get(ask.id)
             if not isinstance(answer, dict):
                 if ask.kind == "action":
