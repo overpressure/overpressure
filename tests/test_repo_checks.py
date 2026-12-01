@@ -113,6 +113,10 @@ class PrivateDataTests(unittest.TestCase):
 
 
 class LinkTests(unittest.TestCase):
+    def test_anchors_keep_underscores_in_words_as_github_does(self):
+        text = "### `recovery_ramdisk`\n## _Emphasis_ and **strong** here\n# A Title: here\n"
+        self.assertEqual(docs.anchors(text), {"recovery_ramdisk", "emphasis-and-strong-here", "a-title-here"})
+
     def test_broken_links_are_found(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
