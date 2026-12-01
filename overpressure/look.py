@@ -37,14 +37,17 @@ if TYPE_CHECKING:
 PORT_SECONDS = 1.5
 #: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused
 #: key, comes before it or alone): its first process (systemd: the installed system), whether it was started from
-#: recovery (overpressure's recovery), and its battery.
+#: recovery (overpressure's recovery), its battery, and the installed image's commit and flavour.
 ANSWERED = "overpressure-look"
 OWN_SYSTEM = (
     f"echo {ANSWERED}; cat /proc/1/comm; grep -qw {PART_MARK}recovery /proc/cmdline && echo recovery || echo boot; "
-    "cat /sys/class/power_supply/battery/capacity; grep -h '^commit=' /usr/share/*/version 2>/dev/null | head -n 1"
+    "cat /sys/class/power_supply/battery/capacity; grep -h '^commit=' /usr/share/*/version 2>/dev/null | head -n 1; "
+    "grep -h '^flavour=' /usr/share/*/version 2>/dev/null | head -n 1"
 )
 #: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
 BUILT = "commit="
+#: The installed image's flavour (headset.Flavour's key); an image built before flavours has none and is SteamOS.
+FLAVOUR = "flavour="
 NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; if it stays so, restart it."
 #: A headset on USB on a computer without adb, whose download failed: the reason follows.
 NO_TOOLS = "The headset is on USB, but this computer has no adb to talk to it yet, and its download failed: "
@@ -183,6 +186,8 @@ class Look:
             facts.append(("Battery", f"{lines[2]} %"))
         if lines[0] == "systemd" and lines[1] == "boot":
             facts.insert(0, ("Running", "Installed system"))
+            flavour = next((line.removeprefix(FLAVOUR) for line in lines[2:] if line.startswith(FLAVOUR)), "")
+            facts.insert(1, ("System", headsets.FLAVOURS.get(flavour or headsets.STEAMOS.key, headsets.STEAMOS).name))
             workflows: tuple[str, ...] = ("upgrade", "check", "restore")
         else:
             facts.insert(0, ("Running", "overpressure's recovery"))

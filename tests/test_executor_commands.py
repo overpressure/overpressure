@@ -37,7 +37,7 @@ class DevCommandsTests(unittest.TestCase):
         commands.client.recovery.assert_called_once_with()
         self.assertEqual(commands.main(["install"]), 0)
         commands.client.install.assert_called_once_with(
-            format_data=False, boot=None, packages=None, send_downloads=True, only=""
+            format_data=False, boot=None, packages=None, send_downloads=True, only="", flavour=""
         )
         commands.client.install.reset_mock()
         self.assertEqual(commands.main(["install", "--download-on-headset"]), 0)

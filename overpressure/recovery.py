@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -36,6 +37,7 @@ from . import (
     bootimg,
     contract,
     edl,
+    headset,
     install,
     power,
     prefetch,
@@ -117,6 +119,19 @@ SYSTEM_PART = "super"
 SEND, BUILD, START = 1, 2, 3
 #: An install's halves (install's only): the system built into super, then the rest and its start.
 BUILD_ONLY, START_ONLY = "build", "start"
+
+
+def installed_flavour(work: Path) -> str:
+    """Return the flavour this computer's last install into the headset's @p work folder built (INSTALLED).
+
+    An install recorded before flavours, and none at all, is SteamOS: an upgrade builds what is installed.
+    """
+    try:
+        data = json.loads((work / INSTALLED).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    flavour = data.get("flavour") if isinstance(data, dict) else None
+    return flavour if isinstance(flavour, str) and flavour else headset.STEAMOS.key
 
 
 @dataclass(frozen=True)
@@ -699,9 +714,12 @@ class Recovery[S: DeviceSettings](Modes[S]):
         packages: Path | None = None,
         prefetched: Sequence[str] = (),
         cache: Path | None = None,
+        flavour: str = "",
     ) -> None:
         """Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
 
+        @p flavour, the system the owner chose, goes along as the file flavour (build-on-headset.sh reads it); without
+        it the build takes its default.
         @p packages, a checkout of overpressure/packages, goes along as packages/: the build takes its recipes that
         differ from the pinned commit's (build-userspace.sh --packages), as in the build container. @p prefetched,
         files of this PC's downloads in @p cache (prefetch_cache), go along as prefetch/, laid out as the
@@ -720,6 +738,11 @@ class Recovery[S: DeviceSettings](Modes[S]):
                 tar.add(packages, arcname="packages", filter=keep)
             for path in prefetched:
                 tar.add(cache / prefetch.local(path), arcname=f"prefetch/{path}")
+            if flavour:
+                data = flavour.encode()
+                info = tarfile.TarInfo("flavour")
+                info.size, info.mode = len(data), 0o644
+                tar.addfile(info, io.BytesIO(data))
 
     def prefetched(self, cache: Path | None = None) -> list[str]:
         """Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
@@ -730,7 +753,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
 
     @contextlib.contextmanager
     def tree_stream(
-        self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None
+        self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None, flavour: str = ""
     ) -> Generator[IO[bytes], None, None]:
         """Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk."""
         cache = cache or self.prefetch_cache()
@@ -746,7 +769,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
                     target = (
                         cast("IO[bytes]", _Counting(sink, meter)) if prefetched else sink
                     )  # tarfile only writes to it
-                    self.build_tree(target, packages, prefetched, cache)
+                    self.build_tree(target, packages, prefetched, cache, flavour)
                 progress.begin(BUILD, "building the system on the headset")  # all sent: the build goes on there
             except OSError:
                 pass  # the headset stopped reading: ssh's exit status says why
@@ -757,7 +780,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
             yield source
         thread.join(10)
 
-    def build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict:
+    def build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True, flavour: str = "") -> dict:
         """Build the system on the headset itself, from overpressure's recovery, and put it in super.
 
         The build tree goes over SSH, and overpressure's build/build-on-headset.sh runs it with the headset's
@@ -766,6 +789,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         installer makes the system's file system on super straight from the build's image root
         (build-system-image.sh), and checks it there. Returns what super holds: its file system's bytes and the
         build's identity (its manifest's SHA-256). @p send_downloads False: none of this PC's downloads go along.
+        @p flavour is the system to build (headset.Flavour's key); empty: the build's default.
         """
         epoch, commit = self.build_epoch(), self.build_commit()
         proxy = f"socks5h://127.0.0.1:{PROXY_PORT}"
@@ -790,7 +814,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
             if text.startswith(">> writing the system to "):  # build-on-headset.sh --system: the build's end
                 progress.say(f"writing the system to {SYSTEM_PART}")  # the headset tells nothing until done
 
-        with self.tree_stream(packages, prefetched) as tree:
+        with self.tree_stream(packages, prefetched, flavour=flavour) as tree:
             process.run_streamed(argv, BUILD_SECONDS, line, stdin=tree)
         print(f"built on the headset in {time.monotonic() - started:.0f} s", flush=True)
         done = (lines[-1:] or [""])[0].split()
@@ -849,7 +873,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
                 msg = f"formatting {self.profile.data_part} failed"
                 raise RuntimeError(msg)
 
-    def install(
+    def install(  # noqa: PLR0913  # the install's options, keyword-only
         self,
         *,
         format_data: bool = False,
@@ -857,6 +881,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         packages: Path | None = None,
         send_downloads: bool = True,
         only: str = "",
+        flavour: str = "",
     ) -> None:
         """Install from overpressure's recovery, then start the installed system.
 
@@ -867,9 +892,10 @@ class Recovery[S: DeviceSettings](Modes[S]):
         build its changed recipes. @p send_downloads: False sends none of this PC's downloads, and the
         headset downloads everything itself, through this PC's connection. @p only runs one half:
         BUILD_ONLY ends once the system is in super, START_ONLY goes on from such a build (the boot image, the keys,
-        the stock system's files, the start), each a task of the installer's own.
+        the stock system's files, the start), each a task of the installer's own. @p flavour is the system to build
+        (headset.Flavour's key); empty: the one this computer installed last (an upgrade), else SteamOS.
         """
-        if packages is not None and not (packages / "headsets" / self.profile.codename / "layers").is_file():
+        if packages is not None and not (packages / "build" / "packages.sh").is_file():
             msg = f"{packages} is no checkout of overpressure/packages"
             raise ValueError(msg)
         boot = boot or self.work.parent / "kernel/valve-boot.img"
@@ -889,7 +915,12 @@ class Recovery[S: DeviceSettings](Modes[S]):
         self.check_before_install()
         self.check_battery()
         if only != START_ONLY:
-            self.build_system(format_data=format_data, packages=packages, send_downloads=send_downloads)
+            self.build_system(
+                format_data=format_data,
+                packages=packages,
+                send_downloads=send_downloads,
+                flavour=flavour or self.installed_flavour(),
+            )
             if only == BUILD_ONLY:
                 return
         progress.begin(START, "writing the boot image")
@@ -906,7 +937,13 @@ class Recovery[S: DeviceSettings](Modes[S]):
         progress.say("removing the build's files", 0.9)
         self.remove_build()
 
-    def build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None:
+    def installed_flavour(self) -> str:
+        """Return the flavour this computer's last install built (installed_flavour)."""
+        return installed_flavour(self.work)
+
+    def build_system(
+        self, *, format_data: bool, packages: Path | None, send_downloads: bool, flavour: str = ""
+    ) -> None:
         """Build the system on the headset into super and record it (INSTALLED): the install's first half.
 
         BUILDING is recorded before the first write, so that a build that fails still gets the whole restore.
@@ -916,11 +953,11 @@ class Recovery[S: DeviceSettings](Modes[S]):
         # The build lives on the data partition: formatted first when it holds no data (or when asked).
         self.format_userdata(always=format_data)
         # From here on the stock system is gone until a restore writes it back.
-        built = self.build_on_headset(packages=packages, send_downloads=send_downloads)
+        flavour = flavour or headset.STEAMOS.key
+        built = self.build_on_headset(packages=packages, send_downloads=send_downloads, flavour=flavour)
+        now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
         (self.work / INSTALLED).write_text(
-            json.dumps({"build": built["build"], "since": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")})
-            + "\n",
-            encoding="utf-8",
+            json.dumps({"build": built["build"], "since": now, "flavour": flavour}) + "\n", encoding="utf-8"
         )
         (self.work / BUILDING).unlink(missing_ok=True)
 

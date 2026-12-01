@@ -247,6 +247,19 @@ export interface AskField {
   saved?: boolean;
   /** A yes or no, a checkbox: "1" ticked, "" not (always optional). */
   choice?: boolean;
+  /** One of these, shown as cards: its answer is the chosen one's value, the first available one at first. */
+  options?: AskOption[];
+}
+
+/** One answer of a field that takes one of several (AskField.options): a system to install, say. */
+export interface AskOption {
+  value: string;
+  label: string;
+  /** What it is, in a sentence or two. */
+  text: string;
+  /** It may be chosen; one that may not is shown with its note. */
+  available: boolean;
+  note: string;
 }
 
 /** A run's event: install --json's events with the run's id, then exited. */

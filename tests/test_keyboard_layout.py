@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""SteamVR's English keyboard layout gets its underscore in a headset's image build (build-userspace.sh)."""
+"""SteamVR's English keyboard layout gets its underscore in SteamOS's image build (build/flavours/steamos.sh)."""
 
 import json
 import re
@@ -37,7 +37,7 @@ TILDE_ONLY_ONCE = ["/", "`", "^", "|"]
 class EnglishKeyboardLayoutTests(unittest.TestCase):
     def built(self, before: dict[str, Any]) -> dict[str, Any]:
         """Return the layout after the step the image build runs over Valve's."""
-        build = (ROOT / "overpressure/build/build-userspace.sh").read_text(encoding="utf-8")
+        build = (ROOT / "overpressure/build/flavours/steamos.sh").read_text(encoding="utf-8")
         step = STEP.search(build)
         assert step is not None, "the build no longer touches SteamVR's English keyboard layout"
         with tempfile.TemporaryDirectory() as folder:
@@ -62,7 +62,7 @@ class EnglishKeyboardLayoutTests(unittest.TestCase):
         self.assertEqual(self.built(before), before)
 
     def test_only_the_english_layout_is_written(self):
-        build = (ROOT / "overpressure/build/build-userspace.sh").read_text(encoding="utf-8")
+        build = (ROOT / "overpressure/build/flavours/steamos.sh").read_text(encoding="utf-8")
         self.assertEqual(len(STEP.findall(build)), 1)
         self.assertNotIn("layout_german", build)
 

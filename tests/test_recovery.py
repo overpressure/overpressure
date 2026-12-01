@@ -98,6 +98,7 @@ class Fake(recovery.QualcommRecovery[localconfig.DeviceSettings]):
         self.commands: list[str] = []
         self.left_stock = False
         self.packages: Path | None = None  # what the build took (build_on_headset)
+        self.flavour = ""  # the flavour the build took (build_on_headset)
         self.fastboot_rows: list[str] = []  # what fastboot devices lists
         self.adb_rows: list[str] = []  # what adb devices lists
         self.edl_devices = 0  # EDL devices on USB
@@ -806,9 +807,10 @@ class InstallTests(HeadsetFixture):
             }
         )
 
-        def built(packages: Path | None = None, **_: object) -> dict:
+        def built(packages: Path | None = None, **options: object) -> dict:
             fake.commands.append(f"fake-install build --system-size {fake.partition_size('super')}")
             fake.packages = packages
+            fake.flavour = str(options.get("flavour", ""))
             return {"bytes": 4096, "build": "b" * 64}
 
         fake.build_on_headset = built
@@ -1026,7 +1028,8 @@ class InstallTests(HeadsetFixture):
         fake = self.install_setup()
         packages, code = self.root / "packages", self.root / "engine"
         for name in (
-            packages / "headsets/fake/layers",
+            packages / "build/packages.sh",
+            packages / "headsets/fake/steamos/layers",
             packages / "fake/fake-base/PKGBUILD",
             packages / ".git/config",
             packages / "build/__pycache__/x.pyc",
@@ -1040,7 +1043,11 @@ class InstallTests(HeadsetFixture):
             name.write_text("x", encoding="utf-8")
         # The app's layout: overpressure's files in its engine, the headset in the data root, apart.
         with mock.patch.object(recovery, "CODE", code), tempfile.TemporaryFile() as tree:
-            fake.build_tree(tree, packages=packages)
+            fake.build_tree(tree, packages=packages, flavour="steamos")
+            tree.seek(0)
+            with tarfile.open(fileobj=tree, mode="r:gz") as tar:
+                chosen = tar.extractfile("flavour")
+                self.assertEqual(chosen.read() if chosen else b"", b"steamos")  # build-on-headset.sh reads it
             tree.seek(0)
             with tarfile.open(fileobj=tree, mode="r:gz") as tar:
                 names = tar.getnames()
@@ -1048,7 +1055,7 @@ class InstallTests(HeadsetFixture):
             "pyproject.toml",
             "overpressure/build/build-on-headset.sh",
             "devices/fake/scripts/build.sh",
-            "packages/headsets/fake/layers",
+            "packages/headsets/fake/steamos/layers",
             "packages/fake/fake-base/PKGBUILD",
         ):
             self.assertIn(name, names)
@@ -1066,6 +1073,17 @@ class InstallTests(HeadsetFixture):
         self.assertFalse(self.writes(fake))
         fake.install(packages=packages)
         self.assertEqual(fake.packages, packages)  # the build takes it
+
+    def test_the_install_builds_the_chosen_flavour_and_an_upgrade_the_one_installed(self):
+        fake = self.install_setup()
+        fake.install(flavour="other")
+        self.assertEqual(fake.flavour, "other")
+        record = json.loads((fake.work / recovery.INSTALLED).read_text(encoding="utf-8"))
+        self.assertEqual(record["flavour"], "other")
+        fake.install()  # an upgrade names none: the one installed
+        self.assertEqual(fake.flavour, "other")
+        (fake.work / recovery.INSTALLED).write_text('{"build": "b"}', encoding="utf-8")  # before flavours
+        self.assertEqual(fake.installed_flavour(), "steamos")
 
     def test_the_headset_builds_its_system_and_puts_it_in_super_straight_from_its_image_root(self):
         fake = self.fake()

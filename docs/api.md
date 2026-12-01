@@ -602,6 +602,16 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `name: str`: the product's name
   - `soc: str = ""`
   - `summary: str = ""`
+- class `Flavour` (@dataclass(frozen=True)): A system the install can put on a headset (docs/adding-a-headset.md#flavours).
+  - `key: str`: the build's --flavour, the installed system's record (flavour= in its version file)
+  - `name: str`: as the owner sees it
+  - `summary: str`: what it is, in a sentence
+  - `available: bool = True`: It can be installed. One that cannot yet is still offered, with its note, and never chosen.
+  - `note: str = ""`
+- `STEAMOS`: Valve's SteamOS as on the Steam Frame: every headset's first flavour, and the one a headset.json without "flavours" has.
+- `OVERPRESSURE_OS`: Linux with open-source VR in place of Steam and SteamVR (overpressure/overpressure#40): not built yet.
+- `FLAVOURS: dict[str, Flavour] = {f.key: f for f in (STEAMOS, OVERPRESSURE_OS)}`: The flavours this overpressure knows, by key; a headset.json's "flavours" names which of them it offers.
+- `flavours_of(data: dict) -> tuple[Flavour, ...]`: Return the flavours a headset.json (@p data) offers, in its order: its known "flavours", else SteamOS alone.
 - class `Command` (@dataclass(frozen=True)): A command of the command line: a module whose main(argv) takes the rest of the words.
   - `module: str`
   - `help: str`
@@ -614,7 +624,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `kind: str = "text"`: text, path (a file or folder), choice or flag
   - `choices: tuple[str, ...] = ()`
   - `help: str = ""`
-  - `option: str = ""`: a flag's word, given when the flag is on ("1")
+  - `option: str = ""`: A flag's word, given when the flag is on ("1"); for another kind, the option given before its value, both left out when the value is empty ("--flavour").
 - class `Step` (@dataclass(frozen=True)): One action of the workflow, as the window offers it.
   - `key: str`
   - `title: str`
@@ -675,6 +685,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
   - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
   - `questions(self, workflow: str, found: Found | None = None) -> Sequence[Ask]`: Return what WORKFLOW asks the owner, answered before it starts: none by default.
+  - `flavours(self) -> Sequence[Flavour]`: Return the systems the install can put on this headset, the default first (headset.json's "flavours").
   - `workflow_problem(self, workflow: str) -> str`: Return why WORKFLOW cannot run now, in plain words, or "" when it can.
   - `assess(self) -> Found | None`: Look at the headset on USB without changing it: what it runs and what fits that.
   - `after_install(self) -> AfterInstall`: Return what the window's finished page says and offers once its installer has run.
@@ -728,6 +739,17 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `optional: bool = False`
   - `setting: str = ""`: The owner's setting that fills it in and keeps it for later: wifi_ssid, wifi_password (kept protected) or ssh_public_key (the key's line); empty: none.
   - `choice: bool = False`: A yes or no, shown as a checkbox: its answer is "1" when ticked, else "". Always optional.
+  - `options: tuple[Option, ...] = ()`: One of these, shown as cards: its answer is the chosen one's value, the first available one until the owner chooses another. Never empty when it has options.
+  - `picked(self, value: object) -> str`: Return the option @p value names when it may be chosen, else the first available one ("" for none).
+- class `Option` (@dataclass(frozen=True)): One answer of a field that takes one of several (Field.options).
+  - `value: str`
+  - `label: str`
+  - `text: str = ""`: what it is, in a sentence or two
+  - `available: bool = True`: It may be chosen. One that may not is still shown, with its note (why not, or when it will be).
+  - `note: str = ""`
+- `FLAVOUR = "flavour"`: The install's question which system the headset gets (flavour_ask), and its field.
+- `flavour_ask(flavours: Sequence[Flavour]) -> Ask | None`: Return the question which of @p flavours the install puts on the headset; None with only one to offer.
+- `chosen_flavour(flavours: Sequence[Flavour], values: dict[str, str]) -> str`: Return the flavour's key the owner chose in @p values (flavour_ask's form, as Context.ask returns it).
 - class `Ask` (@dataclass(frozen=True)): A question to the owner: a consent (confirm), something to do (action) or a form.
   - `id: str`
   - `kind: str`: confirm, action or form
@@ -782,6 +804,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `emit(self, event: dict) -> None`: Write @p event as text.
   - `finished(self, event: dict) -> None`: Write how the run ended.
   - `answer(self, ask: Ask) -> dict | None`: Ask in the terminal; None at the end of input.
+  - `pick(self, item: Field) -> str`: Ask for one of @p item's options by its number; Enter takes the first available one.
 - class `Lock`: One engine at a time on this computer: an OS lock on out/install/lock, released when the process ends.
   - `acquire(self) -> bool`: Take the lock; False when another engine holds it.
   - `release(self) -> None`: Give the lock up.
@@ -803,8 +826,8 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `output(self, argv: Sequence[str | os.PathLike[str]], timeout: float = 60, *, check: bool = True) -> str`: Run a short program (a poll, a query) without streaming; its output goes to the log file only.
   - `settings(self, cls: type[S]) -> S`: Return the settings of @p cls as they are now (earlier tasks may have recorded some).
   - `set_setting(self, key: str, value: str) -> None`: Record KEY=VALUE (localconfig.update): what the installer finds out (a serial), never a secret.
-  - `remember(self, choice: str) -> None`: Record the owner's CHOICE for this task in the state (never a secret): a later run reads it back.
-  - `recall(self, task: str) -> str`: Return the choice the task @p task recorded, in this run or an earlier one; "" without one.
+  - `remember(self, choice: str, *, key: str = "") -> None`: Record the owner's CHOICE for this task in the state (never a secret): a later run reads it back.
+  - `recall(self, task: str) -> str`: Return the choice recorded under @p task (a task, or its own key), in this or an earlier run; "" for none.
   - `completed(self, task: str) -> bool`: Tell whether the task @p task is done or skipped, in this run or an earlier one.
 - `replug(what: str, seconds: float) -> Ask`: Return the ask after a wait for @p what that ran out after @p seconds: plug the headset in again.
 - `link_ask(problem: str) -> Ask`: Return the ask for a USB link that is up without the headset's address (usblink.problem's @p problem).
@@ -959,9 +982,10 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 `overpressure.api.v2.look`: a look at a headset on USB without changing it ([source](../overpressure/look.py)).
 
 - `PORT_SECONDS = 1.5`: How long our own system's SSH port may take to answer.
-- `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (overpressure's recovery), and its battery.
+- `ANSWERED = "overpressure-look"`: What our own system is asked over SSH, after a line of its own (ANSWERED: what SSH itself prints, such as a refused key, comes before it or alone): its first process (systemd: the installed system), whether it was started from recovery (overpressure's recovery), its battery, and the installed image's commit and flavour.
 - `OWN_SYSTEM`
 - `BUILT = "commit="`: The installed image's record of the headset's tree commit it was built from (build-userspace.sh's version file).
+- `FLAVOUR = "flavour="`: The installed image's flavour (headset.Flavour's key); an image built before flavours has none and is SteamOS.
 - `NOT_ANSWERING`
 - `NO_TOOLS`: A headset on USB on a computer without adb, whose download failed: the reason follows.
 - `NO_KEY`
@@ -1193,6 +1217,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - class `Prefetch`: A headset's downloads for its pins into @p cache, through @p opener (web's, the tests' fake).
   - `small(self, path: str, url: str) -> bytes`: Return the file @p path, downloaded from @p url unless it is there.
   - `archive_file(self, archive: bytes, path: str) -> str`: Return the file @p path of GitHub's archive of the pinned commit.
+  - `definition(self, archive: bytes) -> str`: Return the folder of the flavour's image definition in the pinned commit (@p archive, GitHub's).
   - `plan(self) -> list[Download]`: Return every file the headset's build would download for the pin, the small ones fetched already.
   - `write(self, path: str, data: bytes) -> None`: Write @p data to @p path unless it holds that already.
   - `whole(self, item: Download) -> bool`: Tell whether @p item is there with its SHA-256.
@@ -1342,6 +1367,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `EDL_NOT_REACHED`
 - `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
 - `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
+- `installed_flavour(work: Path) -> str`: Return the flavour this computer's last install into the headset's @p work folder built (INSTALLED).
 - class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems: what overpressure's runtime holds as its values.
   - `stock: str`: its maker's system in words ("PICO OS")
   - `image_prefix: str`: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
@@ -1421,15 +1447,16 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running recovery.
   - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
   - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None) -> None`: Stream an image (the installed system's boot image) to its partition through overpressure's recovery.
-  - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None) -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
+  - `build_tree(self, target: IO[bytes], packages: Path | None = None, prefetched: Sequence[str] = (), cache: Path | None = None, flavour: str = "") -> None`: Write what the headset's build reads (Profile.build_tree, build_source) as a gzip-compressed tar.
   - `prefetched(self, cache: Path | None = None) -> list[str]`: Return this PC's downloads for the headset (prefetch_cache): all of them go with the build.
-  - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
-  - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True) -> dict`: Build the system on the headset itself, from overpressure's recovery, and put it in super.
+  - `tree_stream(self, packages: Path | None, prefetched: Sequence[str], cache: Path | None = None, flavour: str = "") -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries build_tree's tar, written as it is read: no copy on disk.
+  - `build_on_headset(self, packages: Path | None = None, *, send_downloads: bool = True, flavour: str = "") -> dict`: Build the system on the headset itself, from overpressure's recovery, and put it in super.
   - `install_inputs(self, boot: Path) -> None`: Check what the install needs from this PC before anything is written: the boot image, the downloads.
   - `half_inputs(self, boot: Path, only: str) -> None`: Check what install's half @p only needs before anything is written (the whole: install_inputs).
   - `format_userdata(self, *, always: bool) -> None`: Format userdata from overpressure's recovery when it holds no data yet, or @p always.
-  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "") -> None`: Install from overpressure's recovery, then start the installed system.
-  - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool) -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
+  - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "", flavour: str = "") -> None`: Install from overpressure's recovery, then start the installed system.
+  - `installed_flavour(self) -> str`: Return the flavour this computer's last install built (installed_flavour).
+  - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool, flavour: str = "") -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
   - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
   - `normal(self) -> None`: From overpressure's recovery into the installed system: clear the recovery request.
   - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).

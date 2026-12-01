@@ -60,7 +60,7 @@ from .headset import INSTALL
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-    from .headset import Headset, Info
+    from .headset import Flavour, Headset, Info
     from .process import Timing
 
 S = TypeVar("S", bound=localconfig.Settings)
@@ -107,6 +107,56 @@ class Field:
     setting: str = ""
     #: A yes or no, shown as a checkbox: its answer is "1" when ticked, else "". Always optional.
     choice: bool = False
+    #: One of these, shown as cards: its answer is the chosen one's value, the first available one until the owner
+    #: chooses another. Never empty when it has options.
+    options: tuple[Option, ...] = ()
+
+    def picked(self, value: object) -> str:
+        """Return the option @p value names when it may be chosen, else the first available one ("" for none)."""
+        available = [o.value for o in self.options if o.available]
+        return str(value) if str(value) in available else (available[0] if available else "")
+
+
+@dataclass(frozen=True)
+class Option:
+    """One answer of a field that takes one of several (Field.options)."""
+
+    value: str
+    label: str
+    text: str = ""  #: what it is, in a sentence or two
+    #: It may be chosen. One that may not is still shown, with its note (why not, or when it will be).
+    available: bool = True
+    note: str = ""
+
+
+#: The install's question which system the headset gets (flavour_ask), and its field.
+FLAVOUR = "flavour"
+
+
+def flavour_ask(flavours: Sequence[Flavour]) -> Ask | None:
+    """Return the question which of @p flavours the install puts on the headset; None with only one to offer."""
+    if len(flavours) < 2:  # noqa: PLR2004  # a choice needs two
+        return None
+    options = tuple(Option(f.key, f.name, f.summary, available=f.available, note=f.note) for f in flavours)
+    return Ask(
+        FLAVOUR,
+        "form",
+        "System",
+        "The system your headset gets. Each runs on the same kernel and the same support for the headset's "
+        "hardware. To change it later, install again.",
+        fields=(Field(FLAVOUR, "System", options=options),),
+    )
+
+
+def chosen_flavour(flavours: Sequence[Flavour], values: dict[str, str]) -> str:
+    """Return the flavour's key the owner chose in @p values (flavour_ask's form, as Context.ask returns it).
+
+    Without a choice that can be made, the first available one.
+    """
+    ask = flavour_ask(flavours)
+    if ask is None:
+        return next((f.key for f in flavours if f.available), flavours[0].key if flavours else "")
+    return ask.fields[0].picked(values.get(FLAVOUR, ""))
 
 
 @dataclass(frozen=True)
@@ -140,9 +190,13 @@ class Ask:
                     "name": f.name,
                     "label": f.label,
                     "secret": f.secret,
-                    "optional": f.optional or f.choice,
+                    "optional": f.optional or f.choice or bool(f.options),
                     "setting": f.setting,
                     "choice": f.choice,
+                    "options": [
+                        {"value": o.value, "label": o.label, "text": o.text, "available": o.available, "note": o.note}
+                        for o in f.options
+                    ],
                 }
                 for f in self.fields
             ],
@@ -467,12 +521,31 @@ class TextUI:
                     self.out.flush()
                     values[item.name] = "1" if self.read("").strip().lower() in ("y", "yes") else ""
                     continue
+                if item.options:  # one of several, by its number
+                    values[item.name] = self.pick(item)
+                    continue
                 self.out.write(f"{item.label}{' (optional)' if item.optional else ''}: ")
                 self.out.flush()
                 values[item.name] = (self.secret if item.secret else self.read)("")
         except EOFError:
             return None
         return {"accepted": True, "values": values}
+
+    def pick(self, item: Field) -> str:
+        """Ask for one of @p item's options by its number; Enter takes the first available one."""
+        first = item.picked("")
+        for number, option in enumerate(item.options, 1):
+            note = "" if option.available else f" ({option.note or 'not available'})"
+            self.say(f"  {number}. {option.label}{note}" + (f": {option.text}" if option.text else ""))
+        while True:
+            self.out.write(f"{item.label} (number, Enter for {first}): ")
+            self.out.flush()
+            typed = self.read("").strip()
+            if not typed:
+                return first
+            if typed.isdigit() and 1 <= int(typed) <= len(item.options) and item.options[int(typed) - 1].available:
+                return item.options[int(typed) - 1].value
+            self.say("  That one cannot be chosen: type the number of an available one.")
 
 
 class _Lines(io.TextIOBase):
@@ -811,16 +884,19 @@ class Context:
         localconfig.update({key: value}, self.engine.env)
         self.engine.write_log(self.task, f"recorded {key}")
 
-    def remember(self, choice: str) -> None:
-        """Record the owner's CHOICE for this task in the state (never a secret): a later run reads it back."""
+    def remember(self, choice: str, *, key: str = "") -> None:
+        """Record the owner's CHOICE for this task in the state (never a secret): a later run reads it back.
+
+        @p key records it under a name of its own instead of the task's, for a task that records more than one.
+        """
         if any(secret in choice for secret in self.engine.secrets):
             msg = f"refusing to write a secret into the state ({self.task.id})"
             raise Failed(msg)
-        self.engine.state.setdefault("choices", {})[self.task.id] = choice
+        self.engine.state.setdefault("choices", {})[key or self.task.id] = choice
         self.engine.save_state()
 
     def recall(self, task: str) -> str:
-        """Return the choice the task @p task recorded, in this run or an earlier one; "" without one."""
+        """Return the choice recorded under @p task (a task, or its own key), in this or an earlier run; "" for none."""
         return str(self.engine.state.get("choices", {}).get(task, ""))
 
     def completed(self, task: str) -> bool:

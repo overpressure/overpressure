@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import IO, TYPE_CHECKING
 
 from . import progress, web
+from .headset import STEAMOS
 from .pacman import Database, Download, closure, latest, lock, repositories
 
 if TYPE_CHECKING:
@@ -73,7 +74,8 @@ def shell_value(script: str, name: str) -> str:
 class Prefetch:
     """A headset's downloads for its pins into @p cache, through @p opener (web's, the tests' fake).
 
-    @p codename names its folder in overpressure/packages (headsets/CODENAME); @p pin is its packages.json,
+    @p codename names its folder in overpressure/packages (headsets/CODENAME), @p flavour the system the build makes
+    (headsets/CODENAME/FLAVOUR; an older commit's headsets/CODENAME is SteamOS's); @p pin is its packages.json,
     @p build_host its build-host.json (the build host's repository for the rootfs the pin builds in); @p extra are
     files of the pinned commit the headset's build takes too: (path in the build folder, path in the commit), each
     with {commit} filled in.
@@ -84,6 +86,7 @@ class Prefetch:
         *,
         codename: str,
         cache: Path,
+        flavour: str = "",
         pin: Path,
         build_host: Path,
         extra: Sequence[tuple[str, str]] = (),
@@ -94,6 +97,7 @@ class Prefetch:
     ) -> None:
         """Keep where the files go and what they come from."""
         self.codename = codename
+        self.flavour = flavour or STEAMOS.key
         self.cache = cache
         self.pin = json.loads(pin.read_text(encoding="utf-8"))
         self.build_host = json.loads(build_host.read_text(encoding="utf-8"))
@@ -126,6 +130,16 @@ class Prefetch:
         msg = f"the pinned commit of {self.pin['repository']} has no {path}"
         raise ValueError(msg)
 
+    def definition(self, archive: bytes) -> str:
+        """Return the folder of the flavour's image definition in the pinned commit (@p archive, GitHub's)."""
+        own = f"headsets/{self.codename}/{self.flavour}"
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+            names = {member.name.split("/", 1)[-1] for member in tar}
+        flat = f"headsets/{self.codename}"  # an older commit's: SteamOS's alone
+        if f"{own}/pacman.conf" not in names and self.flavour == STEAMOS.key and f"{flat}/pacman.conf" in names:
+            return flat
+        return own
+
     def plan(self) -> list[Download]:
         """Return every file the headset's build would download for the pin, the small ones fetched already."""
         repository, tag, commit = self.pin["repository"], self.pin["tag"], self.pin["commit"]
@@ -136,8 +150,9 @@ class Prefetch:
         archive = self.small(
             f"cache/packages/{commit}.tar.gz", f"https://github.com/{repository}/archive/{commit}.tar.gz"
         )
-        pacman_conf = self.archive_file(archive, f"headsets/{self.codename}/pacman.conf")
-        locked = lock(self.archive_file(archive, f"headsets/{self.codename}/packages.lock"))
+        definition = self.definition(archive)
+        pacman_conf = self.archive_file(archive, f"{definition}/pacman.conf")
+        locked = lock(self.archive_file(archive, f"{definition}/packages.lock"))
 
         release = f"https://github.com/{repository}/releases/download/{tag}"
         sums = self.small(f"cache/packages-release/{tag}/SHA256SUMS", f"{release}/SHA256SUMS")

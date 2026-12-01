@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,13 +15,15 @@ from overpressure import headset
 
 BUILD = (Path(__file__).resolve().parents[1] / "overpressure/build/build-userspace.sh").read_text(encoding="utf-8")
 IMAGE = (Path(__file__).resolve().parents[1] / "overpressure/build/build-system-image.sh").read_text(encoding="utf-8")
+FLAVOURS = Path(__file__).resolve().parents[1] / "overpressure/build/flavours"
+STEAMOS = (FLAVOURS / "steamos.sh").read_text(encoding="utf-8")
 
 
 class UserspaceTests(unittest.TestCase):
     def test_steamos_readonly_is_the_headsets_and_the_image_can_be_written(self):
         # Valve's handles btrfs only: not extracted, and the headset's base package's in its place. The image has a
         # journal for the time steamos-readonly disable makes it writable, and stays reproducible (zeroed at mkfs).
-        build = BUILD
+        build = STEAMOS
         self.assertIn('ln -s "../libexec/$readonly_owner/steamos-readonly" "$T/usr/bin/steamos-readonly"', build)
         self.assertIn("[[ $RUNTIME != 1 ]] || readonly_owner=overpressure", build)
         image = IMAGE
@@ -123,10 +126,59 @@ class UserspaceTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), expected)
 
     def test_adb_finds_protobuf_25_and_bionic_files_are_exempt(self):
-        build = BUILD
+        build = STEAMOS
         self.assertIn("-Sw -dd --noconfirm", build)
         self.assertIn("'usr/lib/libprotobuf.so.25*'", build)
-        self.assertIn("optional+='|^deckard-(mesa|vulkan-layers)-android-aarch64 '", build)
+        self.assertIn("FLAVOUR_ELF_OPTIONAL+='|^deckard-(mesa|vulkan-layers)-android-aarch64 '", build)
+        self.assertIn("optional+=$FLAVOUR_ELF_OPTIONAL", BUILD)
+
+
+class FlavourTests(unittest.TestCase):
+    """Each flavour of overpressure.headset.FLAVOURS that can be built has its part of the build."""
+
+    def test_every_available_flavour_has_its_script_and_its_user(self):
+        for flavour in headset.FLAVOURS.values():
+            script = FLAVOURS / f"{flavour.key}.sh"
+            self.assertEqual(script.is_file(), flavour.available, flavour.key)
+            if flavour.available:
+                self.assertRegex(script.read_text(encoding="utf-8"), r"(?m)^FLAVOUR_USER=\w+$")
+
+    def test_every_hook_is_called_and_has_a_default(self):
+        hooks = re.findall(r"(?m)^(flavour_\w+)\(\) \{", STEAMOS)
+        self.assertTrue(hooks)
+        start = BUILD.index("for hook in ")
+        defaults = BUILD[start : BUILD.index("; do", start)].replace("\\", " ").split()  # each a no-op without one
+        for hook in hooks:
+            self.assertRegex(BUILD, rf"(?m)^ *{hook}$", hook)  # called
+            self.assertIn(hook, defaults)
+
+    def test_the_flavours_definition_is_its_own_folder_and_an_older_flat_one_is_steamos(self):
+        self.assertIn("definition_name=$codename/$flavour", BUILD)
+        self.assertIn(
+            "[[ -f $packages_dir/headsets/$definition_name/layers || $flavour != steamos ]] || "
+            "definition_name=$codename",
+            BUILD,
+        )
+        self.assertIn("definition=$project/packages/headsets/$definition_name", BUILD)
+
+    def test_the_image_records_its_flavour(self):
+        self.assertIn("kernel=%s\\npackages=%s\\nflavour=%s\\n'", BUILD)
+        self.assertIn('"flavour": flavour,', BUILD)
+
+    def test_an_unknown_flavour_is_refused_before_anything_runs(self):
+        bash = shutil.which("bash")
+        if bash is None or sys.platform == "win32":
+            self.skipTest("needs bash on Linux or macOS")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "headset.json").write_text(json.dumps({"codename": "h", "name": "H"}), encoding="utf-8")
+            done = subprocess.run(  # noqa: S603  # our own script
+                [bash, str(FLAVOURS.parent / "build-userspace.sh"), folder, "/x", "/y", "--flavour", "nope"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no flavour nope", done.stderr)
 
 
 if __name__ == "__main__":

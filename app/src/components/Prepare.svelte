@@ -91,13 +91,20 @@
   // What the fields start with: what the owner keeps (the page is made anew for each workflow).
   let values = $state<Record<string, Record<string, string>>>(
     untrack(() =>
-      Object.fromEntries(questions.map((q) => [q.id, Object.fromEntries(q.fields.map((f) => [f.name, f.value ?? ""]))])),
+      Object.fromEntries(
+        questions.map((q) => [q.id, Object.fromEntries(q.fields.map((f) => [f.name, f.value || firstOption(f)]))]),
+      ),
     ),
   );
 
   const step = $derived(steps[Math.min(index, steps.length - 1)]!);
   const q = $derived(step.kind === "question" ? step.q : undefined);
   const own = $derived(q ? (values[q.id] ?? {}) : {});
+
+  /** A field of options: the first that may be chosen, its answer until the owner chooses another; "" for others. */
+  function firstOption(f: AskField): string {
+    return f.options?.find((o) => o.available)?.value ?? "";
+  }
 
   /** A field filled in from Settings and shown as such: the kept key. */
   const fromSettings = (f: AskField): boolean => f.setting === "ssh_public_key" && Boolean(f.value);
@@ -170,6 +177,7 @@
       if (f.secret) {
         if (value || f.saved) words.push(`${f.label.toLowerCase()} ${value ? "given" : "kept"}`);
       } else if (fromSettings(f)) words.push("from Settings");
+      else if (f.options?.length) words.push(f.options.find((o) => o.value === value)?.label ?? value);
       else if (value) words.push(value.length > 40 ? `${value.slice(0, 18)}…${value.slice(-14)}` : value);
     }
     return words.join(" · ");
@@ -228,7 +236,25 @@
       {#if q.kind === "form"}
         <div class="fields">
           {#each q.fields as f (f.name)}
-            {#if f.choice}
+            {#if f.options?.length}
+              <div class="choices" role="radiogroup" aria-label={f.label}>
+                {#each f.options as o (o.value)}
+                  <label class="choice" class:on={values[q.id]![f.name] === o.value} class:off={!o.available}>
+                    <input
+                      type="radio"
+                      name={f.name}
+                      disabled={!o.available}
+                      checked={values[q.id]![f.name] === o.value}
+                      onchange={() => (values[q.id]![f.name] = o.value)}
+                    />
+                    <span
+                      ><b>{o.label}{#if !o.available}<em class="note">{o.note || "Not available"}</em>{/if}</b
+                      >{#if o.text}<small>{o.text}</small>{/if}</span
+                    >
+                  </label>
+                {/each}
+              </div>
+            {:else if f.choice}
               <label class="keep">
                 <input
                   type="checkbox"
@@ -550,6 +576,22 @@
   .choice.on {
     border-color: var(--blue);
     background: var(--selected);
+  }
+
+  .choice.off {
+    cursor: default;
+    opacity: 0.65;
+  }
+
+  .choice .note {
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 500;
   }
 
   .choice input {
