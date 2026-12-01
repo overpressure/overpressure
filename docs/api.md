@@ -50,7 +50,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`progress`](#progress) | progress lines |
 | [`qualcomm`](#qualcomm) | Qualcomm: SoC ID, EDL, partition maps, verified writes |
 | [`recovery`](#recovery) | a headset's own systems and USB modes, the executor's side |
-| [`recovery_ramdisk`](#recoveryramdisk) | an Alpine recovery in a stock boot image |
+| [`recovery_ramdisk`](#recovery_ramdisk) | an Alpine recovery in a stock boot image |
 | [`roles`](#roles) | the building blocks of a headset's workflows |
 | [`runner`](#runner) | a step's command line |
 | [`ssh`](#ssh) | SSH with the project's key |
@@ -60,7 +60,7 @@ uses only what that minor had. The source links lead to the code, which says mor
 | [`usblink`](#usblink) | a headset's USB network link on a Linux computer |
 | [`web`](#web) | HTTPS downloads |
 | [`wifi`](#wifi) | the owner's Wi-Fi for a headset's installed system |
-| [`windows_ncm`](#windowsncm) | Windows' USB network link |
+| [`windows_ncm`](#windows_ncm) | Windows' USB network link |
 
 ## overpressure.api.v2
 

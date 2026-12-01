@@ -34,7 +34,7 @@ def anchors(text: str) -> set[str]:
     for line in FENCE.sub("", text).splitlines():
         match = re.match(r"#{1,6}\s+(.*)", line)
         if match:
-            title = re.sub(r"[`*_]|\[|\]\([^)]*\)", "", match.group(1)).strip().lower()
+            title = re.sub(r"[`*]|(?<!\w)_|_(?!\w)|\[|\]\([^)]*\)", "", match.group(1)).strip().lower()
             title = re.sub(r"[^\w\- ]", "", title).replace(" ", "-")
             found.add(title)
     return found

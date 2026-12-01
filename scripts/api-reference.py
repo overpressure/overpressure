@@ -169,7 +169,7 @@ def module_lines(name: str) -> tuple[str, list[str]]:
 
 def anchor(title: str) -> str:
     """Return GitHub's anchor for a heading, as scripts/check-docs.py computes it."""
-    title = re.sub(r"[`*_]|\[|\]\([^)]*\)", "", title).strip().lower()
+    title = re.sub(r"[`*]|(?<!\w)_|_(?!\w)|\[|\]\([^)]*\)", "", title).strip().lower()
     return re.sub(r"[^\w\- ]", "", title).replace(" ", "-")
 
 
