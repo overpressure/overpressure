@@ -115,6 +115,12 @@ in Settings; without them it offers Restore alone ([back to the headset's own
 system](install.md#back-to-the-headsets-own-system)). After refused logins the headset turns this computer away for
 up to 10 minutes; the app waits that long before it tries a refused key again.
 
+### The restore asks for EDL mode by hand
+
+When the headset answers on no link for a minute (no PICO OS, no recovery or installed system, no bootloader), the
+restore asks you to put it into EDL mode by hand and writes the whole backup back over EDL. Switch it off, hold both
+volume buttons and plug the USB cable in; the screen stays dark.
+
 ### "This overpressure cannot run it"
 
 A headset's release made for a newer overpressure is listed with that reason. Update overpressure, or choose

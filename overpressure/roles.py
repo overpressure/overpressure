@@ -157,7 +157,12 @@ class Roles[S: DeviceSettings]:
     )
     STUCK: ClassVar[str] = "The headset cannot start the stock system: its stock bootloader goes back first, over EDL."
     EDL_RESTORE: ClassVar[str] = "The headset is in EDL mode: the whole backup goes back over EDL."
+    SILENT: ClassVar[str] = (
+        "The headset answers on no link (not its stock system, not its own system, not its bootloader): the whole "
+        "backup goes back over EDL."
+    )
     EDL_BY_HAND: ClassVar[Ask | None] = None
+    SILENT_SECONDS: ClassVar[float] = 60
     LEAVE_FASTBOOT_SECONDS: ClassVar[float] = 30
     BACK_IN_FASTBOOT_SECONDS: ClassVar[float] = 120
     EDL_SECONDS: ClassVar[float] = 180
@@ -625,10 +630,12 @@ class Roles[S: DeviceSettings]:
 
         A headset that runs the stock system already has its stock system: the restore's writes are skipped
         (STOCK_RAN). One whose install stopped before overpressure's recovery still has the stock system's: only the
-        stock bootloader goes back. One in EDL mode otherwise, where no bootloader starts any more, gets the whole
-        backup over EDL (EDL_ONLY), and so does one whose own system takes no key of this computer's: another
-        computer installed it, and it goes into EDL mode first (reach_in_edl). Any other is taken to carry the
-        installed system.
+        stock bootloader goes back; but not one whose own system answers on its link, whatever this computer's
+        install recorded (another computer, or another data folder, installed it). One in EDL mode otherwise, where
+        no bootloader starts any more, gets the whole backup over EDL (EDL_ONLY), and so does one whose own system
+        takes no key of this computer's: another computer installed it, and it goes into EDL mode first
+        (reach_in_edl). One that answers on no link at all, a while after the plug-in (silent), goes into EDL mode by
+        hand (SILENT). Any other is taken to carry the installed system.
         """
         if self.RESTORE_PLUG_IN is not None:
             ctx.ask(self.RESTORE_PLUG_IN)
@@ -636,7 +643,7 @@ class Roles[S: DeviceSettings]:
             ctx.note(f"{self.STOCK} runs on the headset already: only its bootloader is left.")
             ctx.remember(STOCK_RAN)
             return
-        if self.install_stopped_early():
+        if self.install_stopped_early() and not self.client(ctx).listens():
             ctx.note(self.STOPPED_EARLY)
             dev = self.client(ctx)
             stuck = self.edl_count() == 1 or (dev.start_from_fastboot() and self.back_in_fastboot(ctx, dev))
@@ -647,12 +654,31 @@ class Roles[S: DeviceSettings]:
         dev = self.client(ctx)
         if self.edl_count() != 1 and dev.refuses_this_computer():  # another computer installed it
             self.reach_in_edl(ctx, dev)
+        elif self.silent(ctx, dev):
+            # A recovery that never comes up on USB (misc starts it at every boot), or nothing that starts at all:
+            # nothing but EDL mode reaches it, and only the whole backup brings back recovery and misc too.
+            ctx.note(self.SILENT)
+            self.edl_by_hand(ctx)
         if self.edl_count() == 1:
             ctx.note(self.EDL_RESTORE)
             ctx.remember(EDL_ONLY)
             return
         ctx.remember("")
         dev.recovery()
+
+    def silent(self, ctx: Context, dev: Recovery) -> bool:
+        """Tell whether the headset answers on no link for SILENT_SECONDS: not EDL, its bootloader or its own system.
+
+        A system that is still starting answers within that time; one that does not is a recovery that never comes up
+        on USB, or a headset that starts nothing at all.
+        """
+        end = ctx.clock.monotonic() + self.SILENT_SECONDS
+        while True:
+            if self.edl_count() == 1 or dev.listens() or dev.fastboot_listed():
+                return False
+            if ctx.clock.monotonic() >= end:
+                return True
+            ctx.clock.sleep(5)
 
     def reach_in_edl(self, ctx: Context, dev: Recovery) -> None:
         """Bring a headset another computer installed into EDL mode, for the whole backup over EDL.
@@ -733,7 +759,9 @@ class Roles[S: DeviceSettings]:
 
         Then the headset still has the stock system's own system, boot and recovery: the engineering bootloader and the
         unlock are all an install wrote before that step. Without such a record the headset is taken to carry
-        the installed system, as one another computer installed would.
+        the installed system, as one another computer installed would. An install started over forgets its tasks,
+        not its logs: once the flash ran (its log, the task's own), overpressure's recovery may be in recovery and
+        misc may start it, so the install did not stop early.
         """
         records = self.root / "out" / "install"
         codename = self.headset.info.codename
@@ -749,6 +777,8 @@ class Roles[S: DeviceSettings]:
             return False
         tasks = state.get("tasks") if isinstance(state, dict) else None
         if not isinstance(tasks, dict) or not tasks:
+            return False
+        if (install.workflow_folder(records, codename, install.INSTALL) / "flash.log").exists():
             return False
         flash = tasks.get("flash")
         return not (isinstance(flash, dict) and flash.get("status") in install.COMPLETE)

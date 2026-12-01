@@ -222,6 +222,7 @@ class Harness(unittest.TestCase):
         self.dev = mock.Mock()
         self.dev.recovery_running.return_value = False
         self.dev.refuses_this_computer.return_value = False  # this computer installed it: its key gets in
+        self.dev.listens.return_value = True  # its own system answers on its link
         self.dev.ssh_argv.side_effect = lambda command: ["ssh", "root@fake", command]
         self.plan = self.new_plan()
 
@@ -765,6 +766,7 @@ class RestoreTests(Harness):
     def test_a_restore_after_an_install_that_stopped_early_writes_only_the_bootloader(self):
         # The install stopped before it wrote overpressure's recovery: the stock system is still there.
         self.stopped({"backup": {"status": "done"}, "stage-abl": {"status": "failed"}})
+        self.dev.listens.return_value = False
         ctx = self.ctx()
         self.dev.start_from_fastboot.return_value = True
         with mock.patch.object(self.plan, "back_in_fastboot", return_value=False):  # the stock system starts
@@ -784,6 +786,51 @@ class RestoreTests(Harness):
             self.plan.restore_start_recovery(ctx)
             self.dev.recovery.assert_called_once_with()
             ctx.remember.assert_called_once_with("")
+
+    def test_an_install_started_over_after_its_flash_did_not_stop_early(self):
+        # Starting over forgets the tasks, not their logs: the flash ran, so recovery and misc may be ours.
+        self.stopped({"tools": {"status": "skipped"}, "doctor": {"status": "done"}})
+        (self.root / "out" / "install" / INFO.codename / "flash.log").write_text("flashed\n", encoding="utf-8")
+        self.dev.listens.return_value = False
+        self.dev.fastboot_listed.return_value = True  # in its bootloader: overpressure's recovery starts from there
+        ctx = self.ctx()
+        self.plan.restore_start_recovery(ctx)
+        self.assertNotIn(Plan.STOPPED_EARLY, [c.args[0] for c in ctx.note.call_args_list])
+        self.dev.start_from_fastboot.assert_not_called()
+        self.dev.recovery.assert_called_once_with()
+
+    def test_a_headset_whose_own_system_answers_never_stopped_early(self):
+        # This computer's install stopped early, but the headset runs a system another data folder installed.
+        self.stopped({"tools": {"status": "skipped"}, "prefetch": {"status": "done"}})
+        ctx = self.ctx()
+        self.plan.restore_start_recovery(ctx)
+        self.assertNotIn(Plan.STOPPED_EARLY, [c.args[0] for c in ctx.note.call_args_list])
+        self.dev.recovery.assert_called_once_with()
+        ctx.remember.assert_called_once_with("")
+
+    def test_a_headset_that_answers_on_no_link_gets_its_whole_backup_over_edl_by_hand(self):
+        # A recovery that never comes up on USB, which misc starts at every boot: only EDL mode reaches it.
+        self.dev.listens.return_value = False
+        self.dev.fastboot_listed.return_value = False
+        ctx = self.ctx()
+        with mock.patch.object(self.plan, "edl_by_hand", side_effect=lambda _ctx: setattr(self, "edl", 1)) as hand:
+            self.plan.restore_start_recovery(ctx)
+        hand.assert_called_once_with(ctx)
+        self.assertGreaterEqual(ctx.clock.monotonic(), Plan.SILENT_SECONDS)  # it waited for a system still starting
+        self.assertEqual([c.args[0] for c in ctx.note.call_args_list], [Plan.SILENT, Plan.EDL_RESTORE])
+        ctx.remember.assert_called_once_with(roles.EDL_ONLY)
+        self.dev.recovery.assert_not_called()
+        # One whose system comes up meanwhile is not silent: the installed path.
+        self.edl = 0
+        self.dev.reset_mock()
+        self.dev.refuses_this_computer.return_value = False
+        self.dev.fastboot_listed.return_value = False
+        self.dev.listens.side_effect = [False, False, True]
+        ctx = self.ctx()
+        with mock.patch.object(self.plan, "edl_by_hand") as hand:
+            self.plan.restore_start_recovery(ctx)
+        hand.assert_not_called()
+        self.dev.recovery.assert_called_once_with()
 
     def test_a_headset_found_in_edl_gets_its_whole_backup_over_edl_instead_of_the_other_writes(self):
         self.edl = 1
@@ -861,6 +908,7 @@ class RestoreTests(Harness):
     def test_a_headset_that_boots_back_into_fastboot_is_stuck(self):
         # After an early stop every start ends in fastboot: the stock bootloader goes back first, over EDL.
         self.stopped({"backup": {"status": "done"}, "stage-abl": {"status": "failed"}})
+        self.dev.listens.return_value = False
         ctx = self.ctx()
         self.dev.start_from_fastboot.return_value = True
         with mock.patch.object(self.plan, "back_in_fastboot", return_value=True) as back:

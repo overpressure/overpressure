@@ -84,6 +84,23 @@ before its write when it has dropped below the limit (30 %,
 | 2 | a usage error, no installer or a refused workflow |
 | 3 | stopped |
 
+## Where the restore starts
+
+The restore decides from what the headset shows, and from this computer's install only where the headset shows
+nothing of ours (`Roles.restore_start_recovery`):
+
+| The headset | The restore |
+| --- | --- |
+| its stock system answers on adb | only its bootloader goes back |
+| this computer's install stopped before its flash ever ran (no `flash.log`), and its own system does not answer | only the stock bootloader goes back, over EDL when the headset is stuck in fastboot |
+| in EDL mode | the whole backup over EDL |
+| its own system takes none of this computer's keys | [another computer installed it](#a-headset-another-computer-installed) |
+| nothing answers within a minute: not adb, not its own system, not its bootloader, not EDL (a recovery that never comes up on USB, which misc starts at every boot) | the owner puts it into EDL mode by hand, and the whole backup goes back over EDL |
+| anything else | the installed system: overpressure's recovery writes the restore |
+
+An install started over keeps its tasks' logs: once its flash ran, overpressure's recovery may be in `recovery` and
+`misc` may start it, so the restore never takes the install for one that stopped early.
+
 ## A headset another computer installed
 
 Its recovery takes that computer's key alone, and its installed system that computer's and the owner's own. The
