@@ -345,6 +345,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
 - `restart_bootloader(fastboot: str, serial: str) -> None`: Restart the headset into its bootloader and wait for its new session (macOS: Fastboot.restart_bootloader).
 - `unlock_step(fastboot: str, serial: str, command: list[str]) -> None`: Run one fastboot command of an unlock; a flashing command refused as done already counts.
 - `run_dump(command: list[str], timeout: int = 60) -> str`: Run an EDL dump as android.run does, the partition it reads shown as it goes (qualcomm.DumpProgress).
+- `image_arg(text: str) -> tuple[str, Path]`: Return restore-all's --image PARTITION=FILE as (partition, file).
 - `restore_all(args: argparse.Namespace, manifest: dict) -> None`: Write the whole verified backup back over EDL, each write read back (qualcomm.write_back); preview by default.
 - `DESCRIPTION = __doc__`: The command line's help: this module's own words.
 - class `DeviceCommands`: The device command line: the generic commands, and a headset's own (add_own, run_own).
@@ -1347,6 +1348,7 @@ The interface's package itself ([source](../overpressure/api/v2/__init__.py)).
   - property `size(self) -> int`: Return the write's size in bytes.
 - `backup_lun_sectors(folder: Path, lun: int) -> int`: Return a backup LUN's size in sectors from its primary GPT: the backup header's position, plus one.
 - `write_back_plan(folder: Path, manifest: dict) -> list[Write]`: Return a verified backup's write-back: LUN by LUN in the backup's order, each in its map's order.
+- `with_images(plan: Sequence[Write], images: dict[str, Path], work: Path) -> list[Write]`: Return @p plan with @p images (partition label: file) in place of the backup's images of those partitions.
 - `storage_sectors(output: str) -> dict[int, int]`: Return each LUN's size in sectors as the loader reports it (getstorageinfo) in edl-ng's debug output.
 - `check_storage(backup: dict[int, int], device: dict[int, int]) -> None`: Refuse a device whose LUNs differ from the backup's in number or size.
 - `write_back(plan: Sequence[Write], program: str | Path, loader: str | Path, work: Path, runner: Callable[[list[str | Path], float], object]) -> None`: Write @p plan through edl-ng (write-sector), each write read back into @p work and compared before the next.

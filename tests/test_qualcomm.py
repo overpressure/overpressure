@@ -572,6 +572,27 @@ class WriteBackTests(unittest.TestCase):
             ],
         )  # cache, which a backup leaves out, is not written
 
+    def test_an_image_of_the_callers_goes_in_place_of_the_backups_padded_to_its_partition(self):
+        # PICO OS's debug start: a boot image shorter than its partition, written and read back as the backup's.
+        plan = qualcomm.write_back_plan(self.backup, self.manifest)
+        mine = self.root / "first-start.img"
+        mine.write_bytes(b"debug start")
+        replaced = qualcomm.with_images(plan, {"persist": mine}, self.root / "work")
+        persist = next(w for w in replaced if w.label == "persist")
+        assert persist.image is not None
+        self.assertEqual(persist.image.read_bytes(), b"debug start" + bytes(4 * SECTOR - len(b"debug start")))
+        self.assertEqual([w.label for w in replaced], [w.label for w in plan])  # the rest as it was
+        self.assertEqual(
+            [w.image for w in replaced if w.label != "persist"], [w.image for w in plan if w.label != "persist"]
+        )
+        with self.assertRaisesRegex(ValueError, "writes no image of nothing"):
+            qualcomm.with_images(plan, {"nothing": mine}, self.root / "work")
+        with self.assertRaisesRegex(ValueError, "metadata"):  # zeros, not an image: nothing to replace
+            qualcomm.with_images(plan, {"metadata": mine}, self.root / "work")
+        mine.write_bytes(bytes(4 * SECTOR + 1))
+        with self.assertRaisesRegex(ValueError, "larger than persist"):
+            qualcomm.with_images(plan, {"persist": mine}, self.root / "work")
+
     def test_the_plan_refuses_a_missing_image_a_wrong_size_and_a_partition_outside_its_lun(self):
         (self.backup / "lun0/persist.bin").unlink()
         del self.files["lun0/persist.bin"]
