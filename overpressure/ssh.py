@@ -14,18 +14,29 @@ from typing import TYPE_CHECKING
 from .install import Ask, Field
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from .install import Context
 
 
 def argv(  # noqa: PLR0913  # the ssh setup, the target and the command; the timeout keyword-only
-    ssh: str, key: Path, known_hosts: Path, target: str, command: str, *, connect_timeout: int = 5
+    ssh: str,
+    key: Path | Sequence[Path],
+    known_hosts: Path,
+    target: str,
+    command: str,
+    *,
+    connect_timeout: int = 5,
 ) -> list:
-    """Return the ssh command line that runs @p command on @p target (user@host), batch mode, key only."""
+    """Return the ssh command line that runs @p command on @p target (user@host), batch mode, keys only.
+
+    @p key is one private key file or several, tried in order (this computer's first, then the owner's own).
+    """
     known = Path(known_hosts).as_posix()
+    keys = [key] if isinstance(key, (str, Path)) else list(key)
     return [
         ssh,
-        "-i",
-        key,
+        *(word for k in keys for word in ("-i", k)),
         "-o",
         "BatchMode=yes",
         "-o",
@@ -49,6 +60,22 @@ def argv(  # noqa: PLR0913  # the ssh setup, the target and the command; the tim
         target,
         command,
     ]
+
+
+#: The most a private key file holds (a 16384-bit RSA key in OpenSSH's format is under 13 kB).
+PRIVATE_KEY_MOST = 64 << 10
+
+
+def private_key_problem(path: Path) -> str:
+    """Return why @p path cannot be the owner's private key file, or "": by its location alone, never read."""
+    try:
+        if not path.is_file() or path.stat().st_size > PRIVATE_KEY_MOST:
+            return f"{path} is no private key file"
+    except OSError:
+        return f"{path} cannot be read"
+    if path.suffix == ".pub":
+        return f"{path} is the public half: choose the file without .pub beside it"
+    return ""
 
 
 def is_public_key(line: bytes) -> bool:

@@ -110,6 +110,21 @@ class Field:
     #: One of these, shown as cards: its answer is the chosen one's value, the first available one until the owner
     #: chooses another. Never empty when it has options.
     options: tuple[Option, ...] = ()
+    #: A file's location, chosen with a file dialog or typed (never the file's content).
+    path: bool = False
+
+    def event(self) -> dict:
+        """Return the field as its ask event has it."""
+        return {
+            "name": self.name,
+            "label": self.label,
+            "secret": self.secret,
+            "optional": self.optional or self.choice or bool(self.options),
+            "setting": self.setting,
+            "choice": self.choice,
+            "path": self.path,
+            "options": [o.event() for o in self.options],
+        }
 
     def picked(self, value: object) -> str:
         """Return the option @p value names when it may be chosen, else the first available one ("" for none)."""
@@ -127,6 +142,20 @@ class Option:
     #: It may be chosen. One that may not is still shown, with its note (why not, or when it will be).
     available: bool = True
     note: str = ""
+    #: Fields shown while it is chosen (the key file of a choice that takes one): their answers join the form's,
+    #: and a field that is not optional is needed only while it is chosen.
+    fields: tuple[Field, ...] = ()
+
+    def event(self) -> dict:
+        """Return the option as its field's event has it."""
+        return {
+            "value": self.value,
+            "label": self.label,
+            "text": self.text,
+            "available": self.available,
+            "note": self.note,
+            "fields": [f.event() for f in self.fields],
+        }
 
 
 #: The install's question which system the headset gets (flavour_ask), and its field.
@@ -174,6 +203,18 @@ class Ask:
     #: person ("I agree that my headset and everything on it is erased."). Empty: the app words it.
     consent: str = ""
 
+    def every_field(self) -> tuple[Field, ...]:
+        """Return its fields and its options' fields, in order: every name its answer may hold."""
+        return tuple(f for top in self.fields for f in (top, *(s for o in top.options for s in o.fields)))
+
+    def needed(self, values: dict[str, str]) -> list[Field]:
+        """Return the fields @p values leave empty that it needs: its own, and the chosen options'."""
+        found = [f for f in self.fields if not (f.optional or f.choice or f.options)]
+        for top in self.fields:
+            chosen = next((o for o in top.options if o.value == top.picked(values.get(top.name, ""))), None)
+            found += [f for f in (chosen.fields if chosen else ()) if not (f.optional or f.choice)]
+        return [f for f in found if not values.get(f.name, "").strip()]
+
     def event(self) -> dict:
         """Return the ask as its event."""
         if self.kind not in KINDS:
@@ -185,21 +226,7 @@ class Ask:
             "kind": self.kind,
             "title": self.title,
             "text": self.text,
-            "fields": [
-                {
-                    "name": f.name,
-                    "label": f.label,
-                    "secret": f.secret,
-                    "optional": f.optional or f.choice or bool(f.options),
-                    "setting": f.setting,
-                    "choice": f.choice,
-                    "options": [
-                        {"value": o.value, "label": o.label, "text": o.text, "available": o.available, "note": o.note}
-                        for o in f.options
-                    ],
-                }
-                for f in self.fields
-            ],
+            "fields": [f.event() for f in self.fields],
             "accept": self.accept or ("Done" if self.kind == "action" else "Continue"),
             "decline": self.decline,
             "consent": self.consent,
@@ -521,8 +548,13 @@ class TextUI:
                     self.out.flush()
                     values[item.name] = "1" if self.read("").strip().lower() in ("y", "yes") else ""
                     continue
-                if item.options:  # one of several, by its number
+                if item.options:  # one of several, by its number, then the chosen one's fields
                     values[item.name] = self.pick(item)
+                    chosen = next(o for o in item.options if o.value == values[item.name])
+                    for sub in chosen.fields:
+                        self.out.write(f"{sub.label}{' (optional)' if sub.optional else ''}: ")
+                        self.out.flush()
+                        values[sub.name] = (self.secret if sub.secret else self.read)("")
                     continue
                 self.out.write(f"{item.label}{' (optional)' if item.optional else ''}: ")
                 self.out.flush()
@@ -781,11 +813,11 @@ class Context:
                 msg = f"{ask.title}: declined"
                 raise Stopped(msg)
             raw = answer.get("values") if isinstance(answer.get("values"), dict) else {}
-            values = {f.name: str((raw or {}).get(f.name) or "") for f in ask.fields}
-            for item in ask.fields:
+            values = {f.name: str((raw or {}).get(f.name) or "") for f in ask.every_field()}
+            for item in ask.every_field():
                 if item.secret and values[item.name]:
                     self.engine.secrets.add(values[item.name])
-            missing = [f.label for f in ask.fields if not (f.optional or f.choice) and not values[f.name].strip()]
+            missing = [f.label for f in ask.needed(values)]
             self.engine.write_log(self.task, f"ask {ask.id}: accepted")
             if not missing:
                 return values

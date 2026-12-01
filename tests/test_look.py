@@ -77,6 +77,7 @@ class LookTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
+        (self.work / "id_ed25519").write_text("key", encoding="utf-8")  # this computer's key: the look logs in
 
     def at(self, answer: str = "", *, port: bool = True, on_bus: tuple[UsbMode, ...] = ()) -> look.Look:
         found = {ids(m) for m in on_bus}
@@ -140,6 +141,7 @@ class OrderTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.work = Path(temp.name)
+        (self.work / "id_ed25519").write_text("key", encoding="utf-8")  # this computer's key: the look logs in
         self.fakes = Fakes()
         # A fresh computer: no fetched tools; a fetch is recorded, never a download.
         patcher = mock.patch.object(tools, "CACHE", self.work / "tools-cache")
@@ -256,6 +258,38 @@ class OrderTests(unittest.TestCase):
                 ("Installed by", "This computer"),
             ),
         )
+
+    def test_a_system_another_computer_installed_that_the_owners_key_reaches_offers_check_and_restore(self):
+        self.fakes.port = True
+        own = self.work / "own_key"
+        own.write_text("private", encoding="utf-8")
+        self.look.settings.ssh_private_key = str(own)
+        self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\n"  # no record of this computer's
+        found = self.found()
+        self.assertEqual((found.workflows, found.note), (("check", "restore"), look.OTHER_COMPUTER))
+        self.assertIn(("Installed by", "Another computer"), found.facts)
+        self.assertEqual(self.fakes.ran[-1].count("-i"), 2)  # this computer's key, then the owner's
+        self.assertIn(str(own), self.fakes.ran[-1])
+
+    def test_a_refused_key_is_not_offered_again_for_a_while_and_no_key_means_no_login(self):
+        # Every refused login counts against this computer (sshd's per-source penalties): a look every few seconds
+        # would soon have the headset refuse every connection, a key that gets in among them.
+        self.fakes.port = True
+        self.fakes.answer = "root@192.0.2.1: Permission denied (publickey)."
+        self.assertEqual(self.found().note, look.NO_KEY)
+        self.assertEqual(self.found().note, look.NO_KEY)
+        self.assertEqual(len(self.fakes.ran), 1)  # the second look did not log in again
+        own = self.work / "own_key"
+        own.write_text("private", encoding="utf-8")
+        self.look.settings.ssh_private_key = str(own)  # other keys now: they are tried
+        self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\n"
+        self.assertEqual(self.found().note, look.OTHER_COMPUTER)
+        self.assertEqual(len(self.fakes.ran), 2)
+        self.assertFalse((self.work / look.REFUSED).exists())  # answered: nothing refused any more
+        (self.work / "id_ed25519").unlink()
+        self.look.settings.ssh_private_key = ""
+        self.assertEqual(self.found().note, look.NO_KEY)
+        self.assertEqual(len(self.fakes.ran), 2)  # no key at all: no login
 
     def test_the_installed_systems_flavour_is_shown_by_its_name(self):
         self.fakes.port = True

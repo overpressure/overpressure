@@ -229,6 +229,17 @@ class ServeTest(Base):
             self.assertEqual(localconfig.load(Example, environ={}).ssh_public_key, str(public))  # every headset's
         self.assertEqual(self.request("set_settings", ssh_public_key="")["result"]["ssh_public_key"], "")
 
+    def test_the_owners_private_key_is_kept_by_its_location(self):
+        private, public = self.root / "id", self.root / "id.pub"
+        private.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
+        public.write_text("ssh-ed25519 AAAA me@pc\n", encoding="utf-8")
+        self.assertIn("public half", self.request("set_settings", ssh_private_key=str(public))["error"])
+        self.assertIn("error", self.request("set_settings", ssh_private_key=str(self.root / "none")))
+        found = self.request("set_settings", ssh_private_key=str(private))["result"]
+        self.assertEqual(found["ssh_private_key"], str(private))
+        self.assertEqual(self.request("settings")["result"]["ssh_private_key"], str(private))
+        self.assertEqual(self.request("set_settings", ssh_private_key="")["result"]["ssh_private_key"], "")
+
     def test_the_wifi_is_kept_protected_and_never_sent_back(self):
         found = self.request("set_settings", wifi_ssid=" Home ", wifi_password=SECRET)["result"]
         self.assertEqual((found["wifi_ssid"], found["wifi_saved"]), ("Home", True))

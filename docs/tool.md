@@ -120,7 +120,7 @@ cannot move now (in use) is found where it is. A development checkout's files st
 | --- | --- | --- |
 | The defaults | the code: fixed places, the fetched tools, pinned hashes | nobody |
 | The records | `out/records.json`, by key (`PICO4_ADB_SERIAL`): the serials, a backup imported elsewhere | the installer (`ctx.set_setting`), a backup's import |
-| The owner's settings | `settings.json`: the appearance, the disclaimer on every start, the owner's own SSH key (any headset's), the Wi-Fi the installs set up (its name; its password protected: encrypted for this user with Windows' DPAPI, elsewhere the file is its owner's alone, `overpressure/keep.py`) | the app's *Settings* page, and the ready page's *Keep this Wi-Fi* |
+| The owner's settings | `settings.json`: the appearance, the disclaimer on every start, the owner's own SSH key (any headset's) and where its private half is (its location only: the file is never read or copied; it reaches a headset another computer installed), the Wi-Fi the installs set up (its name; its password protected: encrypted for this user with Windows' DPAPI, elsewhere the file is its owner's alone, `overpressure/keep.py`) | the app's *Settings* page, and the ready page's *Keep this Wi-Fi* |
 | A developer's overrides | `.env` in a checkout (`KEY=VALUE` lines; `.env.example`), then the environment | the developer, by hand |
 
 Nothing writes a `.env`. A `.env` an earlier overpressure left in a release's or the app's folder is migrated
@@ -314,7 +314,8 @@ settings; the window's title bar names overpressure.
 - **Advanced mode:** the steps by group (a drop-down in a narrow window), a step's parameters with *Browse…*, its
   command line with *Copy*, *Run* (a step that writes asks first) or *Stop*, its output; the dependency checks.
 - **Settings** (the gear's menu): the appearance, the disclaimer on every start, the owner's own SSH key
-  (*Choose…*, *Remove*; a file that is no public key is refused), the Wi-Fi for the headsets (*Keep*, *Forget*;
+  (*Choose…*, *Remove*; a file that is no public key is refused) and its private key's location (*Choose…*,
+  *Remove*; a `.pub` file is refused), the Wi-Fi for the headsets (*Keep*, *Forget*;
   the password is never shown again) and the data folder (*Open*), each kept at once ([Settings](#settings)).
 
 What must not be left half-way runs in a dialog that cannot be closed while it runs (no close button, Escape does
@@ -433,6 +434,14 @@ overpressure backup compact           # the backup's zero runs given back to the
 ([overpressure/install.py](../overpressure/install.py) is the engine, a headset's own module the plan, the PICO 4's
 `tooling/installer/install.py`). A headset without one has no installer (exit status 2). The engine is standard library only.
 
+- **A headset another computer installed.** Its recovery takes that computer's key alone, and its installed
+  system that computer's and the owner's own. The look offers Check and Restore when the owner's private key
+  (Settings) gets in, else Restore alone. The restore then writes the whole backup in EDL mode: the owner's key
+  restarts the headset into it, or the owner does by hand (the restore's question *How should the restore reach
+  the headset?*, `roles.reach_ask`, whose chosen key goes into Settings by its location).
+  Every refused login counts against this computer on the headset (OpenSSH's per-source penalties: 5 s each, up to
+  10 min without any connection): the look offers keys it was refused again only after 10 minutes or once they
+  change, and tries none when this computer has no key file at all.
 - **Flavours.** The install asks which system the headset gets when the headset offers more than one
   ([flavours](adding-a-headset.md#flavours)): SteamOS by default, later overpressure OS. An upgrade builds the one
   installed; another one means installing again.
@@ -544,7 +553,7 @@ the state `OVERPRESSURE_DEMO_STATE` names (`maker` by default; `overpressure`, `
 | Request | Fields | Answer |
 | --- | --- | --- |
 | `hello` | | `protocol` (major.minor; an app refuses a newer major), `version`, `platform`, `demo`, `first_setup` (the first setup follows the disclaimer), `disclaimer` {`title`, `text`, `accept`, `due`, `accepted`} |
-| `settings`, `set_settings` | `appearance`: `system`, `light` or `dark`; `disclaimer_every_start`; `ssh_public_key` (a public key file, or empty; anything else is refused); `ssh_public_key_line` (a pasted key, kept as `out/owner-key.pub`); `wifi_ssid`; `wifi_password` (kept protected, "" forgets it) | the settings, kept in `settings.json`, with `wifi_saved` (never the password), `disclaimer_seen` (`out/app.json`) and `folder` (the data folder) |
+| `settings`, `set_settings` | `appearance`: `system`, `light` or `dark`; `disclaimer_every_start`; `ssh_public_key` (a public key file, or empty; anything else is refused); `ssh_public_key_line` (a pasted key, kept as `out/owner-key.pub`); `ssh_private_key` (where the owner's private key file is, or empty; a `.pub` file or none is refused; the file is never read); `wifi_ssid`; `wifi_password` (kept protected, "" forgets it) | the settings, kept in `settings.json`, with `wifi_saved` (never the password), `disclaimer_seen` (`out/app.json`) and `folder` (the data folder) |
 | `open_folder` | | {}; the data folder in the system's file manager (the demo: nothing) |
 | `accept_disclaimer` | `every_start` | the settings; the disclaimer is accepted for the server and every program it starts. Unticked, it is due again with a new overpressure |
 | `headsets` | | `headsets` [{`codename`, `name`, `soc`, `year`, `repository`, `development` (no release yet), `downloaded`, `checkout`, `channel`, `branch` (a preview's), `pinned`, `refused`, `has_steps`, `assesses` (it looks at itself on USB), `workflows` [{`key`, `title`, `summary`, `erases`, `changes`, `problem` (why it cannot run now, or empty)}]}]: the catalogue's, those in development and those in `devices/` |

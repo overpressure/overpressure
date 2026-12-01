@@ -64,5 +64,23 @@ class FlavourAskTests(unittest.TestCase):
         self.assertEqual(answer, {"accepted": True, "values": {install.FLAVOUR: "steamos"}})
 
 
+class OptionFieldsTests(unittest.TestCase):
+    def test_the_terminal_asks_the_chosen_options_own_fields(self):
+        key = install.Field("file", "Key file", path=True)
+        options = (
+            install.Option("a", "With a key", fields=(key,)),
+            install.Option("b", "By hand"),
+        )
+        ask = install.Ask("way", "form", "Way", "How.", fields=(install.Field("way", "Way", options=options),))
+        typed = iter(["1", "C:/keys/id"])
+        answer = install.TextUI(out=io.StringIO(), read=lambda _prompt: next(typed)).answer(ask)
+        self.assertEqual(answer, {"accepted": True, "values": {"way": "a", "file": "C:/keys/id"}})
+        typed = iter(["2"])
+        answer = install.TextUI(out=io.StringIO(), read=lambda _prompt: next(typed)).answer(ask)
+        self.assertEqual(answer, {"accepted": True, "values": {"way": "b"}})
+        self.assertEqual([f.name for f in ask.needed({"way": "a"})], ["file"])
+        self.assertEqual(ask.event()["fields"][0]["options"][0]["fields"][0]["path"], True)
+
+
 if __name__ == "__main__":
     unittest.main()

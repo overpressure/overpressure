@@ -39,6 +39,8 @@ PORT_SECONDS = 1.5
 #: key, comes before it or alone): its first process (systemd: the installed system), whether it was started from
 #: recovery (overpressure's recovery), its battery, and the installed image's commit and flavour.
 ANSWERED = "overpressure-look"
+#: What ssh says when the system refuses every key offered.
+DENIED = "Permission denied"
 OWN_SYSTEM = (
     f"echo {ANSWERED}; cat /proc/1/comm; grep -qw {PART_MARK}recovery /proc/cmdline && echo recovery || echo boot; "
     "cat /sys/class/power_supply/battery/capacity; grep -h '^commit=' /usr/share/*/version 2>/dev/null | head -n 1; "
@@ -48,10 +50,21 @@ OWN_SYSTEM = (
 BUILT = "commit="
 #: The installed image's flavour (headset.Flavour's key); an image built before flavours has none and is SteamOS.
 FLAVOUR = "flavour="
+#: The keys our system last refused (look.Look.own_system), in the work folder, and for how long the look does not
+#: offer them again: each refused login counts against this computer (OpenSSH's PerSourcePenalties: 5 s each,
+#: enforced from 15 s, up to 10 min), and a look every few seconds would soon have it refuse every connection, a key
+#: that gets in among them.
+REFUSED = "look_refused"
+REFUSED_SECONDS = 600
 NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; if it stays so, restart it."
 #: A headset on USB on a computer without adb, whose download failed: the reason follows.
 NO_TOOLS = "The headset is on USB, but this computer has no adb to talk to it yet, and its download failed: "
-NO_KEY = "This computer did not install the system on it and has no key for it."
+NO_KEY = (
+    "This computer did not install the system on it and has no key for it. Restore to stock reaches it with your "
+    "own SSH private key or over EDL mode by hand; or import the backup from the computer that installed it."
+)
+#: A headset another computer installed, which the owner's own key (Settings) reaches: no upgrade from here.
+OTHER_COMPUTER = "Another computer installed it; your own SSH key (Settings) reaches it."
 EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."
 
 
@@ -163,16 +176,17 @@ class Look:
             self._listed = self.listing()
         return self._listed.count(ids)
 
-    def own_system(self) -> Found | None:
-        """Return our own system when it answers on the USB network: installed, or overpressure's recovery."""
-        if not (self.port_open or port_open)(self.host, 22, PORT_SECONDS):
-            return None
-        release = install.installed_release(self.codename, self.out)
-        ours = (self.work / INSTALLED).is_file()  # what the upgrade and the check need (Headset.workflow_problem)
-        version = "" if not release or release == "development checkout" else release.split()[0]
-        argv = ssh.argv(
-            self.settings.ssh, self.work / "id_ed25519", self.work / "look_known_hosts", f"root@{self.host}", OWN_SYSTEM
-        )
+    def keys(self) -> list[Path]:
+        """Return the keys the look offers: this computer's, then the owner's own private key Settings names."""
+        own = self.settings.path("ssh_private_key") if self.settings.ssh_private_key else None
+        return [self.work / "id_ed25519", *([own] if own is not None and own.is_file() else [])]
+
+    def answer(self, keys: list[Path]) -> list[str]:
+        """Return our system's answer to OWN_SYSTEM over @p keys, after its ANSWERED line; [] for none.
+
+        A refusal of the keys is recorded (REFUSED), so that the next looks do not offer them again for a while.
+        """
+        argv = ssh.argv(self.settings.ssh, keys, self.work / "look_known_hosts", f"root@{self.host}", OWN_SYSTEM)
         (self.work / "look_known_hosts").unlink(missing_ok=True)  # overpressure's recovery makes new keys each boot
         try:
             output = [line.strip() for line in self.runner(argv, 10, check=False).splitlines()]
@@ -180,6 +194,33 @@ class Look:
             output = []
         lines = output[output.index(ANSWERED) + 1 :] if ANSWERED in output else []
         if len(lines) < 2 or lines[1] not in ("boot", "recovery"):  # noqa: PLR2004  # its first process, where it started
+            if any(DENIED in line for line in output):  # the keys refused: not the link
+                self.work.mkdir(parents=True, exist_ok=True)
+                (self.work / REFUSED).write_text("\n".join(map(str, keys)) + "\n", encoding="utf-8")
+            return []
+        (self.work / REFUSED).unlink(missing_ok=True)
+        return lines
+
+    def refused_lately(self, keys: list[Path]) -> bool:
+        """Tell whether our system refused these very @p keys within REFUSED_SECONDS (the work folder's REFUSED)."""
+        marker = self.work / REFUSED
+        try:
+            same = marker.read_text(encoding="utf-8").split("\n")[:-1] == [str(key) for key in keys]
+            return same and time.time() - marker.stat().st_mtime < REFUSED_SECONDS
+        except OSError:
+            return False
+
+    def own_system(self) -> Found | None:
+        """Return our own system when it answers on the USB network: installed, or overpressure's recovery."""
+        if not (self.port_open or port_open)(self.host, 22, PORT_SECONDS):
+            return None
+        release = install.installed_release(self.codename, self.out)
+        ours = (self.work / INSTALLED).is_file()  # what the upgrade and the check need (Headset.workflow_problem)
+        version = "" if not release or release == "development checkout" else release.split()[0]
+        keys = self.keys()
+        # No key to offer, or the same ones refused a moment ago: no login that fails again.
+        lines = self.answer(keys) if any(key.is_file() for key in keys) and not self.refused_lately(keys) else []
+        if not lines:
             return Found(headsets.OVERPRESSURE, "overpressure", version, workflows=("restore",), note=NO_KEY)
         facts = []
         if lines[2:3] and lines[2].isdigit():
@@ -197,6 +238,10 @@ class Look:
             version = f"{version} {built[:7]}"  # a branch's install: its commit, as the support's shows it
         if ours:
             facts.append(("Installed by", "This computer"))
+        elif keys[1:] and lines[0] == "systemd" and lines[1] == "boot":  # the owner's own key got in
+            facts.append(("Installed by", "Another computer"))
+            workflows = ("check", "restore")
+            return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows, OTHER_COMPUTER)
         return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows)
 
     def adb_rows(self, adb: str) -> dict[str, str]:

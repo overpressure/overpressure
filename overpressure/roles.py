@@ -15,16 +15,16 @@ import datetime as dt
 import json
 import sys
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from . import REPO, android, doctor, install, process, qualcomm, runner, ssh, tools, usbaccess, wifi
 from . import backup as backups
-from .install import Ask, Context, Failed, Task, replug_until
+from .install import Ask, Context, Failed, Field, Option, Task, replug_until
 from .process import until
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from .doctor import Check
     from .headset import Headset, Step
@@ -73,6 +73,9 @@ def part_task(part: str) -> str:
 STOCK_RAN = "pico-os"
 STOCK_STUCK = "pico-os-stuck"
 EDL_ONLY = "edl"
+#: How the restore reaches a headset another computer installed (reach_ask): its id and field, its choices, and the
+#: field of the owner's private key.
+REACH, REACH_KEY, REACH_EDL, REACH_KEY_FILE = "reach", "key", "edl", "private_key"
 BOOTLOADER_WRITTEN = "written"
 #: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
 OWNER_KEY = "owner-key.pub"
@@ -94,6 +97,38 @@ def newer(output: Path, *inputs: Path) -> bool:
         return False
     files = [f for p in inputs for f in ([p] if p.is_file() else p.rglob("*") if p.is_dir() else []) if f.is_file()]
     return all(output.stat().st_mtime >= f.stat().st_mtime for f in files)
+
+
+def reach_ask() -> Ask:
+    """Return the restore's question how it reaches a headset another computer installed: a key, or by hand."""
+    key = Field(REACH_KEY_FILE, "Private key", setting="ssh_private_key", path=True)
+    return Ask(
+        REACH,
+        "form",
+        "How should the restore reach the headset?",
+        "This computer did not install the system on it and has no key for it. The restore writes your backup in "
+        "EDL mode, which the headset reaches with your own SSH key, or by hand.",
+        fields=(
+            Field(
+                REACH,
+                "Way in",
+                options=(
+                    Option(
+                        REACH_KEY,
+                        "With my SSH private key",
+                        "The key whose public half the install added. The headset goes into EDL mode by itself; "
+                        "Settings keeps where the key is, never the key.",
+                        fields=(key,),
+                    ),
+                    Option(
+                        REACH_EDL,
+                        "Over EDL mode by hand",
+                        "You put the headset into EDL mode with its buttons when the restore asks: no key needed.",
+                    ),
+                ),
+            ),
+        ),
+    )
 
 
 class Roles[S: DeviceSettings]:
@@ -584,8 +619,9 @@ class Roles[S: DeviceSettings]:
         A headset that runs the stock system already has its stock system: the restore's writes are skipped
         (STOCK_RAN). One whose install stopped before overpressure's recovery still has the stock system's: only the
         stock bootloader goes back. One in EDL mode otherwise, where no bootloader starts any more, gets the whole
-        backup over EDL (EDL_ONLY). Any other is taken to carry the installed system, also where another
-        computer installed it.
+        backup over EDL (EDL_ONLY), and so does one whose own system takes no key of this computer's: another
+        computer installed it, and it goes into EDL mode first (reach_in_edl). Any other is taken to carry the
+        installed system.
         """
         if self.RESTORE_PLUG_IN is not None:
             ctx.ask(self.RESTORE_PLUG_IN)
@@ -601,12 +637,44 @@ class Roles[S: DeviceSettings]:
             if stuck:
                 ctx.note(self.STUCK)
             return
+        dev = self.client(ctx)
+        if self.edl_count() != 1 and dev.refuses_this_computer():  # another computer installed it
+            self.reach_in_edl(ctx, dev)
         if self.edl_count() == 1:
             ctx.note(self.EDL_RESTORE)
             ctx.remember(EDL_ONLY)
             return
         ctx.remember("")
-        self.client(ctx).recovery()
+        dev.recovery()
+
+    def reach_in_edl(self, ctx: Context, dev: Recovery) -> None:
+        """Bring a headset another computer installed into EDL mode, for the whole backup over EDL.
+
+        Its recovery takes that computer's key alone, so the restore writes in EDL mode. The owner's own private
+        key, which Settings names or the owner gives now (reach_ask, kept in Settings by its location), reaches
+        its installed system, which restarts into EDL mode by itself; without one, or when it does not get in,
+        the owner puts the headset into EDL mode by hand.
+        """
+        settings = ctx.settings(self.settings_class)
+        if not (settings.ssh_private_key and dev.answers()):
+            values = ctx.ask(reach_ask())
+            if values.get(REACH) != REACH_KEY:
+                self.edl_by_hand(ctx)
+                return
+            path = values.get(REACH_KEY_FILE, "").strip()
+            problem = ssh.private_key_problem(Path(path))
+            if problem:
+                ctx.note(f"{problem}: EDL mode by hand, then.", "warning")
+                self.edl_by_hand(ctx)
+                return
+            ctx.set_setting(settings.key("ssh_private_key"), path)
+            dev = self.client(ctx)  # with the key now
+            if not dev.answers():
+                ctx.note("Your SSH key does not reach the headset either: EDL mode by hand, then.", "warning")
+                self.edl_by_hand(ctx)
+                return
+        ctx.note("Your own SSH key reaches the headset: it restarts into EDL mode by itself.")
+        dev.to_edl()
 
     def back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool:
         """Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.

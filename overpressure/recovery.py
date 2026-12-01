@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tarfile
@@ -61,6 +62,10 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
+#: The port the headset's own systems take SSH on.
+SSH_PORT = 22
+#: What ssh -v says of the key the headset took (refuses_this_computer).
+ACCEPTED_KEY = "Server accepts key:"
 #: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 REACHED = "reachable"
 REACH_SECONDS = 60.0
@@ -503,9 +508,43 @@ class Recovery[S: DeviceSettings](Modes[S]):
         last one (recovery-watch), so it ends abandoned sessions, not ones in use.
         """
         command = f"{{ cut -d. -f1 /proc/uptime > {contract.CONTACT}; }} 2>/dev/null; {command}"
-        return ssh.argv(
-            self.s.ssh, self.work / "id_ed25519", self.work / "known_hosts", f"root@{self.profile.host}", command
-        )
+        return ssh.argv(self.s.ssh, self.ssh_keys(), self.work / "known_hosts", f"root@{self.profile.host}", command)
+
+    def ssh_keys(self) -> list[Path]:
+        """Return the keys SSH offers: this computer's, then the owner's own private key that Settings names.
+
+        The owner's key reaches the installed system of a headset another computer installed, where the owner's
+        public key was enrolled; its recovery takes only the installing computer's key (refuses_this_computer).
+        """
+        own = self.s.path("ssh_private_key") if self.s.ssh_private_key else None
+        return [self.work / "id_ed25519", *([own] if own is not None and own.is_file() else [])]
+
+    def refuses_this_computer(self) -> bool:
+        """Tell whether the headset's own system answers on its link but takes no key of this computer's.
+
+        Then another computer installed it and built its recovery, which takes that computer's key alone: the
+        restore reaches it in EDL mode instead (roles.Roles.restore_start_recovery). One login offers every key
+        (ssh_keys) and ssh's own report names the key the headset took: a login that fails on purpose would count
+        against this computer (OpenSSH's PerSourcePenalties), which then refuses the next connections for a while.
+        """
+        try:
+            with socket.create_connection((self.profile.host, SSH_PORT), timeout=2):
+                pass
+        except OSError:
+            return False  # nothing of ours answers there: fastboot, EDL, the stock system or nothing
+        keys = [key for key in self.ssh_keys() if key.is_file()]
+        if not keys:
+            return True  # no key to offer: it takes none of this computer's, and a login would only count against it
+        (self.work / "known_hosts").unlink(missing_ok=True)  # each system has its own host key
+        target = f"root@{self.profile.host}"
+        argv = ssh.argv(self.s.ssh, keys, self.work / "known_hosts", target, f"echo {REACHED}")
+        try:
+            output = self.run([argv[0], "-v", *argv[1:]], 15, check=False)
+        except subprocess.TimeoutExpired:
+            return False
+        # Windows' OpenSSH writes the path's backslashes doubled.
+        taken = [line.replace("\\\\", "\\") for line in output.splitlines() if ACCEPTED_KEY in line]
+        return not any(str(self.work / "id_ed25519") in line for line in taken)
 
     def ssh(
         self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True

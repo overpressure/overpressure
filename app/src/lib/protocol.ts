@@ -35,6 +35,9 @@ export interface Settings {
   disclaimer_seen: string;
   /** The owner's own public key (.pub), enrolled on the installed system besides this computer's; "" for none. */
   ssh_public_key: string;
+  /** Where the owner's own private key is (its location only, never the key): it reaches a headset another
+   *  computer installed; "" for none. */
+  ssh_private_key: string;
   /** The Wi-Fi the owner keeps for their headsets: its name, and whether its password is kept (never sent). */
   wifi_ssid: string;
   wifi_saved: boolean;
@@ -247,6 +250,8 @@ export interface AskField {
   saved?: boolean;
   /** A yes or no, a checkbox: "1" ticked, "" not (always optional). */
   choice?: boolean;
+  /** A file's location, typed or chosen with a file dialog (never the file's content). */
+  path?: boolean;
   /** One of these, shown as cards: its answer is the chosen one's value, the first available one at first. */
   options?: AskOption[];
 }
@@ -260,6 +265,8 @@ export interface AskOption {
   /** It may be chosen; one that may not is shown with its note. */
   available: boolean;
   note: string;
+  /** Fields shown while it is chosen; their answers join the form's, needed only while it is chosen. */
+  fields?: AskField[];
 }
 
 /** A run's event: install --json's events with the run's id, then exited. */

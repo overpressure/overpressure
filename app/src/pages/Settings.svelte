@@ -47,6 +47,14 @@
     if (path) await change({ ssh_public_key: path });
   }
 
+  async function choosePrivateKey(): Promise<void> {
+    const path = await pickPath({
+      title: "Your private SSH key",
+      suggested: settings.ssh_private_key || undefined,
+    });
+    if (path) await change({ ssh_private_key: path });
+  }
+
   async function openFolder(): Promise<void> {
     try {
       await app.engine.request("open_folder");
@@ -113,6 +121,25 @@
             <button class="btn ghost" onclick={() => change({ ssh_public_key: "" })}>Remove</button>
           {/if}
           <button class="btn secondary" onclick={chooseKey}>Choose…</button>
+        </div>
+      </div>
+    </div>
+    <div class="row column">
+      <div class="what">
+        <span class="name">Your private SSH key</span>
+        <span class="help"
+          >Where the private half of your own key is, for a headset another computer installed: your key gets
+          into its system, so it can be checked and restored from here. Only its location is kept; the key never
+          leaves its file.</span
+        >
+      </div>
+      <div class="value">
+        <code class:none={!settings.ssh_private_key}>{settings.ssh_private_key || "None"}</code>
+        <div class="buttons">
+          {#if settings.ssh_private_key}
+            <button class="btn ghost" onclick={() => change({ ssh_private_key: "" })}>Remove</button>
+          {/if}
+          <button class="btn secondary" onclick={choosePrivateKey}>Choose…</button>
         </div>
       </div>
     </div>

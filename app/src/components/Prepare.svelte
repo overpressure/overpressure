@@ -24,6 +24,7 @@
   import { untrack } from "svelte";
   import type { Answers, AskField, KeptBackup, Question } from "../lib/protocol";
   import Icon, { type IconName } from "./Icon.svelte";
+  import { pickPath } from "../lib/bridge";
 
 
   interface Props {
@@ -92,7 +93,7 @@
   let values = $state<Record<string, Record<string, string>>>(
     untrack(() =>
       Object.fromEntries(
-        questions.map((q) => [q.id, Object.fromEntries(q.fields.map((f) => [f.name, f.value || firstOption(f)]))]),
+        questions.map((q) => [q.id, Object.fromEntries(everyField(q).map((f) => [f.name, f.value || firstOption(f)]))]),
       ),
     ),
   );
@@ -100,6 +101,25 @@
   const step = $derived(steps[Math.min(index, steps.length - 1)]!);
   const q = $derived(step.kind === "question" ? step.q : undefined);
   const own = $derived(q ? (values[q.id] ?? {}) : {});
+
+  /** A question's fields and its options' own fields: every name its answer holds. */
+  function everyField(each: Question): AskField[] {
+    return each.fields.flatMap((f) => [f, ...(f.options ?? []).flatMap((o) => o.fields ?? [])]);
+  }
+
+  /** The fields a question shows now: its own, and the chosen option's under it. */
+  function shownFields(each: Question): AskField[] {
+    return each.fields.flatMap((f) => [
+      f,
+      ...((f.options ?? []).find((o) => o.value === values[each.id]?.[f.name])?.fields ?? []),
+    ]);
+  }
+
+  /** Choose a file for a path field: the system's file dialog. */
+  async function browse(each: Question, f: AskField): Promise<void> {
+    const path = await pickPath({ title: f.label, suggested: values[each.id]?.[f.name] || undefined });
+    if (path) values[each.id]![f.name] = path;
+  }
 
   /** A field of options: the first that may be chosen, its answer until the owner chooses another; "" for others. */
   function firstOption(f: AskField): string {
@@ -117,7 +137,7 @@
   /** What is wrong with this form's answer, in words; "" when it can go. */
   const wrong = $derived.by((): string => {
     if (!q || q.kind !== "form") return "";
-    for (const f of q.fields) {
+    for (const f of shownFields(q)) {
       if (!f.optional && !f.choice && !(own[f.name] ?? "").trim() && !fromSettings(f) && !f.saved)
         return `${f.label} is needed.`;
     }
@@ -172,7 +192,7 @@
       return each.fields.map((f) => `${f.label}: ${values[each.id]?.[f.name] ? "yes" : "no"}`).join(" · ");
     if (empty(each)) return "Skipped";
     const words: string[] = [];
-    for (const f of each.fields) {
+    for (const f of shownFields(each)) {
       const value = (values[each.id]?.[f.name] ?? "").trim();
       if (f.secret) {
         if (value || f.saved) words.push(`${f.label.toLowerCase()} ${value ? "given" : "kept"}`);
@@ -187,7 +207,7 @@
     const found: Answers = {};
     for (const each of questions) {
       const given: Record<string, string | null> = {};
-      for (const f of each.fields) {
+      for (const f of everyField(each)) {
         const value = values[each.id]?.[f.name] ?? "";
         // A kept key, or a kept password left empty: the start fills it in from Settings.
         given[f.name] = fromSettings(f) || (f.secret && f.saved && !value) ? null : value;
@@ -252,6 +272,19 @@
                       >{#if o.text}<small>{o.text}</small>{/if}</span
                     >
                   </label>
+                  {#if values[q.id]![f.name] === o.value}
+                    {#each o.fields ?? [] as s (s.name)}
+                      <label class="field sub"
+                        ><span>{s.label}{s.optional ? " (optional)" : ""}</span>
+                        <span class="pick">
+                          <input type="text" autocomplete="off" bind:value={values[q.id]![s.name]} />
+                          {#if s.path}
+                            <button type="button" class="btn secondary" onclick={() => browse(q!, s)}>Browse…</button>
+                          {/if}
+                        </span></label
+                      >
+                    {/each}
+                  {/if}
                 {/each}
               </div>
             {:else if f.choice}
@@ -581,6 +614,20 @@
   .choice.off {
     cursor: default;
     opacity: 0.65;
+  }
+
+  .field.sub {
+    margin: -2px 0 2px 37px;
+  }
+
+  .pick {
+    display: flex;
+    gap: 8px;
+  }
+
+  .pick input {
+    flex: 1;
+    min-width: 0;
   }
 
   .choice .note {

@@ -47,7 +47,7 @@ RECORDS = Path("out") / "records.json"
 #: The owner's settings (the app's Settings page), in the root.
 OWNER_FILE = Path("settings.json")
 #: The settings the owner sets, by name: the same for every headset (their keys any headset's).
-OWNER = ("ssh_public_key",)
+OWNER = ("ssh_public_key", "ssh_private_key")
 #: Where a program or a private file comes from: a developer's override only, never recorded.
 DEVELOPER = (
     "platform_tools",
@@ -136,6 +136,9 @@ class DeviceSettings(Settings):
     edl: str = ""  #: empty: the fetched edl-ng (overpressure tools)
     ncm_python: str = ""  #: empty: this Python on Windows, which has pyusb and libusb-package
     ssh_public_key: str = ""  #: the owner's own public key file, enrolled besides this PC's key
+    #: The owner's own private key file, by its location only (never read or copied): it reaches the installed
+    #: system of a headset another computer installed, where the owner's public key was enrolled.
+    ssh_private_key: str = ""
 
     def edl_program(self) -> Path:
         """Return the edl setting when set, else the fetched edl-ng, else edl-ng on PATH."""
