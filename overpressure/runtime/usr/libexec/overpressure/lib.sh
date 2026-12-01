@@ -21,6 +21,8 @@ OP_USB_MANUFACTURER=overpressure
 OP_USB_PRODUCT="overpressure Linux"
 OP_REBOOT=reboot
 OP_PROBE=overpressure-probe
+# The headset's screen program for the recovery menu (overpressure-init's recovery-ui): none, no menu.
+OP_UI=
 # The installed system's data partition: its name, its file system label, the marker of its first boot (preinit).
 OP_DATA_PART=userdata
 OP_DATA_LABEL=overpressure-data

@@ -1,0 +1,95 @@
+#!/bin/sh
+# SPDX-License-Identifier: Unlicense
+# The recovery menu's decisions (recovery-menu.sh), the factory reset's selective wipe (data-reset.sh) and the menu's
+# idle rule (recovery-policy.sh), without a headset.
+set -eu
+cd "$(dirname "$0")/.."
+. overpressure/runtime/usr/libexec/overpressure/recovery-menu.sh
+. overpressure/runtime/usr/libexec/overpressure/data-reset.sh
+. overpressure/runtime/usr/libexec/overpressure/recovery-policy.sh
+checks=0
+check() { checks=$((checks + 1)); }
+
+# The menu's items; Apply update only with a staged update.
+[ "$(menu_items menu 0 | cut -d'|' -f1 | tr '\n' ' ')" = "reboot bootloader apply wipe poweroff " ]; check
+[ "$(menu_items menu 0 | grep '^apply|')" = "apply|off|Apply update" ]; check
+[ "$(menu_items menu 1 | grep '^apply|')" = "apply|item|Apply update" ]; check
+# Each screen starts on its first item; the wipe's confirmation on No.
+[ "$(menu_first menu 0)" = reboot ]; check
+[ "$(menu_first confirm-wipe 0)" = no ]; check
+[ -z "$(menu_first connected 0)" ]; check
+# The keys move and stop at the ends, past what cannot be selected.
+[ "$(menu_move menu 0 reboot down)" = bootloader ]; check
+[ "$(menu_move menu 0 bootloader down)" = wipe ]; check
+[ "$(menu_move menu 1 bootloader down)" = apply ]; check
+[ "$(menu_move menu 0 wipe up)" = bootloader ]; check
+[ "$(menu_move menu 0 reboot up)" = reboot ]; check
+[ "$(menu_move menu 0 poweroff down)" = poweroff ]; check
+[ "$(menu_move confirm-wipe 0 no down)" = yes ]; check
+# What a press of power does.
+[ "$(menu_action menu reboot)" = reboot ]; check
+[ "$(menu_action menu bootloader)" = bootloader ]; check
+[ "$(menu_action menu poweroff)" = poweroff ]; check
+[ "$(menu_action menu wipe)" = "go confirm-wipe" ]; check
+[ "$(menu_action confirm-wipe no)" = "go menu" ]; check
+[ "$(menu_action confirm-wipe yes)" = wipe ]; check
+[ "$(menu_action failed menu)" = "go menu" ]; check
+[ "$(menu_action failed-retry retry)" = retry ]; check
+[ "$(menu_action done-wipe reboot)" = reboot ]; check
+[ "$(menu_action pc-done menu)" = "go menu" ]; check
+# Every screen that waits for nothing has a way back to the menu or out.
+for state in confirm-wipe failed failed-retry done pc-done done-wipe; do
+	menu_items "$state" 0 | grep -Eq '^(menu|no)\|item\|'; check
+done
+# The screen description the headset's program draws.
+screen=$(menu_screen menu reboot 0 "PICO 4" "PICO OS")
+[ "$(echo "$screen" | head -n 1)" = "title PICO 4 recovery" ]; check
+echo "$screen" | grep -qx "item reboot Reboot system now"; check
+echo "$screen" | grep -qx "off apply Apply update"; check
+echo "$screen" | grep -qx "selected reboot"; check
+menu_screen confirm-wipe no 0 "PICO 4" "PICO OS" | grep -qx "text The system, PICO OS's files and your SSH keys stay."; check
+menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -qx spinner; check
+[ -z "$(menu_screen connected "" 0 "PICO 4" "PICO OS" | grep '^selected')" ]; check
+menu_screen failed menu 0 "PICO 4" "PICO OS" "no partition userdata" | grep -qx "text no partition userdata"; check
+menu_screen installing "" 0 "PICO 4" "PICO OS" "" 40 | grep -qx "progress 40"; check
+
+# The idle rule: on battery after the idle time since the last key, never on the cable, never with 0.
+[ -z "$(menu_reason 599 0 1 600)" ]; check
+[ -n "$(menu_reason 600 0 1 600)" ]; check
+[ -z "$(menu_reason 900 400 1 600)" ]; check
+[ -z "$(menu_reason 9000 0 0 600)" ]; check
+[ -z "$(menu_reason 9000 0 1 0)" ]; check
+
+# The factory reset on a data partition's tree: the owner's data goes, the keep-list stays, the next start is a first.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+root=$tmp/data
+mkdir -p "$root/var/lib/pico4-stock/vendor" "$root/var/log" "$root/home/steamos/.steam" "$root/root/.ssh" \
+	"$root/etc/upper/overpressure" "$root/etc/upper/NetworkManager" "$root/etc/work" "$root/var/tmp/pico4-build"
+echo stock > "$root/var/lib/pico4-stock/vendor/file"
+echo game > "$root/home/steamos/.steam/game"
+echo key > "$root/root/.ssh/authorized_keys"
+echo other > "$root/root/.ssh/known_hosts"
+echo id > "$root/etc/upper/overpressure/install-id"
+echo wifi > "$root/etc/upper/NetworkManager/wifi"
+echo log > "$root/var/log/journal"
+touch "$root/.pico4-initialized" "$root/lost+found-marker"
+kept=$(data_reset "$root" "var/lib/pico4-stock root/.ssh/authorized_keys etc/upper/overpressure/install-id" \
+	"home var etc/upper root" .pico4-initialized)
+[ "$(echo "$kept" | wc -l)" = 3 ]; check
+[ "$(cat "$root/var/lib/pico4-stock/vendor/file")" = stock ]; check
+[ "$(cat "$root/root/.ssh/authorized_keys")" = key ]; check
+[ "$(cat "$root/etc/upper/overpressure/install-id")" = id ]; check
+[ ! -e "$root/home" ]; check
+[ ! -e "$root/root/.ssh/known_hosts" ]; check
+[ ! -e "$root/etc/upper/NetworkManager" ]; check
+[ ! -e "$root/var/log" ] && [ ! -e "$root/var/tmp" ]; check
+[ ! -e "$root/.pico4-initialized" ]; check
+[ -e "$root/lost+found-marker" ] && [ -d "$root/etc/work" ]; check
+[ ! -e "$root/.overpressure-reset" ]; check
+# A keep-list path that is not there is skipped.
+kept=$(data_reset "$root" "var/lib/nothing root/.ssh/authorized_keys" "home" .pico4-initialized)
+[ "$kept" = "kept root/.ssh/authorized_keys" ]; check
+# No data partition: nothing happens.
+! data_reset "$tmp/none" "root" "home" .marker 2>/dev/null; check
+echo "Recovery menu: $checks checks passed"

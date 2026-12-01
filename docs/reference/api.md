@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 2.0, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in headset interface 2.1, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
@@ -594,7 +594,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 0}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 1}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -1385,6 +1385,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `EDL_SECONDS = 90.0`: How long the headset has to show up in EDL mode after our system's restart into it, and why not.
 - `EDL_NOT_REACHED`
 - `LINK_RETRY_SECONDS = 60`: Seconds without an answer after a restart before the link gets what it needs once (link_retry).
+- `WRITER_WAIT_SECONDS = 3600`: How long a session waits for the headset's own writer, and how often it asks: the recovery menu's factory reset or update holds it (overpressure-install busy), and every write of the PC's would be refused meanwhile.
+- `WRITER_POLL_SECONDS = 10`
 - `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
 - `installed_flavour(work: Path) -> str`: Return the flavour this computer's last install into the headset's @p work folder built (INSTALLED).
 - class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems: what overpressure's runtime holds as its values.
@@ -1465,6 +1467,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `write_keys(self) -> None`: Write the enrolled keys and the install ID to the data partition (the installer keys).
   - `write_stock(self, want: str | None = None) -> None`: Write the stock system's files to the data partition (the installer's stock) unless it holds them already.
   - `connect(self, *, flashed: bool = True) -> str`: Log in to the running recovery; return the partition it started from, checked by readback.
+  - `wait_writer(self) -> None`: Return once the headset's own writer is free: the recovery menu's factory reset or update holds it.
   - `holds_dev_image(self) -> bool`: Tell whether recovery holds out/dev's current dev image, read back from the running recovery.
   - `check_battery(self) -> None`: Refuse partition writes on an almost empty battery that does not charge (power.headset_refusal).
   - `write_partition(self, name: str, image: Path, timeout: int, meter: progress.Meter | None = None) -> None`: Stream an image (the installed system's boot image) to its partition through overpressure's recovery.

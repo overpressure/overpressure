@@ -350,6 +350,28 @@ class RecoveryTests(HeadsetFixture):
 class LoginTests(HeadsetFixture):
     """The login to the running recovery, and the move into the installed system."""
 
+    def test_a_session_waits_while_the_headsets_menu_holds_the_writer(self):
+        answers = iter(["busy wipe-data", "busy wipe-data", "idle"])
+        fake = self.fake(PROVEN | {"cat /proc/cmdline": "console=x", "fake-install busy": lambda: next(answers)})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fake.connect()
+        self.assertEqual(sum("fake-install busy" in c for c in fake.commands), 3)
+        self.assertEqual(fake.clock.monotonic(), 2 * recovery.WRITER_POLL_SECONDS)
+        self.assertEqual(out.getvalue().count("the headset is busy (wipe-data)"), 1)  # said once
+
+    def test_a_recovery_without_the_menu_is_never_busy(self):
+        fake = self.fake(PROVEN | {"cat /proc/cmdline": "console=x", "fake-install busy": "usage: fake-install ..."})
+        with contextlib.redirect_stdout(io.StringIO()):
+            fake.connect()
+        self.assertEqual(fake.clock.monotonic(), 0)
+
+    def test_a_writer_that_stays_busy_ends_the_wait(self):
+        fake = self.fake({"fake-install busy": "busy wipe-data"})
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "stayed busy"):
+            fake.wait_writer()
+        self.assertGreaterEqual(fake.clock.monotonic(), recovery.WRITER_WAIT_SECONDS)
+
     def test_connect_reads_back_the_partition_that_started(self):
         fake = self.fake(
             PROVEN | {"cat /proc/cmdline": "console=x overpressure.part=recovery", "fake-install hash": "e" * 64}
@@ -734,7 +756,9 @@ class FlashTests(HeadsetFixture):
         steps = [
             c.split("; ")[-1].split(" --")[0]
             for c in fake.commands
-            if ("fake-install" in c and "fake-install hash" not in c) or " flash " in c or c == "authorize"
+            if ("fake-install" in c and "fake-install hash" not in c and "fake-install busy" not in c)
+            or " flash " in c
+            or c == "authorize"
         ]
         self.assertEqual(
             steps,
@@ -755,7 +779,7 @@ class FlashTests(HeadsetFixture):
         fake.commands.clear()
         fake.restore(only="data")
         self.assertNotIn("fastboot -s FB1 reboot recovery", fake.commands)
-        writes = [c.split("; ")[-1].split(" --")[0] for c in fake.commands if "fake-install" in c]
+        writes = [c.split("; ")[-1].split(" --")[0] for c in fake.commands if "fake-install" in c and "busy" not in c]
         self.assertEqual(
             writes,
             [
@@ -860,7 +884,8 @@ class InstallTests(HeadsetFixture):
         return [
             c
             for c in fake.commands
-            if ("fake-install" in c and "fake-install hash" not in c) or c.endswith("fake-reboot")
+            if ("fake-install" in c and "fake-install hash" not in c and "fake-install busy" not in c)
+            or c.endswith("fake-reboot")
         ]
 
     def test_install_writes_boot_and_super_formats_new_data_and_starts_it(self):
@@ -1051,7 +1076,7 @@ class InstallTests(HeadsetFixture):
         fake = self.install_setup(cmdline="console=x")
         with self.assertRaisesRegex(RuntimeError, "overpressure's recovery"):
             fake.install()
-        self.assertFalse(any("fake-install" in c for c in fake.commands))
+        self.assertFalse(self.writes(fake))
 
     def test_a_headset_build_without_the_internet_stops_before_any_write(self):
         fake = self.install_setup()

@@ -35,12 +35,20 @@
 #       the bootloader message in misc: "boot-recovery" keeps every boot in overpressure's
 #       recovery, as a bootloader's "fastboot reboot recovery" sets it; "normal" clears it (all zero),
 #       so the next boot starts boot's image
+#   overpressure-install wipe-data [--size BYTES]
+#       the factory reset: the owner's data on the data partition goes (OP_RESET_WIPE), what the headset needs to
+#       start on its own again stays (OP_RESET_KEEP: the stock system's files, the SSH keys, the install ID), and
+#       the next start is a first one; without --size, the partition as it is (the recovery menu's)
 #   overpressure-install hash NAME BYTES
 #       the SHA-256 of the partition's first BYTES (read-only: whether it holds an image)
+#   overpressure-install busy
+#       "idle", or "busy WHAT" while a writing command runs (read-only)
 #   overpressure-install status
 #
-# Each partition is made writable for its write only and read-only again afterwards.
+# Each partition is made writable for its write only and read-only again afterwards. One writing command runs at a
+# time: another one, from the PC or the recovery menu, ends at once with exit status 75 ("busy").
 . /usr/libexec/overpressure/lib.sh
+. /usr/libexec/overpressure/data-reset.sh
 set -o pipefail
 
 # The headset's values beyond lib.sh's (its /etc/overpressure/headset may name them).
@@ -51,11 +59,46 @@ OP_WRITE_PARTS=${OP_WRITE_PARTS:-boot super}
 OP_SYSTEM_PART=${OP_SYSTEM_PART:-super}
 OP_WIPE_PARTS=${OP_WIPE_PARTS:-userdata metadata}
 OP_MISC_PART=${OP_MISC_PART:-misc}
+# The factory reset (wipe-data): what stays on the data partition, and what goes (relative to its root).
+OP_RESET_KEEP=${OP_RESET_KEEP:-$OP_VENDOR_DIR root/.ssh/authorized_keys etc/upper/overpressure/install-id}
+OP_RESET_WIPE=${OP_RESET_WIPE:-home var etc/upper root}
 ME=${0##*/}
 
 STATE=$OP_RUN/install
 BCB_BYTES=2048 # Android's struct bootloader_message
 die() { log "install: $*"; echo "$ME: $*" >&2; exit 1; }
+
+# The writer's hold: a directory, not a lock on a file descriptor, which the build's own children (a lingering
+# gpg-agent) would keep. It names the command and its process; a hold whose process is gone is stale.
+WRITER=$OP_RUN/writer
+BUSY=75 # EX_TEMPFAIL: the PC waits and tries again
+# hold_writer WHAT: hold the writer for this command's whole run, released when it ends; refuse while another holds it.
+hold_writer() {
+	local pid
+	mkdir -p "$OP_RUN"
+	if ! mkdir "$WRITER" 2>/dev/null; then
+		pid=$(cat "$WRITER/pid" 2>/dev/null)
+		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+			echo "$ME: busy: $(cat "$WRITER/what" 2>/dev/null)" >&2
+			log "install: busy ($(cat "$WRITER/what" 2>/dev/null)), $1 refused"
+			exit $BUSY
+		fi
+		rm -rf "$WRITER"
+		mkdir "$WRITER" 2>/dev/null || { echo "$ME: busy" >&2; exit $BUSY; }
+	fi
+	echo $$ > "$WRITER/pid"
+	echo "$1" > "$WRITER/what"
+	trap 'rm -rf "$WRITER"' EXIT
+}
+busy() {
+	local pid
+	pid=$(cat "$WRITER/pid" 2>/dev/null)
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		echo "busy $(cat "$WRITER/what" 2>/dev/null)"
+	else
+		echo idle
+	fi
+}
 
 # one_of WORD LIST: whether WORD is one of the words of LIST.
 one_of() {
@@ -389,6 +432,29 @@ wipe() {
 	echo "wiped $name"
 }
 
+wipe_data() {
+	local size="" dev mnt=$STATE/data rc=0
+	[ "${1:-}" = --size ] && size=$2
+	if [ -n "$size" ]; then
+		dev=$(data_dev "$size")
+	else
+		dev=$(readlink -f "/dev/block/by-name/$OP_DATA_PART" 2>/dev/null)
+		[ -b "$dev" ] || die "no partition $OP_DATA_PART"
+		[ "$(ext_label "$dev")" = "$OP_DATA_LABEL" ] || die "$OP_DATA_PART holds no $OP_DATA_LABEL file system"
+	fi
+	mkdir -p "$STATE" "$mnt"
+	writable "$dev"
+	mount_data "$dev" "$mnt"
+	log "install: resetting the data on $OP_DATA_PART; keeping $OP_RESET_KEEP"
+	data_reset "$mnt" "$OP_RESET_KEEP" "$OP_RESET_WIPE" "$OP_DATA_MARKER" > "$STATE/reset.log" 2>&1 || rc=1
+	sync
+	umount "$mnt" || { umount -l "$mnt"; rc=1; }
+	readonly_again "$dev"
+	[ $rc = 0 ] || die "resetting the data on $OP_DATA_PART failed ($(tail -n 1 "$STATE/reset.log"))"
+	log "install: data reset on $OP_DATA_PART ($(grep -c '^kept ' "$STATE/reset.log") kept)"
+	echo "reset $OP_DATA_PART"
+}
+
 bootmode() {
 	local dev want got
 	dev=$(readlink -f "/dev/block/by-name/$OP_MISC_PART" 2>/dev/null)
@@ -432,6 +498,9 @@ status() {
 }
 
 case "${1:-}" in
+write | format-data | keys | stock | build | wipe | wipe-data | bootmode) hold_writer "$1" ;;
+esac
+case "${1:-}" in
 write) shift; write "$@" ;;
 format-data) shift; format_data "$@" ;;
 keys) shift; keys "$@" ;;
@@ -441,7 +510,9 @@ build) shift; build "$@" ;;
 build-file) shift; build_file "$@" ;;
 hash) hash "$2" "$3" ;;
 wipe) shift; wipe "$@" ;;
+wipe-data) shift; wipe_data "$@" ;;
 bootmode) bootmode "$2" ;;
+busy) busy ;;
 status) status ;;
-*) sed -n '3,42s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '3,49s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

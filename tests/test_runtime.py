@@ -104,6 +104,31 @@ class LibraryTests(unittest.TestCase):
         self.assertIn('"$OP_REBOOT" bootloader', text(LIB / "recovery-watch"))
         self.assertIn('"$OP_PROBE" --boot', text(RUNTIME / "init"))
 
+    def test_every_writing_command_holds_the_writer(self) -> None:
+        writer = text(RUNTIME / "usr/bin/overpressure-install")
+        held = re.search(r"^(.*)\) hold_writer \"\$1\" ;;$", writer, re.MULTILINE)
+        self.assertIsNotNone(held)
+        assert held is not None
+        commands = {word.strip() for word in held.group(1).split("|")}
+        self.assertEqual(commands, {"write", "format-data", "keys", "stock", "build", "wipe", "wipe-data", "bootmode"})
+        # Read-only commands never take it: the PC asks busy while the menu's wipe holds it.
+        self.assertFalse(commands & {"hash", "busy", "status", "stock-hash", "build-file"})
+        self.assertIn("BUSY=75", writer)
+
+    def test_the_menu_runs_only_where_the_headset_draws_it(self) -> None:
+        self.assertEqual(defaults()["OP_UI"], "")
+        inittab = text(RUNTIME / "etc/inittab")
+        svc = text(LIB / "svc")
+        for service in ("recovery-menu", "recovery-ui"):
+            self.assertIn(f"::respawn:/usr/libexec/overpressure/svc {service}\n", inittab)
+            entry = svc[svc.index(f"\n{service})") :]
+            self.assertLess(entry.index('[ -n "$OP_UI" ] || idle'), entry.index("exec"))
+        self.assertIn('exec "$OP_UI" "$OP_RUN/ui"', svc)
+        # The menu replaces the deadlines to the bootloader only while it shows and no PC proved a test run.
+        watch = text(LIB / "recovery-watch")
+        self.assertIn('if menu_up && [ "$acknowledged" != 1 ]; then', watch)
+        self.assertIn('"$OP_REBOOT" poweroff', watch)
+
     def test_a_system_partition_that_stays_read_only_still_unmounts_the_data(self) -> None:
         # writable dies on failure; in a subshell its exit only fails the install, past the data's cleanup.
         writer = text(RUNTIME / "usr/bin/overpressure-install")

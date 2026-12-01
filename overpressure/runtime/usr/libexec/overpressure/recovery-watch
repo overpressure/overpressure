@@ -13,6 +13,23 @@ if [ -s /etc/overpressure/test-run ]; then
 	connect_limit=$(cat /etc/overpressure/test-connect-timeout)
 	test_limit=$(cat /etc/overpressure/test-timeout)
 fi
+# The recovery menu's idle time on battery (overpressure.menuidle, seconds; 0: never).
+menu_idle=$(boot_arg menuidle 600)
+# The menu shows: the headset's screen program drew it and runs. Before a test run's PC proves its endpoint, the
+# menu's own rule replaces the deadlines to the bootloader: the owner is at the headset.
+menu_up() {
+	[ -n "$OP_UI" ] && [ -e "$OP_RUN/ui/shown" ] && pidof "${OP_UI##*/}" > /dev/null 2>&1
+}
+# On battery: no USB or mains supply is online.
+on_battery() {
+	local d
+	for d in /sys/class/power_supply/*; do
+		case "$(cat "$d/type" 2>/dev/null)" in
+		Mains | USB | USB_*) [ "$(cat "$d/online" 2>/dev/null)" = 1 ] && return 1 ;;
+		esac
+	done
+	return 0
+}
 reachable=0
 while :; do
 	if [ -e "$OP_RUN/no-autoreboot" ]; then
@@ -31,6 +48,22 @@ while :; do
 	contact=$(cat "$OP_RUN/host-contact" 2>/dev/null)
 	case "$contact" in '' | *[!0-9]*) contact=0 ;; esac
 	[ "$contact" -le "$now" ] || contact=0
+	if menu_up && [ "$acknowledged" != 1 ]; then
+		touched=$(cat "$OP_RUN/ui/touched" 2>/dev/null)
+		case "$touched" in '' | *[!0-9]*) touched=0 ;; esac
+		[ "$contact" -le "$touched" ] || touched=$contact
+		battery=0
+		on_battery && battery=1
+		reason=$(menu_reason "$now" "$touched" "$battery" "$menu_idle")
+		if [ -n "$reason" ]; then
+			log "Recovery: $reason; powering off"
+			sync
+			sleep 2
+			"$OP_REBOOT" poweroff
+		fi
+		sleep 2
+		continue
+	fi
 	reason=$(recovery_reason "$now" "$connect_limit" \
 		"$test_limit" "$test_mode" "$reachable" "$acknowledged" "$contact")
 	if [ -n "$reason" ]; then
