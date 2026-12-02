@@ -10,9 +10,10 @@
 
 Versions are calendar versions as Home Assistant's (overpressure/version.py): a release YYYY.M.PATCH, a beta
 YYYY.M.PATCHbN, main between releases a development version; the tag is the version itself. pyproject.toml and a
-headset's headset.json hold it. `bump` writes the version file's next version and prints it: `beta` the next
-beta (a new series takes this month and its next free patch; a running one its next bN), `stable` the release
-(a running beta series keeps its name), `next` the development version after the release the file names.
+headset's headset.json hold it. `bump` writes the version file's next version (pyproject.toml's into uv.lock too)
+and prints it: `beta` the next beta (a new series takes this month and its next free patch; a running one its next
+bN), `stable` the release (a running beta series keeps its name), `next` the development version after the release
+the file names.
 `check` prints `prerelease` for a beta, `release` otherwise, and fails when the tag is not a calendar release or
 names another version than the version file. The releases before the switch (v1.0-beta.N) still sort first.
 `notes --api` (a headset's release) names in the notes the oldest overpressure release that runs that headset
@@ -160,6 +161,21 @@ def write_version(text: str, new: str, *, headset: bool = False) -> str:
         )
     if count != 1:
         message = "the version file has no version to change"
+        raise ValueError(message)
+    return changed
+
+
+def write_lock(text: str, new: str) -> str:
+    """Return uv.lock's @p text with @p new as overpressure's own version, so that `uv sync --locked` still passes."""
+    changed, count = re.subn(
+        r'(^\[\[package\]\]\nname = "overpressure"\nversion = ")[^"]+(")',
+        lambda m: f"{m[1]}{new}{m[2]}",
+        text,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        message = "uv.lock has no version of overpressure to change"
         raise ValueError(message)
     return changed
 
@@ -375,6 +391,18 @@ def _write(path: Path, text: str) -> None:
         stream.write(text)
 
 
+def bump_file(path: Path, kind: str, today: dt.date) -> str:
+    """Write the version file @p path's next version, pyproject.toml's into uv.lock beside it too; return it."""
+    headset = path.name == "headset.json"
+    text = path.read_text(encoding="utf-8")
+    new = bump(kind, file_version(text, headset=headset), git("tag", "-l").split(), today)
+    _write(path, write_version(text, new, headset=headset))
+    lock = path.with_name("uv.lock")
+    if not headset and lock.is_file():
+        _write(lock, write_lock(lock.read_text(encoding="utf-8"), new))
+    return new
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -406,13 +434,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{len(closed)} issue(s) awaited {args.tag}")
             return 0
         if args.command == "bump":
-            path = Path(args.version_file)
-            headset = path.name == "headset.json"
-            text = path.read_text(encoding="utf-8")
-            today = args.today or dt.datetime.now(dt.UTC).date()
-            new = bump(args.kind, file_version(text, headset=headset), git("tag", "-l").split(), today)
-            _write(path, write_version(text, new, headset=headset))
-            print(new)
+            print(bump_file(Path(args.version_file), args.kind, args.today or dt.datetime.now(dt.UTC).date()))
             return 0
         if args.command == "check":
             path = Path(args.version_file)

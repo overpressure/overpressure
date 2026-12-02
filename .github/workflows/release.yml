@@ -161,7 +161,7 @@ jobs:
         run: |
           if [ -z "$(ls -A app-files 2>/dev/null)" ]; then echo "::warning::no app was built"; exit 0; fi
           python3 scripts/app-manifest.py write --tag "$GITHUB_REF_NAME" app-files
-          gh release upload "$GITHUB_REF_NAME" app-files/*
+          gh release upload --clobber "$GITHUB_REF_NAME" app-files/* # a rerun replaces what an earlier attempt attached
 
   # The fixes the release brings: every issue whose Stage is Awaiting release gets the release's link and is
   # closed (CLAUDE.md's Backlog). After the release, so a failure here leaves it published.

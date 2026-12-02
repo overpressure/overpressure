@@ -132,6 +132,34 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  # The Linux app as the release bundles it (release.yml), with the version it would carry (a pre-release has a
+  # hyphen, which an .rpm's version may not), unsigned: a bundler that refuses fails here, not on a pushed tag.
+  app-linux:
+    needs: tree
+    if: needs.tree.outputs.passed != 'true' && github.server_url == 'https://github.com'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - name: pnpm
+        # npm's own install: the organisation allows only GitHub's, its own and a few named actions.
+        run: npm install --global pnpm@10.27.0
+      - name: The web view's libraries
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: The app's Linux bundles
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile
+          version=$(uv run --no-project --python 3.12 python ../scripts/app-manifest.py version)
+          echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
+          pnpm bundle --bundles appimage,deb,rpm --config src-tauri/tauri.version.json
+          ls -l src-tauri/target/release/bundle/*/
+
   lint:
     needs: tree
     if: needs.tree.outputs.passed != 'true'
@@ -258,7 +286,7 @@ jobs:
 
   # The marker that this tree passed, for the runs after this one.
   passed:
-    needs: [tree, host-tests, host-tests-windows-macos, command-line, lint, shell, repository, headsets]
+    needs: [tree, host-tests, host-tests-windows-macos, command-line, app-linux, lint, shell, repository, headsets]
     if: ${{ !cancelled() && !failure() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -273,7 +301,7 @@ jobs:
   # everything) or a skipped matrix (whose checks then never report under their own names) cannot merge a
   # change; this job can: every job passed, or was skipped because this very tree passed before.
   ci:
-    needs: [tree, host-tests, host-tests-windows-macos, command-line, lint, shell, repository, headsets, passed]
+    needs: [tree, host-tests, host-tests-windows-macos, command-line, app-linux, lint, shell, repository, headsets, passed]
     if: always()
     runs-on: ubuntu-latest
     steps:

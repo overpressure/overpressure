@@ -14,8 +14,9 @@ engine has picked the release (overpressure/appupdate.py).
 
 The files people install from where that is not the update file go along: macOS's disk image, and Linux's .deb and
 .rpm, which packages.overpressure.org serves to apt and dnf (an app installed from them leaves its updates to the
-package manager). A beta's .deb gets the version Debian sorts below its stable release (2026.12.0~beta.3, as the
-.rpm already has it); Tauri writes the semver (2026.12.0-beta.3), which dpkg would sort above 2026.12.0.
+package manager). A beta's .deb gets the version Debian sorts below its stable release (2026.12.0~beta.3, as
+Tauri's bundler writes the .rpm's since tauri-bundler 2.10.5); Tauri writes the .deb's as the semver
+(2026.12.0-beta.3), which dpkg would sort above 2026.12.0.
 """
 
 from __future__ import annotations
