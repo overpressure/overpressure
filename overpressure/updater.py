@@ -550,28 +550,47 @@ def main(argv: Sequence[str] | None = None, updater: Updater | None = None) -> i
     """Run a step: check, download, install or status (docs/internals/updates.md, "The updater")."""
     ap = argparse.ArgumentParser(prog="overpressure-update", description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("step", choices=("check", "download", "install", "status"))
+    ap.add_argument(
+        "--scheduled", action="store_true", help="a check the timer starts: a failure leaves the status as it was"
+    )
     args = ap.parse_args(argv)
     updater = updater or Updater()
     if args.step == "status":
         print(json.dumps(updater.status(), indent=1, sort_keys=True))
         return 0
     try:
+        # Refused here, while another step runs, nothing is written: the running step's status stays.
         with one_at_a_time(updater.paths.run):
-            if args.step == "check":
-                offer = updater.check()
-                print(f"newer: {offer.version} ({offer.title})" if offer else "current")
-            elif args.step == "download":
-                version = updater.download()
-                print(f"ready: {version}" if version else "current")
-            else:
-                print(f"installing: {updater.install()}")
+            step(updater, args.step, scheduled=args.scheduled)
     except Refused as refusal:
-        reason = str(refusal)
-        with contextlib.suppress(OSError):
-            updater.write_status("failed", reason=reason, step=args.step)
-        print(f"overpressure-update: {reason}", file=sys.stderr)
+        print(f"overpressure-update: {refusal}", file=sys.stderr)
         return 1
     return 0
+
+
+def step(updater: Updater, name: str, *, scheduled: bool = False) -> None:
+    """Run the step @p name; a refusal is written into the status, but a @p scheduled check's leaves it as it was."""
+    status = updater.paths.run / "status.json"
+    before = status.read_bytes() if status.is_file() else None
+    try:
+        if name == "check":
+            offer = updater.check()
+            print(f"newer: {offer.version} ({offer.title})" if offer else "current")
+        elif name == "download":
+            version = updater.download()
+            print(f"ready: {version}" if version else "current")
+        else:
+            print(f"installing: {updater.install()}")
+    except Refused as refusal:
+        with contextlib.suppress(OSError):
+            if scheduled and name == "check":  # offline now and then: nothing for the owner to do
+                if before is None:
+                    status.unlink(missing_ok=True)
+                else:
+                    status.write_bytes(before)
+            else:
+                updater.write_status("failed", reason=str(refusal), step=name)
+        raise
 
 
 if __name__ == "__main__":
