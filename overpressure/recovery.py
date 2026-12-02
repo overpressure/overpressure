@@ -27,7 +27,6 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import IO, TYPE_CHECKING, ClassVar, TypeVar, cast
 
 from . import (
@@ -47,6 +46,7 @@ from . import (
     qualcomm,
     recovery_ramdisk,
     ssh,
+    update,
     usbaccess,
     web,
 )
@@ -55,6 +55,7 @@ from .fastboot import flash as flash_image
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
+    from pathlib import Path
 
     from .localconfig import DeviceSettings
     from .process import Timing
@@ -800,8 +801,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         """
 
         def keep(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
-            parts = Path(info.name).parts
-            return None if "__pycache__" in parts or ".git" in parts or ".ruff_cache" in parts else info
+            return None if update.skipped(info.name) else info  # the update's tree leaves out the same
 
         cache = cache or self.prefetch_cache()
         with tarfile.open(fileobj=target, mode="w:gz", compresslevel=1) as tar:
