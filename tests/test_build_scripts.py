@@ -130,6 +130,7 @@ class UserspaceTests(unittest.TestCase):
         runtime = BUILD[BUILD.index("if [[ $RUNTIME == 1 ]]; then") :]
         self.assertIn("for f in lib.sh recovery-policy.sh recovery-watch update.sh; do", runtime)
         self.assertIn('"$T/usr/lib/overpressure/release.json"', runtime)
+        self.assertIn('"$project/overpressure/updater.py" "$T/usr/bin/overpressure-update"', runtime)
         start = runtime.index("<<'EOF'\n") + len("<<'EOF'\n")
         program = runtime[start : runtime.index("\nEOF\n", start)]
         root = Path(__file__).resolve().parents[1]

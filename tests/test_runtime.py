@@ -15,7 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overpressure import contract, headset, recovery, recovery_ramdisk
+from overpressure import contract, headset, recovery, recovery_ramdisk, updater
 
 RUNTIME = recovery_ramdisk.RUNTIME
 LIB = RUNTIME / "usr/libexec/overpressure"
@@ -127,6 +127,19 @@ class LibraryTests(unittest.TestCase):
         end = next(i for i, line in enumerate(lines) if line.startswith(". /usr/libexec/"))  # the line before, 1-based
         self.assertIn(f"sed -n '3,{end}s/", writer)
         self.assertIn("update apply", "\n".join(lines[:end]))
+
+    def test_the_build_records_its_recovery_for_the_updater(self) -> None:
+        # The updater refuses an update whose lowest recovery is newer than the one that built the system.
+        writer = text(RUNTIME / "usr/bin/overpressure-install")
+        self.assertIn(f"RECOVERY_RECORD={updater.RECOVERY_RECORD}\n", writer)
+        self.assertIn(f"UPDATE_DIR={updater.STAGE}\n", writer)
+        self.assertEqual(recovery.UPDATE_DIR, updater.STAGE)
+        self.assertIn(f"UPDATE_BATTERY={updater.BATTERY}\n", writer)
+        build = writer[writer.index("build() {") :]
+        self.assertLess(
+            build.index('mount_data "$dev" "$mnt"'),
+            build.index('cp /etc/overpressure/build-info "$mnt/$RECOVERY_RECORD"'),
+        )
 
     def test_every_writing_command_holds_the_writer(self) -> None:
         writer = text(RUNTIME / "usr/bin/overpressure-install")

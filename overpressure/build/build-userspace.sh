@@ -473,6 +473,8 @@ record |= {"headset": codename, "repository": known.repository if known else f"o
 print(json.dumps(record, indent=1, sort_keys=True))
 EOF
     install -D -o 0 -g 0 -m 0644 "$build_root/release.json" "$T/usr/lib/overpressure/release.json"
+    # Its updater (standard library alone: nothing else of overpressure is installed).
+    install -D -o 0 -g 0 -m 0755 "$project/overpressure/updater.py" "$T/usr/bin/overpressure-update"
 fi
 headset_files
 flavour_files

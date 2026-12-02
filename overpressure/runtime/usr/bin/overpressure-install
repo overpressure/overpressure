@@ -78,6 +78,8 @@ OP_RESET_WIPE=${OP_RESET_WIPE:-home var etc/upper root}
 # and request (an install at the recovery's start).
 OP_UPDATE_KEY=${OP_UPDATE_KEY:-/etc/overpressure/update.pub}
 UPDATE_DIR=var/lib/overpressure/update
+# The build-info of the recovery that built the installed system, which its updater compares with an update's needs.
+RECOVERY_RECORD=var/lib/overpressure/recovery.json
 # An update's install refuses below this battery, off the cable: the build takes about 20 minutes.
 UPDATE_BATTERY=40
 ME=${0##*/}
@@ -369,6 +371,9 @@ build() {
 	mkdir -p "$STATE" "$mnt"
 	writable "$dev"
 	mount_data "$dev" "$mnt"
+	# The recovery that builds the system, for its updater: an update may need a newer recovery (overpressure/updater.py).
+	{ mkdir -p "$mnt/var/lib/overpressure" && cp /etc/overpressure/build-info "$mnt/$RECOVERY_RECORD"; } ||
+		log "install: recording this recovery's build-info failed"
 	# The PC waits for the build: its contact (recovery-watch's maximum runtime) stays renewed while
 	# this runs, and ends with it. An update's install has no PC (UPDATE_LOCAL): the menu shows its progress.
 	[ -n "${UPDATE_LOCAL:-}" ] ||
