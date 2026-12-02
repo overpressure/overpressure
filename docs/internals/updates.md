@@ -96,7 +96,8 @@ there: Python's standard library alone, as root), one step at a time:
 Each step writes `/run/overpressure/update/status.json` for Overpressure Settings: its state (`checking`,
 `available`, `downloading` with its part and bytes, `ready`, `installing`, `idle`, `failed` with the reason in one
 line), the installed release and the release on offer (version, title, the notes' first lines, size). A refusal exits
-1 with its reason. `OVERPRESSURE_UPDATE_FEED` names another feed of the same form, for development.
+1 with its reason. A step started while another runs is refused and writes nothing; the daily timer's check
+(`--scheduled`) leaves the status as it was when it fails (offline, say). `OVERPRESSURE_UPDATE_FEED` names another feed of the same form, for development.
 
 ## Installing one
 

@@ -479,6 +479,28 @@ class StatusTests(UpdaterTestCase):
             self.assertEqual(updater.main(["status"], self.updater), 0)
         self.assertEqual(json.loads(out.getvalue())["state"], "failed")
 
+    def test_a_scheduled_check_that_fails_leaves_the_status_as_it_was(self):
+        self.feed_bytes()
+        self.updater.check()
+        before = self.status()
+        self.web.files.clear()  # offline
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
+        self.assertEqual(self.status(), before)
+        (self.paths.run / "status.json").unlink()
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
+        self.assertFalse((self.paths.run / "status.json").exists())
+
+    @unittest.skipIf(sys.platform == "win32", "Linux's lock")
+    def test_a_step_while_another_runs_is_refused_and_writes_nothing(self):
+        self.updater.write_status("downloading", part="packages", done=1, total=2)
+        before = self.status()
+        with updater.one_at_a_time(self.paths.run), unittest.mock.patch("sys.stderr", io.StringIO()) as err:
+            self.assertEqual(updater.main(["check"], self.updater), 1)
+        self.assertIn("another step of the updater runs", err.getvalue())
+        self.assertEqual(self.status(), before)
+
 
 @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("openssl"), "Linux with OpenSSL")
 class RecoveryCheckTests(unittest.TestCase):
