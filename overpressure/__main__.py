@@ -142,26 +142,13 @@ def _devices(registry: Registry, _headset: Headset | None, _args: list[str]) -> 
     return 0
 
 
-def _headset_files() -> list[Path]:
-    """Return the files each headset's way back needs (its backup set), once the headsets are in devices/."""
-    found: list[Path] = []
-    for headset in discover().headsets.values():
-        try:
-            bundle = headset.backup_set()
-        except (OSError, ValueError, KeyError):
-            continue  # no backup named yet
-        if bundle is not None:
-            found += [bundle.identity, *bundle.files.values()]
-    return found
-
-
 def _carry_over(_registry: Registry, _headset: Headset | None, args: list[str]) -> int:
     old = Path(args[0]) if args else carryover.previous()
     if old is None:
         print("no earlier overpressure folder beside this one to bring the backup and settings from")
         return 1
     try:
-        brought = carryover.carry(old, headset_files=_headset_files)
+        brought = carryover.carry(old, headset_files=carryover.headset_files)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

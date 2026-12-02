@@ -257,7 +257,7 @@ class RefusalTests(unittest.TestCase):
                 self.assertEqual(headset.api_problem(api), "", api)
             self.assertIn("runs 1.0 to 1.3, 2.0 to 2.1: update overpressure", headset.api_problem("1.4"))
             self.assertIn("update overpressure", headset.api_problem("3.0"))
-            self.assertIn("overpressure 0.9 was the last to run: use that one", headset.api_problem("0.2"))
+            self.assertIn("overpressure 0.9 was the last to run: update the headset", headset.api_problem("0.2"))
             self.assertIn("is no MAJOR.MINOR", headset.api_problem("one"))
 
 

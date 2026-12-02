@@ -79,8 +79,11 @@ root anywhere.
 Before the app, overpressure came as a zip unpacked into a folder of its own, its data inside it: the owner's
 settings (`settings.json`), what overpressure recorded about the headset (`out/records.json`; an older folder's
 `.env`, migrated on the way), the headset's backup (`backup/`, the way back to its own system), the installer's
-records (`out/install/`, which say what the headset runs), the headsets downloaded into `devices/`, and the files a
-headset's way back also needs (`Headset.backup_set`: the PICO 4's SSH key for overpressure's recovery).
+records (`out/install/`, which say what the headset runs), the headsets downloaded into `devices/`, what
+overpressure's recovery client keeps for a headset under `out/` (this computer's SSH key, which the headset's recovery
+and installed system take, the host keys and the install's record: the PICO 4's in `out/dev/`), and the other files a
+headset's way back needs (`Headset.backup_set`). The recovery client's files come by name, also with a headset
+release this overpressure no longer runs: its upgrade and its way back need them.
 
 On its first start a fresh data root starts with its first setup, right after the disclaimer and before the
 headsets. It asks after the earlier overpressure, offering the one found in Downloads, on the desktop or in

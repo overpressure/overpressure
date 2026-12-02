@@ -9,9 +9,10 @@ the headset (out/records.json; an older folder's .env, migrated on the way), the
 the way back to its own system), the installer's records (out/install/, which say what the headset runs) and
 the headsets downloaded into devices/. A fresh folder finds the earlier one beside it and brings that over:
 the backup moves (a rename on the same disk; it is too large to keep twice), the rest is copied, and nothing
-that is here already is replaced. A headset names the other files its way back needs (Headset.backup_set): those
-are copied too. The window asks on its first start in a fresh folder; `overpressure carry-over
-[FOLDER]` does it from a terminal.
+that is here already is replaced. The SSH key and records overpressure's recovery client keeps under out/ come
+too, by name, whatever release of the headset came along; a headset names the other files its way back needs
+(Headset.backup_set): those are copied too. The window asks on its first start in a fresh folder;
+`overpressure carry-over [FOLDER]` does it from a terminal.
 """
 
 from __future__ import annotations
@@ -38,6 +39,10 @@ SETTINGS, BACKUP, INSTALLER, DEVICES = Path(".env"), Path("backup"), Path("out")
 RECORDS = localconfig.RECORDS
 #: The earlier folder's note where its backup went.
 MOVED = "MOVED.txt"
+#: What overpressure's recovery client keeps for a headset in its folder under out/ (recovery.py): this computer's
+#: SSH key, which the headset's recovery and installed system take, the host keys and the install's record.
+RECOVERY_KEY = "id_ed25519"
+RECOVERY_FILES = (RECOVERY_KEY, "id_ed25519.pub", "known_hosts", "installed.json")
 
 
 def is_overpressure(folder: Path) -> bool:
@@ -294,15 +299,7 @@ def carry(
         count.start(f"Copying {words}")
         _copy(src, dst, count)
         brought.append(words)
-    for path in headset_files():
-        relative = path.resolve().relative_to(root.resolve())
-        if relative.parts[:1] == BACKUP.parts:
-            continue  # it comes with the backup
-        if (old / relative).exists() and not path.exists():
-            count.total += _size(old / relative)
-            count.start(f"Copying {relative.as_posix()}")
-            _copy(old / relative, path, count)
-            brought.append(f"{relative.as_posix()}")
+    brought += _headsets_files(old, root, headset_files, count)
     if backup:
         say(f"Moving the backup from {old / BACKUP} ...")
         count.start("Moving the backup")
@@ -315,6 +312,61 @@ def carry(
     count.add(0, final=True)
     _record(root, {"from": str(old), "version": own_version.describe(old), "brought": brought})
     return brought
+
+
+def _headsets_files(old: Path, root: Path, headset_files: Callable[[], Iterable[Path]], count: _Count) -> list[str]:
+    """Copy what the headsets need from OLD that ROOT lacks: the recovery client's files, then HEADSET_FILES."""
+    brought = []
+    for folder, names in _recovery_files(old).items():
+        copied = [name for name in names if not (root / folder / name).exists()]
+        for name in copied:
+            count.total += _size(old / folder / name)
+            count.start(f"Copying {(folder / name).as_posix()}")
+            _copy(old / folder / name, root / folder / name, count)
+        if copied:
+            brought.append(f"the headset's SSH key and records ({folder.as_posix()})")
+    for path in headset_files():
+        try:
+            relative = path.resolve().relative_to(root.resolve())
+        except ValueError:
+            continue  # a headset's file outside this root is not this root's to bring
+        if relative.parts[:1] == BACKUP.parts:
+            continue  # it comes with the backup
+        if (old / relative).exists() and not path.exists():
+            count.total += _size(old / relative)
+            count.start(f"Copying {relative.as_posix()}")
+            _copy(old / relative, path, count)
+            brought.append(relative.as_posix())
+    return brought
+
+
+def _recovery_files(old: Path) -> dict[Path, list[str]]:
+    """Return OLD's recovery client files by their folder under out/: each folder that holds an SSH key.
+
+    By name, without the headset's release: the release that came along may be one this overpressure no longer
+    runs, and its way back and its upgrade still need the key and the record.
+    """
+    found: dict[Path, list[str]] = {}
+    with contextlib.suppress(OSError):
+        for folder in sorted((old / "out").iterdir()):
+            if _there(folder / RECOVERY_KEY, file=True):
+                found[folder.relative_to(old)] = [n for n in RECOVERY_FILES if _there(folder / n, file=True)]
+    return found
+
+
+def headset_files() -> list[Path]:
+    """Return the files each headset's way back needs (its backup set), once the headsets are in devices/."""
+    from .headset import discover  # noqa: PLC0415  # the headsets' registry imports far more than a carry-over needs
+
+    found: list[Path] = []
+    for headset in discover().headsets.values():
+        try:
+            bundle = headset.backup_set()
+        except (OSError, ValueError, KeyError):
+            continue  # no backup named yet
+        if bundle is not None:
+            found += [bundle.identity, *bundle.files.values()]
+    return found
 
 
 def _settings(old: Path, root: Path) -> list[str]:

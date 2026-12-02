@@ -7,7 +7,7 @@
   import Badge from "../components/Badge.svelte";
   import HeadsetArt from "../components/HeadsetArt.svelte";
   import Icon from "../components/Icon.svelte";
-  import { versionLine } from "../lib/words";
+  import { refusedTip, versionLine } from "../lib/words";
 
   let adding = $state(false);
   let search = $state("");
@@ -39,7 +39,13 @@
 <div class="cards">
   {#each shown as h (h.codename)}
     <div class="cell">
-      <button class="tile" onclick={() => app.open(h.codename)} disabled={Boolean(h.refused)} aria-label="Open the {h.name}">
+      <!-- A support that cannot run here opens only to its update: its page offers nothing else. -->
+      <button
+        class="tile"
+        onclick={() => app.open(h.codename)}
+        disabled={Boolean(h.refused) && !app.updates[h.codename]}
+        aria-label="Open the {h.name}"
+      >
         <div class="art"><HeadsetArt codename={h.codename} name={h.name} size={88} /></div>
         <div>
           <h3>{h.name}</h3>
@@ -47,7 +53,7 @@
         </div>
       </button>
       <span class="badges">
-        {#if h.refused}<Badge icon="alert" tone="bad" tip={`Needs a newer overpressure: ${h.refused}`} />
+        {#if h.refused}<Badge icon="alert" tone="bad" tip={refusedTip(h.refused, app.updates[h.codename] ?? "")} />
         {:else if app.updates[h.codename]}<Badge icon="up" tone="warn" tip={`Update available: ${app.updates[h.codename]}`} />{/if}
       </span>
     </div>
