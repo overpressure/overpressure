@@ -17,6 +17,7 @@ Files of an earlier pin are removed.
 
 from __future__ import annotations
 
+import argparse
 import concurrent.futures
 import dataclasses
 import hashlib
@@ -48,6 +49,11 @@ PACKAGE_CACHE = "root/downloads/packages"
 DATABASES = "root/downloads/databases"
 #: The build host's databases, packages and repository, for build-on-headset.sh.
 HOST = "downloads/host"
+#: A headset's inputs in its folder (its build tree carries them, so a headset updates itself from any tree): its
+#: packages pin, its build host's pin and the extra files of the pinned commit its build takes.
+PIN_FILE = "userspace/packages.json"
+BUILD_HOST_FILE = "userspace/build-host.json"
+EXTRA_FILE = "userspace/prefetch.json"
 CHUNK = 1 << 20
 #: Downloads at once, as pacman.conf's ParallelDownloads.
 PARALLEL = 4
@@ -317,6 +323,46 @@ def manifest(cache: Path) -> list[str]:
     return listed if all((cache / local(path)).is_file() for path in listed) else []
 
 
+def headset_extra(folder: Path) -> tuple[tuple[str, str], ...]:
+    """Return the extra files @p folder's build takes ({"extra": [{"path", "from"}]} in EXTRA_FILE), none without it.
+
+    Each is (its path in the build folder, its path in the pinned commit), with {commit} filled in later.
+    """
+    path = folder / EXTRA_FILE
+    if not path.is_file():
+        return ()
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    entries = raw.get("extra") if isinstance(raw, dict) else None
+    if (
+        not isinstance(entries, list)
+        or set(raw) != {"extra"}
+        or not all(isinstance(e, dict) and set(e) == {"path", "from"} for e in entries)
+        or not all(
+            isinstance(v, str) and v and ".." not in v and not v.startswith("/") for e in entries for v in e.values()
+        )
+    ):
+        msg = f'{path} names no extra files ({{"extra": [{{"path": ..., "from": ...}}]}})'
+        raise ValueError(msg)
+    return tuple((e["path"], e["from"]) for e in entries)
+
+
+def for_headset(
+    folder: Path, cache: Path, *, flavour: str = "", opener: Opener = web.open_once, log: Log = print
+) -> Prefetch:
+    """Return the prefetch of the headset in @p folder (its headset.json, PIN_FILE, BUILD_HOST_FILE, EXTRA_FILE)."""
+    info = json.loads((folder / "headset.json").read_text(encoding="utf-8"))
+    return Prefetch(
+        codename=info["codename"],
+        flavour=flavour,
+        cache=cache,
+        pin=folder / PIN_FILE,
+        build_host=folder / BUILD_HOST_FILE,
+        extra=headset_extra(folder),
+        opener=opener,
+        log=log,
+    )
+
+
 def host_downloads(build_host: dict, databases: list[Database]) -> list[Download]:
     """Return the build host's packages (@p build_host's packages and what they depend on in @p databases).
 
@@ -351,12 +397,20 @@ def host_lock(build_host: dict, opener: Opener = web.open_once) -> dict[str, str
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Write a build-host.json's lock (lock-host PATH): the packages the build host's python takes, by SHA-256."""
-    args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 2 or args[0] != "lock-host":  # noqa: PLR2004  # the word and its file
-        print("usage: python -m overpressure.prefetch lock-host BUILD_HOST_JSON", file=sys.stderr)
-        return 2
-    path = Path(args[1])
+    """Prefetch a headset's downloads (fetch HEADSET_DIR CACHE), or write a build-host.json's lock (lock-host PATH)."""
+    ap = argparse.ArgumentParser(prog="python -m overpressure.prefetch", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    fetch = sub.add_parser("fetch", help="a headset's downloads into CACHE, each by its pin, from its folder's files")
+    fetch.add_argument("headset", type=Path, help="the headset's folder (devices/CODENAME, or an update's tree)")
+    fetch.add_argument("cache", type=Path, help="where they go, laid out as the headset's build folder")
+    fetch.add_argument("--flavour", default="", help="the system its build makes (default: SteamOS)")
+    locked = sub.add_parser("lock-host", help="a build-host.json's lock: its python's packages by SHA-256")
+    locked.add_argument("path", type=Path)
+    args = ap.parse_args(argv)
+    if args.command == "fetch":
+        for_headset(args.headset, args.cache, flavour=args.flavour).run()
+        return 0
+    path = args.path
     build_host = json.loads(path.read_text(encoding="utf-8"))
     build_host["lock"] = dict(sorted(host_lock(build_host).items()))
     path.write_bytes((json.dumps(build_host, indent=1) + "\n").encode("utf-8"))

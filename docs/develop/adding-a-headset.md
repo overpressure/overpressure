@@ -107,7 +107,10 @@ overpressure runs with its folder: its `userspace/build.sh` gives its prefix (`P
 build on the headset (`before_build`, `after_build`; an older headset's `scripts/build-on-headset-hook.sh` counts too),
 and its `kernel.json` pins its release of overpressure/linux and, under `build`, gives its device tree, config
 fragment and host name, which `build-kernel.sh` builds the kernel with (an older headset's `kernel/build-tree.sh`,
-which sets them and sources `build-kernel-tree.sh`, counts too). Its system takes the
+which sets them and sources `build-kernel-tree.sh`, counts too). Its downloads are data in its folder, so it fetches them from an update's
+tree alone: `userspace/packages.json` pins the packages release, `userspace/build-host.json` the build host, and
+`userspace/prefetch.json` (`{"extra": [{"path": ..., "from": ...}]}`) names the extra files its build takes from its
+pinned commit (`overpressure.prefetch.for_headset`). Its system takes the
 [headset runtime](../internals/runtime.md)'s share: `overpressure-base` from overpressure/packages and the runtime's library and
 recovery files, and its `etc/overpressure/headset`. How the images are built is otherwise the headset's own
 business. The PICO 4 keeps overpressure's recovery (Alpine) and boots its userspace, built from Valve's Holo packages, on
