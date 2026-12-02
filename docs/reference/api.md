@@ -878,6 +878,15 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `files_archive(files: dict[str, Path]) -> cpio.Tree`: Archive each file at its path (the tree makes the parent directories).
 - `appended(ramdisk: bytes, *trees: cpio.Tree) -> bytes`: Append each archive to the ramdisk; the kernel unpacks them in order.
 - `with_kernel(base: bootimg.BootImage, kernel: bytes, dtb: bytes, cmdline: str, ramdisk: bytes, *, recovery_dtbo: bool = True) -> bytes`: Return @p base packed with @p kernel, @p dtb, @p cmdline and @p ramdisk, its signature cleared, checked.
+- `BOOT_RECIPE = "boot.json"`: A headset's recipe for its installed system's boot image, in its folder.
+- `RECOVERY_WORDS = ("overpressure.",)`: The recovery's own words (overpressure.part=recovery, a test run's): never the installed system's.
+- class `BootRecipe` (@dataclass(frozen=True)): How a headset's installed system's boot image is made from its recovery image (BOOT_RECIPE).
+  - `words: tuple[str, ...]`: the installed system's words: its root, its first process, its kernel's options
+  - `stock_only: tuple[str, ...]`: the beginnings of the stock words its kernel does not take
+  - `limit: int`: the bytes of command line the bootloader passes
+- `boot_recipe(path: Path) -> BootRecipe`: Return the recipe in @p path (BOOT_RECIPE); ValueError for one that is not exactly a recipe.
+- `installed_boot(recovery: bytes, kernel: bytes, dtb: bytes, recipe: BootRecipe) -> bytes`: Return the installed system's boot image: @p recovery's header with @p kernel and @p dtb, by @p recipe.
+- `main(argv: Sequence[str] | None = None) -> int`: Write the installed system's boot image (installed-boot), on a computer or on the headset.
 
 ## kernelinfo
 

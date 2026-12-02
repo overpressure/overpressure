@@ -6,18 +6,29 @@ recovery image, or one built from it): kernel and device tree replaced, the comm
 words Valve's kernel does not take dropped, the headset's words merged by their key, the bootloader's limit kept),
 archives appended to the ramdisk, the signature cleared, and the packed image parsed back to check it. A headset
 adds what is its own: its words, its the recovery's archives, AVB for a chained partition (avb.with_stock_vbmeta).
+
+The installed system's boot image (installed_boot) is made from the headset's recovery image, as its recovery
+partition holds it, the kernel release's Image.gz and device tree, and the headset's recipe (boot.json in its
+folder: its words, the stock words its kernel does not take, the bootloader's limit). Nothing per unit or per
+computer goes into it, so a computer and the headset itself make the same bytes:
+
+    python -m overpressure.kernelimage installed-boot RECOVERY IMAGE_GZ DTB BOOT_JSON OUT
 """
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import bootimg, compress, cpio
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from pathlib import Path
+    from collections.abc import Iterable, Sequence
 
 #: --debug: every driver probe logged (the RAM console then ends with the probe a stalled boot waits for), every
 #: task and CPU on a panic, msm's debug output, and a hard lockup a panic.
@@ -103,3 +114,76 @@ def with_kernel(  # noqa: PLR0913  # the image and what replaces its parts
         msg = "the image failed validation"
         raise RuntimeError(msg)
     return data
+
+
+#: A headset's recipe for its installed system's boot image, in its folder.
+BOOT_RECIPE = "boot.json"
+#: The recovery's own words (overpressure.part=recovery, a test run's): never the installed system's.
+RECOVERY_WORDS = ("overpressure.",)
+
+
+@dataclass(frozen=True)
+class BootRecipe:
+    """How a headset's installed system's boot image is made from its recovery image (BOOT_RECIPE)."""
+
+    words: tuple[str, ...]  #: the installed system's words: its root, its first process, its kernel's options
+    stock_only: tuple[str, ...]  #: the beginnings of the stock words its kernel does not take
+    limit: int  #: the bytes of command line the bootloader passes
+
+
+def boot_recipe(path: Path) -> BootRecipe:
+    """Return the recipe in @p path (BOOT_RECIPE); ValueError for one that is not exactly a recipe."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    words, stock_only, limit = raw.get("words"), raw.get("stock_only"), raw.get("limit")
+    texts = (words, stock_only)
+    if (
+        set(raw) != {"words", "stock_only", "limit"}
+        or not all(isinstance(v, list) and v and all(isinstance(w, str) and w for w in v) for v in texts)
+        or type(limit) is not int
+        or limit <= 0
+    ):
+        msg = f"{path} is no boot recipe (words, stock_only, limit)"
+        raise ValueError(msg)
+    return BootRecipe(tuple(words), tuple(stock_only), limit)
+
+
+def installed_boot(recovery: bytes, kernel: bytes, dtb: bytes, recipe: BootRecipe) -> bytes:
+    """Return the installed system's boot image: @p recovery's header with @p kernel and @p dtb, by @p recipe.
+
+    No ramdisk (the kernel mounts the system image itself), no recovery_dtbo (the bootloader applies the dtbo
+    partition's overlay), the recovery's words dropped with the stock ones its kernel does not take.
+    """
+    base = bootimg.parse(recovery)
+    if "overpressure.part=recovery" not in base.full_cmdline.split():
+        msg = "the image is not overpressure's recovery"
+        raise ValueError(msg)
+    cmdline = command_line(
+        base.full_cmdline, keyed_words(recipe.words), recipe.stock_only + RECOVERY_WORDS, recipe.limit
+    )
+    return with_kernel(base, kernel, dtb, cmdline, b"", recovery_dtbo=False)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Write the installed system's boot image (installed-boot), on a computer or on the headset."""
+    ap = argparse.ArgumentParser(prog="python -m overpressure.kernelimage", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    made = sub.add_parser("installed-boot", help="the installed system's boot image from the recovery image")
+    for name, what in (
+        ("recovery", "the recovery image (its partition, or the file it was written from)"),
+        ("image", "the kernel release's Image.gz"),
+        ("dtb", "the kernel release's device tree"),
+        ("recipe", f"the headset's {BOOT_RECIPE}"),
+        ("out", "the boot image to write"),
+    ):
+        made.add_argument(name, type=Path, help=what)
+    args = ap.parse_args(argv)
+    data = installed_boot(
+        args.recovery.read_bytes(), args.image.read_bytes(), args.dtb.read_bytes(), boot_recipe(args.recipe)
+    )
+    args.out.write_bytes(data)
+    print(f"{args.out} {len(data)} bytes", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
