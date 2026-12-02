@@ -255,6 +255,16 @@ class ReleaseTests(unittest.TestCase):
             self.HEADSET.replace("2026.12.0b0", "2026.12.0b1.dev0"),
         )
 
+    def test_bump_keeps_uv_lock_in_step(self):
+        """`uv sync --locked` fails while uv.lock names another version of overpressure than pyproject.toml."""
+        lock = (
+            '[[package]]\nname = "brotli"\nversion = "1.1.0"\n\n'
+            '[[package]]\nname = "overpressure"\nversion = "2026.12.0b1.dev0"\nsource = { editable = "." }\n'
+        )
+        self.assertEqual(release.write_lock(lock, "2026.12.0b1"), lock.replace("2026.12.0b1.dev0", "2026.12.0b1"))
+        with self.assertRaises(ValueError):
+            release.write_lock(lock.replace('"overpressure"', '"other"'), "2026.12.0b1")
+
     def test_the_changelog_starts_at_the_first_release(self):
         tags = ["v1.0-beta", "v1.0-beta.2", "2026.12.0b0", "2026.12.0b1", "2026.12.0", "2027.1.0b0", "other"]
         self.assertEqual(release.ranges("v1.0-beta", tags), (None, "v1.0-beta"))  # its own words only

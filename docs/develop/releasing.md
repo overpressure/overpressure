@@ -72,9 +72,9 @@ A pushed tag makes the release; nothing is uploaded by hand.
 1. **Ready.** Everything is on `main`, CI is green (each headset's `main` and its oldest supported release too,
    which the `headsets` job runs against it), and no issue the release depends on is open.
 2. **The version.** `python scripts/release.py bump beta` (or `stable`) writes the release's version into
-   `pyproject.toml` and prints it: a new beta series takes this month and its first free patch, a running one its
-   next `bN`, and `stable` the running series' release. That change goes to `main` by pull request, like every
-   change.
+   `pyproject.toml` and `uv.lock` and prints it: a new beta series takes this month and its first free patch, a
+   running one its next `bN`, and `stable` the running series' release. That change goes to `main` by pull request,
+   like every change.
 3. **The headsets.** Each supported headset has a published release (a beta at least; *Newest stable* never takes
    a beta, so a headset with betas only is downloaded as a beta, and one without any release only as a preview of
    a branch), and that release runs its checklist with this commit (the
