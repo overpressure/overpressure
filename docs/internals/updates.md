@@ -1,0 +1,49 @@
+# Updates
+
+**TL;DR.** A headset release carries its update: one file, `CODENAME-VERSION.update.tar`, with the build tree an
+install sends, a manifest naming what it installs, and the manifest's Ed25519 signature. Everything the headset's
+build downloads is pinned by hashes inside the tree, so the signature covers the whole system. The release workflow
+makes and signs it with the headset's key; the headset's recovery checks it with the public key in its image before
+it installs anything. *Apply update* and the updater that stages a release on the headset are open work
+([overpressure#88](https://github.com/overpressure/overpressure/issues/88)).
+
+## What an update holds
+
+| File | What it is |
+| --- | --- |
+| `tree.tar.gz` | the build tree: overpressure's files and the headset's that its build reads (its `Profile.build_tree`), as `Recovery.build_tree` sends them for an install, written reproducibly: the same files give the same bytes (entries sorted, one time for all, root's, modes 0644 or 0755, no time in gzip's header) |
+| `manifest.json` | the headset and its release (version, build stamp, build time), the overpressure release whose files the tree holds (version, commit), the lowest overpressure release whose recovery installs it, the tree's SHA-256 and size, and the SHA-256 of each kernel file the boot image is made of; its bytes are canonical (keys sorted, one field per line) |
+| `manifest.json.sig` | Ed25519 over `manifest.json`'s bytes (64 bytes, OpenSSL's `pkeyutl -rawin`) |
+
+The tree pins the rest: `userspace/packages.json` the packages release by its `SHA256SUMS` (which names every
+package and `packages.lock`, Valve's packages by SHA-256), the build host's rootfs by its hash, `kernel.json` the
+kernel's files. A download that differs from its pin stops the build, as it does in an install.
+
+## Keys
+
+Each headset repository has one Ed25519 key. Its private half is the `UPDATE_KEY` secret of the headset's
+repository, which its `release.yml` passes to overpressure's release workflow as `update-key`; its public half is a
+file of the headset's tree, which its recovery image carries. A new key, or a release that needs a newer recovery
+than the one installed, comes from a computer.
+
+## Making one
+
+[headset-release.yml](../../.github/workflows/headset-release.yml)'s `update` job, after the release is made: the
+headset's `overpressure.json` pins the overpressure release its updates ship with (`tag`, `commit`). The job checks
+out that commit, puts the tagged files of the headset into its `devices/`, and runs
+
+```sh
+python -m overpressure --device CODENAME update make OUT --key PRIVATE.pem
+```
+
+which builds the tree from the headset's `Headset.update_build()` (interface 2.2), writes the manifest, signs it and
+packs the three files; the job attaches the result to the release. A headset without `overpressure.json` has no
+updates yet; one with it and without the key fails the job, its release already published.
+
+## Checking one
+
+On a computer, `overpressure --device CODENAME update check FILE --key PUBLIC.pem`
+([update.py](../../overpressure/update.py)). On the headset, the runtime's
+[update.sh](../../overpressure/runtime/usr/libexec/overpressure/update.sh) (`update_check DIR KEY [CODENAME]`): the
+signature first, then the manifest's format and headset, then the tree's size and SHA-256. Each refusal names its
+reason; nothing in the manifest is read before its signature checked.

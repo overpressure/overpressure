@@ -77,6 +77,7 @@ from . import (
     runner,
     support,
     tools,
+    update,
     version,
 )
 from .headset import Headset, Registry, discover, settle
@@ -242,6 +243,7 @@ ON_HEADSET: dict[str, Callable[[Headset, list[str]], int]] = {
     "restore": install.restore,
     "backup": backup.main,
     "support-bundle": support.main,
+    "update": update.main,
 }
 
 

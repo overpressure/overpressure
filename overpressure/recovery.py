@@ -188,6 +188,17 @@ def unanswered(stock: str, host: str, *, linux: bool | None = None) -> str:
     return text
 
 
+def tree_source(headset_dir: str, folder: Path, name: str) -> Path:
+    """Return where the build tree's @p name is here: under @p headset_dir the headset's @p folder, else CODE.
+
+    The app's engine keeps overpressure's files apart from the data root, which holds the headsets; in a checkout
+    both are one folder. An install (Recovery.build_source) and a release's update (Headset.update_build) take the
+    same files.
+    """
+    part = headset_dir + "/"
+    return folder / name.removeprefix(part) if name.startswith(part) else CODE / name
+
+
 def unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]:
     """Return the hosts of @p urls this PC gets no answer from, each with why."""
     found = []
@@ -391,8 +402,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
         The app's engine keeps overpressure's files apart from the data root, which holds the headsets; in a checkout
         both are one folder.
         """
-        part = self.profile.headset_dir + "/"
-        return self.headset_folder() / name.removeprefix(part) if name.startswith(part) else CODE / name
+        return tree_source(self.profile.headset_dir, self.headset_folder(), name)
 
     def prefetch_cache(self) -> Path:
         """Return this computer's copy of the headset's downloads (prefetch), laid out as its build folder."""

@@ -8,6 +8,10 @@
 name: Headset release
 on:
   workflow_call:
+    secrets:
+      update-key:
+        description: The headset's Ed25519 private key (PEM) its updates are signed with; needed once it pins overpressure
+        required: false
 
 permissions:
   contents: read
@@ -79,6 +83,58 @@ jobs:
           gh release create "$GITHUB_REF_NAME" $flag --verify-tag \
             --title "$TITLE" --notes-file notes.md \
             "$NAME.zip" "$NAME.zip.sha256"
+
+  # The release's signed update (docs/internals/updates.md): the overpressure release the headset pins
+  # (overpressure.json) makes it from the tagged files, signs it with the headset's key and attaches it. A headset
+  # without that pin has no updates yet; one with the pin and without the key fails here, its release published.
+  update:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: headset
+      - name: The overpressure it pins
+        id: pin
+        working-directory: headset
+        run: |
+          if [ ! -f overpressure.json ]; then
+            echo "::notice::no overpressure.json: this headset's releases carry no update yet"
+            echo "commit=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 -c 'import json; d = json.load(open("overpressure.json")); print("commit=" + d["commit"]); print("tag=" + d["tag"])' >> "$GITHUB_OUTPUT"
+          python3 -c 'import json; print("codename=" + json.load(open("headset.json"))["codename"])' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pin.outputs.commit != ''
+        with:
+          repository: overpressure/overpressure
+          ref: ${{ steps.pin.outputs.commit }}
+          path: overpressure
+      - uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        if: steps.pin.outputs.commit != ''
+        with:
+          version: "0.13.4" # the app's (scripts/bundle-app.py)
+      - name: Make, sign and attach the update
+        if: steps.pin.outputs.commit != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_KEY: ${{ secrets.update-key }}
+          CODENAME: ${{ steps.pin.outputs.codename }}
+          PINNED: ${{ steps.pin.outputs.tag }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "::error::overpressure.json pins $PINNED, but no update-key secret signs the update"; exit 1; }
+          # The headset as the release zip holds it: the tagged commit's files, in the pinned overpressure's devices/.
+          mkdir -p "overpressure/devices/$CODENAME"
+          git -C headset archive HEAD | tar -x -C "overpressure/devices/$CODENAME"
+          umask 077
+          printf '%s\n' "$UPDATE_KEY" > "$RUNNER_TEMP/update-key.pem"
+          cd overpressure
+          uv run --frozen python -m overpressure --device "$CODENAME" update make "$RUNNER_TEMP/update" --key "$RUNNER_TEMP/update-key.pem"
+          rm -f "$RUNNER_TEMP/update-key.pem"
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/update/*.update.tar --repo "$GITHUB_REPOSITORY"
 
   # The fixes the release brings: every issue whose Stage is Awaiting release gets the release's link and is
   # closed (overpressure's CLAUDE.md, Backlog). After the release, so a failure here leaves it published.

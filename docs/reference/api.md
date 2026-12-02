@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 2.1, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in headset interface 2.2, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
@@ -57,6 +57,7 @@ first paragraph.
 | [`ssh`](#ssh) | SSH with the project's key |
 | [`storage`](#storage) | the read-only storage policy |
 | [`tools`](#tools) | the pinned host tools |
+| [`update`](#update) | a headset's update: its build tree, manifest and signature |
 | [`usbaccess`](#usbaccess) | USB access on Linux and Windows, a headset's USB modes |
 | [`usblink`](#usblink) | a headset's USB network link on a Linux computer |
 | [`web`](#web) | HTTPS downloads |
@@ -594,7 +595,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 1}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 2}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -683,6 +684,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `dependencies(self) -> Sequence[Callable]`: Return its checks for overpressure doctor.
   - `usb_modes(self) -> Sequence[UsbMode]`: Return the ways it appears on USB that the host's tools open (adb, fastboot, EDL).
   - `ram_boot(self) -> RamBootTarget | None`: How it boots an image from RAM (overpressure ram-boot), or None.
+  - `update_build(self) -> Build | None`: Return what its releases' updates are made of (overpressure update make, interface 2.2), or None: no updates.
   - `install_plan(self) -> Sequence[Stage]`: Return its installer's stages (overpressure install); empty: it has no installer.
   - `workflows(self) -> Sequence[Workflow]`: Return what its installer does, in the window's order: the install alone unless it has more.
   - `plan(self, workflow: str) -> Sequence[Stage]`: Return the stages of WORKFLOW (overpressure install --workflow WORKFLOW).
@@ -1407,6 +1409,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - property `build_dir(self) -> str`: Return where the headset builds its own system: its data partition's /var/tmp.
 - class `UnreachableError(RuntimeError, process.Final)`: The headset answers over USB neither in its maker's system, in fastboot nor in its own; the message says why.
 - `unanswered(stock: str, host: str, *, linux: bool | None = None) -> str`: Return why the headset cannot be restarted into fastboot, and what to check, in the owner's words.
+- `tree_source(headset_dir: str, folder: Path, name: str) -> Path`: Return where the build tree's @p name is here: under @p headset_dir the headset's @p folder, else CODE.
 - `unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]`: Return the hosts of @p urls this PC gets no answer from, each with why.
 - class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
   - `s: S`
@@ -1685,6 +1688,51 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `download(url: str, sha256: str, log: Callable[[str], None] = print, opener: Callable = web.open_once) -> bytes`: @p url's content, which must hash to @p sha256 (else ValueError; nothing is kept).
 - `fetch(tool: Tool, log: Callable[[str], None] = print, opener: Callable = web.open_once) -> Path`: Download and unpack @p tool for this host unless it is there; return its folder.
 - `main(argv: list[str] | None = None) -> int`: Fetch the named tools (this host's by default).
+
+## update
+
+`overpressure.api.v2.update`: a headset's update: its build tree, manifest and signature ([source](../../overpressure/update.py)).
+
+- `FORMAT = 1`: The manifest's format; loads refuses a newer one, which a newer recovery reads.
+- `MANIFEST = "manifest.json"`: The update's files in a release: the manifest, its signature, the build tree.
+- `SIGNATURE = "manifest.json.sig"`
+- `TREE = "tree.tar.gz"`
+- `SKIPPED = frozenset({"__pycache__", ".git", ".ruff_cache"})`: What a build tree never takes (Recovery.build_tree leaves them out too): caches and Git's own.
+- `LEVEL = 9`: gzip's level: the tree is mostly source, small either way; a fixed level keeps the bytes the same.
+- `RECOVERY = "2026.12.0b1"`: The lowest overpressure release whose recovery installs an update of FORMAT (its writer's update apply).
+- `SUFFIX = ".update.tar"`: A release's update: CODENAME-VERSION plus this, MANIFEST, SIGNATURE and TREE in one tar.
+- `SIGNATURE_BYTES = 64`: An Ed25519 signature's bytes.
+- `skipped(path: str) -> bool`: Return whether the tree path @p path lies in a folder no build tree takes (SKIPPED).
+- `write_tree(target: IO[bytes], sources: Iterable[tuple[str, Path]], *, mtime: int, extra: Mapping[str, bytes] | None = None) -> None`: Write @p sources (tree path, where it is here) as a reproducible gzip-compressed tar to @p target.
+- `sha256_file(path: Path) -> str`: Return @p path's SHA-256.
+- class `Manifest` (@dataclasses.dataclass(frozen=True)): What an update installs, and what checks it; the release workflow signs its canonical bytes (dumps).
+  - `headset: str`: the headset's codename
+  - `version: str`: the headset release's version
+  - `commit: str`: the headset release's build stamp as its build records it (git describe's words)
+  - `epoch: int`: the build's time, SOURCE_DATE_EPOCH
+  - `overpressure: str`: the overpressure release the update ships with
+  - `overpressure_commit: str`: its commit
+  - `recovery: str`: the lowest overpressure release whose recovery installs this update
+  - `tree: str`: SHA-256 of TREE
+  - `tree_bytes: int`: TREE's size
+  - `kernel: dict[str, str]`: the kernel release's files the boot image is made of, by name: their SHA-256
+  - `format: int = FORMAT`
+- `dumps(manifest: Manifest) -> bytes`: Return @p manifest's canonical bytes: keys sorted, one space of indent, LF, a final newline.
+- `loads(data: bytes) -> Manifest`: Return the manifest in @p data; ValueError for one that is not exactly a manifest of FORMAT.
+- `problems(manifest: Manifest, tree: Path, kernel: Mapping[str, Path] | None = None) -> list[str]`: Return what in @p tree (TREE) and @p kernel (the kernel files by name) differs from @p manifest; [] when none.
+- class `Build` (@dataclasses.dataclass(frozen=True)): What a headset's update is made of (Headset.update_build): its build tree, its stamps and its kernel.
+  - `sources: tuple[tuple[str, Path], ...]`: the build tree: each tree path and where it is here (Profile.build_tree)
+  - `epoch: int`: the build's time, SOURCE_DATE_EPOCH (the headset's commit's)
+  - `commit: str`: the headset's build stamp (git describe's words)
+  - `kernel: dict[str, str]`: the kernel release's files the boot image is made of, by name: their SHA-256
+- `make(build: Build, out: Path, *, headset: str, version: str, overpressure: str, overpressure_commit: str) -> Manifest`: Write @p build's TREE and its MANIFEST into @p out for the release @p version of @p headset; return it.
+- `openssl() -> str`: Return OpenSSL's program, which signs and checks updates; RuntimeError without one.
+- `sign(out: Path, key: Path) -> None`: Sign @p out's MANIFEST with the Ed25519 private key @p key (PEM) into its SIGNATURE.
+- `signed(manifest: Path, signature: Path, public: Path) -> bool`: Return whether @p signature is @p manifest's, made with the private half of @p public (PEM).
+- `pack(out: Path, name: str) -> Path`: Put @p out's MANIFEST, SIGNATURE and TREE into one tar, @p out/@p name plus SUFFIX: the release's update.
+- `unpack(asset: Path, into: Path) -> None`: Take @p asset's MANIFEST, SIGNATURE and TREE into @p into; ValueError for any other member or a missing one.
+- `check(folder: Path, public: Path, kernel: Mapping[str, Path] | None = None) -> Manifest`: Return the update in @p folder once its signature checks against @p public and its files against its manifest.
+- `main(headset: Headset, args: list[str]) -> int`: Make a release's update, or check one (overpressure --device CODENAME update ...).
 
 ## usbaccess
 
