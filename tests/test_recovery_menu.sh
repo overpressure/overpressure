@@ -39,6 +39,11 @@ check() { checks=$((checks + 1)); }
 [ "$(menu_action failed-retry retry)" = retry ]; check
 [ "$(menu_action done-wipe reboot)" = reboot ]; check
 [ "$(menu_action pc-done menu)" = "go menu" ]; check
+# An install's progress: the build's steps, then the install's own per cent; nothing before either.
+[ -z "$(printf 'building\n' | menu_progress)" ]; check
+[ "$(printf 'progress 2\n>> step\nprogress 4/8: the packages\n' | menu_progress)" = 47 ]; check
+[ "$(printf 'progress 8/8: done\nprogress 96\n' | menu_progress)" = 96 ]; check
+[ "$(printf 'progress part 3: writing\nprogress 3/8\n' | menu_progress)" = 36 ]; check
 # Leaving the recovery clears a bootloader message in misc, which would start it again.
 menu_clears boot-recovery; check
 ! menu_clears normal; check

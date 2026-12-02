@@ -93,7 +93,8 @@ The writer is the runtime's own, `overpressure-install`, by the headset's values
 others above): it writes an image from the PC's stream (`boot`), read back, formats the data partition, writes
 the SSH keys and the install ID, the stock system's files, builds the system there and makes its file system
 straight on `OP_SYSTEM_PART` from the build's image root, checked by `e2fsck` from the partition, wipes
-the way back's partitions and sets the bootloader message, and resets the owner's data (`wipe-data`, the factory
+the way back's partitions and sets the bootloader message, installs a staged update (`update check`, `update apply`,
+[updates.md](updates.md#installing-one)), and resets the owner's data (`wipe-data`, the factory
 reset: `OP_RESET_WIPE` goes, `OP_RESET_KEEP` stays, moved aside within the partition, and the next start is a first
 one, [data-reset.sh](../../overpressure/runtime/usr/libexec/overpressure/data-reset.sh)). One writing command runs at a
 time: it holds `/run/overpressure/writer` (its command and process), and another one, from the PC or the menu, ends at
@@ -122,7 +123,9 @@ without a computer. Deliberately small, like Android's stock recovery: no settin
 
   | Screen | Shows | Items |
   | --- | --- | --- |
-  | overpressure recovery | the headset's name | *Reboot system*, *Reboot to bootloader*, *Apply update* (only with a staged update), *Factory reset*, *Power off* |
+  | overpressure recovery | the headset's name | *Reboot system*, *Reboot to bootloader*, *Apply update* (only with a staged update that checks), *Factory reset*, *Power off* |
+  | Installing update | its progress (the build's steps) | none: the writer's `update apply` runs; an install request starts it without a key |
+  | Done (installed) | the system starts in a few seconds | *Back to menu* |
   | Erase your data? (warns) | what goes and what stays | *Cancel* (selected), *Erase data* (danger) |
   | Erasing data (warns) | a spinner | none: the writer's `wipe-data` runs |
   | Data erased, Failed | the result; a failure's reason in one line | *Reboot system*, *Back to menu* |

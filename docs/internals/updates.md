@@ -4,8 +4,9 @@
 install sends, a manifest naming what it installs, and the manifest's Ed25519 signature. Everything the headset's
 build downloads is pinned by hashes inside the tree, so the signature covers the whole system. The release workflow
 makes and signs it with the headset's key; the headset's recovery checks it with the public key in its image before
-it installs anything. *Apply update* and the updater that stages a release on the headset are open work
-([overpressure#88](https://github.com/overpressure/overpressure/issues/88)).
+it installs anything, then builds the system offline from what is staged, makes the boot image itself and writes
+both, the owner's data kept. The updater that finds a release and stages it over the headset's own network is open
+work ([overpressure#88](https://github.com/overpressure/overpressure/issues/88)); a computer stages one meanwhile.
 
 ## What an update holds
 
@@ -52,6 +53,48 @@ python -m overpressure --device CODENAME update make OUT --key PRIVATE.pem
 which builds the tree from the headset's `Headset.update_build()` (interface 2.2), writes the manifest, signs it and
 packs the three files; the job attaches the result to the release. A headset without `overpressure.json` has no
 updates yet; one with it and without the key fails the job, its release already published.
+
+## Staging one
+
+An update waits on the data partition, in `var/lib/overpressure/update/`:
+
+| Path | What it is |
+| --- | --- |
+| `manifest.json`, `manifest.json.sig`, `tree.tar.gz` | the release's update, unpacked |
+| `kernel/` | the kernel files the manifest names (`Image.gz`, the device tree) |
+| `prefetch/` | everything the build downloads, laid out as the build's folder (overpressure.prefetch's layout) |
+| `flavour` | the system to build (the one installed) |
+| `request` | an install at the recovery's next start, without a key |
+
+The updater will stage it so. From a computer, while the installed system runs:
+
+```sh
+overpressure --device CODENAME dev stage-update CODENAME-VERSION.update.tar [--request]
+```
+
+which takes the kernel files from the computer's `out/kernel` (checked against the manifest first) and the
+downloads from its prefetch cache.
+
+## Installing one
+
+`overpressure-install update apply`, in overpressure's recovery, holding the writer like every write:
+
+1. It refuses below 40 % battery off the cable (the build takes about 20 minutes), then checks the staged update as
+   `update check` does: the signature, the manifest, the tree, the kernel files. Nothing is written before.
+2. It takes the install request, so that a failed install does not start again by itself.
+3. It builds the system as an install from a computer does (`build`), from the staged tree, with the manifest's
+   build time and stamp, offline: the staged downloads go into place first (`--prefetch`), the installed flavour
+   with them. The system's file system goes into `super`.
+4. It makes the boot image in the build's host, from the `recovery` partition and the staged kernel files
+   ([the boot image](#the-boot-image)), and writes it to `boot`, read back.
+5. The staged update and the build's folder go; the data stays. It prints `installed CODENAME VERSION`.
+
+The recovery menu offers *Apply update* while `update check` finds a checked update, and starts it by itself when
+an install request waits. *Installing update* shows the build's steps as its progress; *Done* starts the installed
+system after a few seconds; a failure shows its reason with *Try again*. Until `super` is written, a failure leaves the
+installed system as it was; after it, *Try again* or a computer installs again (one system partition, no rollback).
+The recovery's `build-info` names the overpressure release it was made with, which an updater compares with the
+manifest's lowest recovery.
 
 ## Checking one
 

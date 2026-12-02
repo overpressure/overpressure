@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING
 from unittest import mock
 
-from overpressure import CODE, localconfig, prefetch, progress, recovery, usbaccess
+from overpressure import CODE, localconfig, prefetch, progress, recovery, update, usbaccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -1246,6 +1246,94 @@ class PrefetchTests(unittest.TestCase):
     def test_without_downloads_nothing_goes(self):
         (self.cache / prefetch.MANIFEST).unlink()
         self.assertEqual(self.fake.prefetched(cache=self.cache), [])
+
+
+class StageUpdateTests(HeadsetFixture):
+    """A release's update staged on the installed system, as its updater will: the recovery's layout."""
+
+    def made(self) -> Path:
+        """Return a release's update file (an unchecked signature: staging leaves that to the recovery)."""
+        source = self.root / "tree/overpressure"
+        source.mkdir(parents=True)
+        (source / "build.sh").write_bytes(b"echo build\n")
+        kernel = self.root / "out/kernel"
+        kernel.mkdir(parents=True)
+        (kernel / "Image.gz").write_bytes(b"kernel")
+        build = update.Build(
+            sources=(("overpressure", source),),
+            epoch=1700000000,
+            commit="2026.12.1-0-gabc",
+            kernel={"Image.gz": hashlib.sha256(b"kernel").hexdigest()},
+        )
+        out = self.root / "update"
+        update.make(
+            build, out, headset="fake", version="2026.12.1", overpressure="2026.12.1", overpressure_commit="e" * 40
+        )
+        (out / update.SIGNATURE).write_bytes(b"s" * update.SIGNATURE_BYTES)
+        return update.pack(out, "fake-2026.12.1")
+
+    def test_the_update_its_kernel_its_downloads_and_the_request_go_to_the_data_partition(self):
+        fake = self.fake()
+        fake.work.parent.joinpath("kernel").mkdir(parents=True, exist_ok=True)
+        (fake.work.parent / "kernel/Image.gz").write_bytes(b"kernel")
+        cache = fake.prefetch_cache()
+        (cache / "root/packages").mkdir(parents=True)
+        (cache / "root/packages/a.pkg.tar.zst").write_bytes(b"package")
+        asset = self.made()
+        sent: list[tuple[str, bytes]] = []
+
+        def ssh(command: str, *_: object, **kwargs: object) -> str:
+            stdin = kwargs.get("stdin")
+            assert stdin is not None
+            sent.append((command, stdin.read()))  # ty: ignore[unresolved-attribute]  # the stream files_stream yields
+            return ""
+
+        fake.ssh = ssh
+        with (
+            mock.patch.object(Fake, "installed_running", return_value=True),
+            mock.patch.object(Fake, "prefetched", return_value=["root/packages/a.pkg.tar.zst"]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            fake.stage_update(asset, request=True)
+        command, data = sent[0]
+        folder = f"/data/{recovery.UPDATE_DIR}"
+        self.assertEqual(command, f"rm -rf {folder} && mkdir -p {folder} && tar -x -C {folder}")
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            names = tar.getnames()
+            flavour = tar.extractfile("flavour")
+            assert flavour is not None
+            self.assertEqual(flavour.read(), b"steamos\n")
+        self.assertEqual(
+            names,
+            [
+                update.MANIFEST,
+                update.SIGNATURE,
+                update.TREE,
+                "kernel/Image.gz",
+                "prefetch/root/packages/a.pkg.tar.zst",
+                "flavour",
+                "request",
+            ],
+        )
+
+    def test_a_kernel_file_this_computer_lacks_stops_it_before_anything_is_sent(self):
+        fake = self.fake()
+        asset = self.made()
+        fake.ssh = mock.Mock()
+        with (
+            mock.patch.object(Fake, "installed_running", return_value=True),
+            self.assertRaisesRegex(ValueError, "no kernel file Image.gz"),
+        ):
+            fake.stage_update(asset)
+        fake.ssh.assert_not_called()
+
+    def test_only_the_running_installed_system_takes_one(self):
+        fake = self.fake()
+        with (
+            mock.patch.object(Fake, "installed_running", return_value=False),
+            self.assertRaisesRegex(RuntimeError, "installed system runs"),
+        ):
+            fake.stage_update(self.root / "none.update.tar")
 
 
 if __name__ == "__main__":

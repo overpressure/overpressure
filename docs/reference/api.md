@@ -1418,6 +1418,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - property `build_dir(self) -> str`: Return where the headset builds its own system: its data partition's /var/tmp.
 - class `UnreachableError(RuntimeError, process.Final)`: The headset answers over USB neither in its maker's system, in fastboot nor in its own; the message says why.
 - `unanswered(stock: str, host: str, *, linux: bool | None = None) -> str`: Return why the headset cannot be restarted into fastboot, and what to check, in the owner's words.
+- `UPDATE_DIR = "var/lib/overpressure/update"`: Where an update is staged on the data partition, relative to its root (overpressure-install's UPDATE_DIR).
 - `tree_source(headset_dir: str, folder: Path, name: str) -> Path`: Return where the build tree's @p name is here: under @p headset_dir the headset's @p folder, else CODE.
 - `unreachable(urls: Sequence[str] = DOWNLOAD_HOSTS) -> list[str]`: Return the hosts of @p urls this PC gets no answer from, each with why.
 - class `Modes[S: DeviceSettings]`: Moves between a headset's USB modes: its bootloader (fastboot), its maker's system (adb) and our own (SSH).
@@ -1494,6 +1495,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `install(self, *, format_data: bool = False, boot: Path | None = None, packages: Path | None = None, send_downloads: bool = True, only: str = "", flavour: str = "") -> None`: Install from overpressure's recovery, then start the installed system.
   - `installed_flavour(self) -> str`: Return the flavour this computer's last install built (installed_flavour).
   - `build_system(self, *, format_data: bool, packages: Path | None, send_downloads: bool, flavour: str = "") -> None`: Build the system on the headset into super and record it (INSTALLED): the install's first half.
+  - `stage_update(self, asset: Path, *, request: bool = False) -> None`: Stage a release's update on the installed system's data partition, as its updater does (docs: updates).
+  - `files_stream(self, files: Sequence[tuple[str, Path]], extra: dict[str, bytes], meter: progress.Meter) -> Generator[IO[bytes], None, None]`: Yield the read end of a pipe that carries @p files (name, path) and @p extra (name, bytes) as a tar.
   - `remove_build(self) -> None`: Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.
   - `normal(self) -> None`: From overpressure's recovery into the installed system: clear the recovery request.
   - `installed(self) -> None`: Connect to the running installed system (after a reboot, or a power-on away from the PC).

@@ -83,6 +83,18 @@ menu_action() {
 	esac
 }
 
+# menu_progress < OUTPUT: an install's progress in per cent from its last progress line: the build's "progress N/M"
+# steps take 5 to 90, the install's own "progress PERCENT" the rest; nothing without one.
+menu_progress() {
+	awk '/^progress [0-9]+(\/[0-9]+)?([: ]|$)/ { last = $2 }
+		END {
+			sub(/:$/, "", last)
+			if (last == "") exit
+			if (split(last, p, "/") == 2) { if (p[2] > 0) print int(5 + 85 * p[1] / p[2]) }
+			else print last + 0
+		}'
+}
+
 # menu_clears BOOTMODE: whether leaving the recovery clears misc's bootloader message first (BOOTMODE: what
 # overpressure-install status names). Any message starts the recovery again; the owner chose to leave it, as
 # Android's recovery clears the message when it ends.

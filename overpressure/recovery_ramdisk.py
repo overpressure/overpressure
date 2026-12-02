@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import alpine, bootimg, compress, cpio, headset, kernelinfo
+from . import CODE, alpine, bootimg, compress, cpio, headset, kernelinfo, version
 from .evidence import require
 
 if TYPE_CHECKING:
@@ -197,6 +197,8 @@ def build_rootfs(  # noqa: PLR0913  # the build's inputs, its options keyword-on
     """
     epoch = int(os.environ.get("SOURCE_DATE_EPOCH", "0"))
     tree = cpio.Tree(mtime=epoch)
+    # Which overpressure made it: an update names the lowest whose recovery installs it (update.RECOVERY).
+    build_info.setdefault("overpressure", version.python_version(CODE))
     log(f">> Alpine Linux {spec.alpine_version} ({spec.arch}) minirootfs")
     alpine.unpack_tar(tree, alpine.minirootfs(cache, spec.alpine_branch, spec.alpine_version, spec.arch, log))
 
