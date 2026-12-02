@@ -484,10 +484,13 @@ class Updater:
 
     def prefetch(self, tree: Path, folder: str, cache: Path, flavour: str, offer: dict[str, Any]) -> None:
         """Download everything the release's build takes, by the release's own prefetch (its tree's overpressure)."""
-        argv = [self.python, "-m", "overpressure.prefetch", "fetch", str(tree / folder), str(cache)]
+        # Unbuffered (-u): its progress lines come through the pipe as it prints them, not in lumps at its end.
+        argv = [self.python, "-u", "-m", "overpressure.prefetch", "fetch", str(tree / folder), str(cache)]
         if flavour:
             argv += ["--flavour", flavour]
         env = {**self.environ, "PYTHONPATH": str(tree)}
+        # Its size is known once it has looked at what is missing: until then the page shows the part without a size.
+        self.write_status("downloading", available=offer, part="packages", done=0, total=0)
         last = ""
         with subprocess.Popen(  # noqa: S603  # this Python, the release's checked tree
             argv, cwd=tree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True

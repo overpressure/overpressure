@@ -40,7 +40,7 @@ names = ["downloads/host/root.tar", "root/downloads/packages/" + package]
 for name in names:
     path = cache / name.replace(":", "%3A")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(name + " " + flavour)
+    path.write_text(name + " " + flavour + (" unbuffered" if "-u" in sys.orig_argv else ""))
 (cache / "manifest.txt").write_text("".join(n + "\\n" for n in names))
 print("overpressure 50.0%: downloading the headset's packages: 1 of 2 MiB", flush=True)
 print("overpressure 100.0%: downloading the headset's packages: 2 of 2 MiB", flush=True)
@@ -308,7 +308,10 @@ class DownloadTests(UpdaterTestCase):
         self.assertEqual((stage / "flavour").read_text(), "steamos\n")
         self.assertEqual((stage / "kernel/Image.gz").read_bytes(), KERNEL)
         # The release's own prefetch ran from its tree, for the installed flavour.
-        self.assertEqual((stage / "prefetch/downloads/host/root.tar").read_text(), "downloads/host/root.tar steamos")
+        # Unbuffered: its progress comes through the pipe as it prints it.
+        self.assertEqual(
+            (stage / "prefetch/downloads/host/root.tar").read_text(), "downloads/host/root.tar steamos unbuffered"
+        )
         self.assertFalse((self.paths.data / updater.WORK).exists())
         self.assertEqual((self.status()["state"], self.status()["available"]["version"]), ("ready", NEWER))
         self.assertEqual(self.updater.status()["state"], "ready")
@@ -390,7 +393,8 @@ class DownloadTests(UpdaterTestCase):
         self.updater.write_status = recording  # watching what is written
         self.updater.download()
         parts = [(s["part"], s["done"], s["total"]) for s in seen if s["state"] == "downloading"]
-        self.assertIn(("packages", 1 << 20, 2 << 20), parts)
+        self.assertIn(("packages", 0, 0), parts)  # before its size is known
+        self.assertLess(parts.index(("packages", 0, 0)), parts.index(("packages", 1 << 20, 2 << 20)))
         self.assertIn(("packages", 2 << 20, 2 << 20), parts)
         self.assertIn("kernel", {p[0] for p in parts})
         self.assertEqual([s["state"] for s in seen][-1], "ready")
