@@ -97,7 +97,13 @@ Each step writes `/run/overpressure/update/status.json` for Overpressure Setting
 `available`, `downloading` with its part and bytes, `ready`, `installing`, `idle`, `failed` with the reason in one
 line), the installed release and the release on offer (version, title, the notes' first lines, size). A refusal exits
 1 with its reason. A step started while another runs is refused and writes nothing; the daily timer's check
-(`--scheduled`) leaves the status as it was when it fails (offline, say). `OVERPRESSURE_UPDATE_FEED` names another feed of the same form, for development.
+(`--scheduled`) leaves the status as it was when it fails (offline, say). `OVERPRESSURE_UPDATE_FEED` names another
+feed of the same form, for development.
+
+Its units are `overpressure-base`'s ([overpressure/packages](https://github.com/overpressure/packages)):
+`overpressure-update@check.service`, `@download` and `@install` run a step behind the session (idle I/O), which the
+active local session may start without a password (a polkit rule, those three units and nothing else), and
+`overpressure-update-check.timer` checks once a day, randomised by up to an hour.
 
 ## Installing one
 
