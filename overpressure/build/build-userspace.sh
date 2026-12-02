@@ -451,12 +451,28 @@ overlay() {
     install -D -o 0 -g 0 -m "$mode" "$1" "$2"
 }
 # overpressure's runtime shared with overpressure's recovery, at the same paths: its library (the installed system's
-# preinit sources it), the recovery policy and the recovery deadline (docs/internals/runtime.md), for a headset
-# that takes the runtime (RUNTIME, above).
+# preinit sources it), the recovery policy and the recovery deadline (docs/internals/runtime.md), and the update's
+# checks, for a headset that takes the runtime (RUNTIME, above). The release record says what the image is to its
+# updater: the headset, its release and commit, the overpressure that built it, the flavour, and the repository its
+# releases are published in (overpressure's catalogue, overpressure/CODENAME for a headset not in it yet).
 if [[ $RUNTIME == 1 ]]; then
-    for f in lib.sh recovery-policy.sh recovery-watch; do
+    for f in lib.sh recovery-policy.sh recovery-watch update.sh; do
         overlay "$project/overpressure/runtime/usr/libexec/overpressure/$f" "$T/usr/libexec/overpressure/$f"
     done
+    PYTHONPATH=$project python3 - "$codename" "$version" "$commit" "$overpressure" "$flavour" \
+        > "$build_root/release.json" <<'EOF'
+import json
+import sys
+
+from overpressure.catalogue import CATALOGUE
+
+codename = sys.argv[1]
+known = CATALOGUE.get(codename)
+record = dict(zip(("version", "commit", "overpressure", "flavour"), sys.argv[2:], strict=True))
+record |= {"headset": codename, "repository": known.repository if known else f"overpressure/{codename}"}
+print(json.dumps(record, indent=1, sort_keys=True))
+EOF
+    install -D -o 0 -g 0 -m 0644 "$build_root/release.json" "$T/usr/lib/overpressure/release.json"
 fi
 headset_files
 flavour_files

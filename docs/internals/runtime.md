@@ -190,8 +190,10 @@ kernel without `/dev/watchdog` leaves the service idle.
 
 The installed system's image takes `overpressure-base`.
 [build-userspace.sh](../../overpressure/build/build-userspace.sh) also installs the runtime's `lib.sh`,
-`recovery-policy.sh` and `recovery-watch` from the same overpressure, at the same paths. It installs the headset's
-`/etc/overpressure/headset` (the headset's `headset_files`) and links `/usr/bin/steamos-readonly` to
+`recovery-policy.sh`, `recovery-watch` and `update.sh` from the same overpressure, at the same paths, and the release
+record `/usr/lib/overpressure/release.json` (the headset, its release and commit, the overpressure that built it, the
+flavour, the repository its releases are published in), which tells the updater where the headset stands. It installs
+the headset's `/etc/overpressure/headset` and `/etc/overpressure/update.pub` (the headset's `headset_files`) and links `/usr/bin/steamos-readonly` to
 `overpressure-base`'s.
 
 ### How it starts
