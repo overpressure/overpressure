@@ -132,15 +132,18 @@ menu_screen() {
 		;;
 	wiping)
 		echo "title Erasing data"
-		echo "text Keep the headset on."
+		echo "text Keep the headset switched on."
 		echo "warning"
 		echo "spinner"
 		;;
 	installing)
 		echo "title Installing update"
-		echo "text Keep the headset on."
+		echo "text Keep the headset switched on."
 		echo "spinner"
 		[ -z "$progress" ] || echo "progress $progress"
+		# Its steps take unequal time, so the bar can rest for a while: the whole install's rough length (measured
+		# about 6 minutes with everything staged), as a label at the bottom.
+		echo "hint This may take up to 10 minutes."
 		;;
 	done-wipe)
 		echo "title Data erased"

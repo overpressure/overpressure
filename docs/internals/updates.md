@@ -109,7 +109,7 @@ active local session may start without a password (a polkit rule, those three un
 
 `overpressure-install update apply`, in overpressure's recovery, holding the writer like every write:
 
-1. It refuses below 40 % battery off the cable (the build takes about 20 minutes), then checks the staged update as
+1. It refuses below 40 % battery off the cable (the install takes up to 10 minutes, about 6 with everything staged), then checks the staged update as
    `update check` does: the signature, the manifest, the tree, the kernel files. Nothing is written before.
 2. It takes the install request, so that a failed install does not start again by itself.
 3. It builds the system as an install from a computer does (`build`), from the staged tree, with the manifest's
@@ -119,9 +119,10 @@ active local session may start without a password (a polkit rule, those three un
    ([the boot image](#the-boot-image)), and writes it to `boot`, read back.
 5. The staged update and the build's folder go; the data stays. It prints `installed CODENAME VERSION`.
 
-The recovery menu offers *Apply update* while `update check` finds a checked update, and starts it by itself when
-an install request waits. *Installing update* shows the build's steps as its progress; *Done* starts the installed
-system after a few seconds; a failure shows its reason with *Try again*. Until `super` is written, a failure leaves the
+The recovery menu offers *Apply update* while `update check` finds a checked update, and starts it by itself when an
+install request waits. *Installing update* ("Keep the headset switched on") shows the build's steps as its progress,
+with "This may take up to 10 minutes" below, since its steps take unequal time; *Done* starts the installed system
+after a few seconds; a failure shows its reason with *Try again*. Until `super` is written, a failure leaves the
 installed system as it was; after it, *Try again* or a computer installs again (one system partition, no rollback).
 The recovery's `build-info` names the overpressure release it was made with, which an updater compares with the
 manifest's lowest recovery.
