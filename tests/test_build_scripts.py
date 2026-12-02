@@ -125,6 +125,35 @@ class UserspaceTests(unittest.TestCase):
                 )
                 self.assertEqual(result.stdout.strip(), expected)
 
+    def test_the_image_records_its_release_and_carries_the_update_checks(self):
+        # overpressure-update reads the record to know where the headset stands and where its releases are.
+        runtime = BUILD[BUILD.index("if [[ $RUNTIME == 1 ]]; then") :]
+        self.assertIn("for f in lib.sh recovery-policy.sh recovery-watch update.sh; do", runtime)
+        self.assertIn('"$T/usr/lib/overpressure/release.json"', runtime)
+        start = runtime.index("<<'EOF'\n") + len("<<'EOF'\n")
+        program = runtime[start : runtime.index("\nEOF\n", start)]
+        root = Path(__file__).resolve().parents[1]
+        for codename, repository in (("phoenix", "overpressure/phoenix"), ("newcomer", "overpressure/newcomer")):
+            with self.subTest(codename):
+                result = subprocess.run(  # noqa: S603  # this Python, the build's own program
+                    [sys.executable, "-c", program, codename, "2026.12.1", "2026.12.1-0-gabc", "2026.12.0", "steamos"],
+                    env={**os.environ, "PYTHONPATH": str(root)},
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(
+                    json.loads(result.stdout),
+                    {
+                        "headset": codename,
+                        "version": "2026.12.1",
+                        "commit": "2026.12.1-0-gabc",
+                        "overpressure": "2026.12.0",
+                        "flavour": "steamos",
+                        "repository": repository,
+                    },
+                )
+
     def test_adb_finds_protobuf_25_and_bionic_files_are_exempt(self):
         build = STEAMOS
         self.assertIn("-Sw -dd --noconfirm", build)

@@ -42,7 +42,8 @@ python -m overpressure.kernelimage installed-boot RECOVERY IMAGE_GZ DTB BOOT_JSO
 
 Each headset repository has one Ed25519 key. Its private half is the `UPDATE_KEY` secret of the headset's
 repository, which its `release.yml` passes to overpressure's release workflow as `update-key`; its public half is a
-file of the headset's tree, which its recovery image carries. A new key, or a release that needs a newer recovery
+file of the headset's tree, `/etc/overpressure/update.pub` in its recovery image and in its installed system alike. A
+new key, or a release that needs a newer recovery
 than the one installed, comes from a computer.
 
 ## Making one
