@@ -5,8 +5,8 @@ install sends, a manifest naming what it installs, and the manifest's Ed25519 si
 build downloads is pinned by hashes inside the tree, so the signature covers the whole system. The release workflow
 makes and signs it with the headset's key; the headset's recovery checks it with the public key in its image before
 it installs anything, then builds the system offline from what is staged, makes the boot image itself and writes
-both, the owner's data kept. The updater that finds a release and stages it over the headset's own network is open
-work ([overpressure#88](https://github.com/overpressure/overpressure/issues/88)); a computer stages one meanwhile.
+both, the owner's data kept. The installed system's updater finds a newer release on the headset's channel and
+stages it over the headset's own network; a computer can stage one too.
 
 ## What an update holds
 
@@ -72,7 +72,7 @@ An update waits on the data partition, in `var/lib/overpressure/update/`:
 | `flavour` | the system to build (the one installed) |
 | `request` | an install at the recovery's next start, without a key |
 
-The updater will stage it so. From a computer, while the installed system runs:
+The [updater](#the-updater) stages it so. From a computer, while the installed system runs:
 
 ```sh
 overpressure --device CODENAME dev stage-update CODENAME-VERSION.update.tar [--request]
@@ -80,6 +80,23 @@ overpressure --device CODENAME dev stage-update CODENAME-VERSION.update.tar [--r
 
 which takes the kernel files from the computer's `out/kernel` (checked against the manifest first) and the
 downloads from its prefetch cache.
+
+## The updater
+
+`overpressure-update` in the installed system ([updater.py](../../overpressure/updater.py), which the image installs
+there: Python's standard library alone, as root), one step at a time:
+
+| Step | What it does |
+| --- | --- |
+| `check` | reads the release record (`/usr/lib/overpressure/release.json`: the headset, its release, its flavour, its repository) and the repository's releases, and offers the newest one newer than the installed release that carries this headset's update: a beta or a preview takes betas and stable releases, a stable release only stable ones. Nothing is downloaded |
+| `download` | needs about 20 GB free; downloads the update into `var/lib/overpressure/update.part/` and checks it with the recovery's own `update.sh` before anything of it runs, refuses it when its lowest recovery is newer than the one that built the installed system (`var/lib/overpressure/recovery.json`, which `overpressure-install build` writes from its build-info: a computer installs it then), downloads the kernel files the manifest names from the kernel release its tree pins, each checked, and runs the release's own prefetch from its tree (`python -m overpressure.prefetch fetch`) for the installed flavour. Once whole and checked again it becomes the staged update. A download that stopped goes on where it stopped |
+| `install` | needs a staged update that checks, 40 % battery or the cable and about 15 GB free for the build; writes the install request and restarts into the recovery (`systemctl reboot --reboot-argument=recovery`) |
+| `status` | prints where it stands, writing nothing: the last step's state, a step whose process is gone as failed, after a restart the staged update as ready |
+
+Each step writes `/run/overpressure/update/status.json` for Overpressure Settings: its state (`checking`,
+`available`, `downloading` with its part and bytes, `ready`, `installing`, `idle`, `failed` with the reason in one
+line), the installed release and the release on offer (version, title, the notes' first lines, size). A refusal exits
+1 with its reason. `OVERPRESSURE_UPDATE_FEED` names another feed of the same form, for development.
 
 ## Installing one
 
