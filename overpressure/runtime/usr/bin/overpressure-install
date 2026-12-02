@@ -80,7 +80,8 @@ OP_UPDATE_KEY=${OP_UPDATE_KEY:-/etc/overpressure/update.pub}
 UPDATE_DIR=var/lib/overpressure/update
 # The build-info of the recovery that built the installed system, which its updater compares with an update's needs.
 RECOVERY_RECORD=var/lib/overpressure/recovery.json
-# An update's install refuses below this battery, off the cable: the build takes about 20 minutes.
+# An update's install refuses below this battery, off the cable: it takes up to 10 minutes (about 6 with everything
+# staged).
 UPDATE_BATTERY=40
 ME=${0##*/}
 

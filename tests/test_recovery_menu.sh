@@ -69,6 +69,11 @@ menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -qx spinner; check
 [ -z "$(menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -E '^(selected|hint)')" ]; check
 menu_screen failed menu 0 "PICO 4" "PICO OS" "no partition userdata" | grep -qx "text no partition userdata"; check
 menu_screen installing "" 0 "PICO 4" "PICO OS" "" 40 | grep -qx "progress 40"; check
+# Its rough length as a label below the bar, and "switched on": nobody has to wear the headset meanwhile.
+menu_screen installing "" 0 "PICO 4" "PICO OS" "" 40 | grep -qx "hint This may take up to 10 minutes."; check
+for state in installing wiping; do
+	menu_screen "$state" "" 0 "PICO 4" "PICO OS" | grep -qx "text Keep the headset switched on."; check
+done
 
 # The idle rule: on battery after the idle time since the last key, never on the cable, never with 0.
 [ -z "$(menu_reason 599 0 1 600)" ]; check
