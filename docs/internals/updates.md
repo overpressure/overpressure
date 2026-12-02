@@ -19,6 +19,19 @@ The tree pins the rest: `userspace/packages.json` the packages release by its `S
 package and `packages.lock`, Valve's packages by SHA-256), the build host's rootfs by its hash, `kernel.json` the
 kernel's files. A download that differs from its pin stops the build, as it does in an install.
 
+## The boot image
+
+The update carries no boot image: the headset makes it, from what it has and what the manifest pins. The
+installed system's boot image is the recovery image's header (the headset's `recovery` partition holds the image an
+install made it from) with the kernel release's `Image.gz` and device tree (checked against the manifest), and a
+command line by the headset's `boot.json`: the stock words its kernel does not take and the recovery's own dropped,
+its words added, within the bootloader's limit. Nothing per unit or per computer goes into it, so the headset and a
+computer make the same bytes, with the same code:
+
+```sh
+python -m overpressure.kernelimage installed-boot RECOVERY IMAGE_GZ DTB BOOT_JSON OUT
+```
+
 ## Keys
 
 Each headset repository has one Ed25519 key. Its private half is the `UPDATE_KEY` secret of the headset's
