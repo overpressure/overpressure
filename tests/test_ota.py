@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import struct
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -174,7 +175,8 @@ class RebuildImageTests(unittest.TestCase):
         calls = []
 
         class Brotli:
-            def __init__(self, argv: list[str], stdout: int) -> None:
+            def __init__(self, argv: list[str], stdin: int, stdout: int) -> None:
+                assert stdin == subprocess.DEVNULL  # it reads the file, never the engine's stdin
                 calls.append((argv, stdout))
                 self.stdout = io.BytesIO(outer.data)
 

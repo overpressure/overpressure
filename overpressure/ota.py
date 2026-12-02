@@ -546,7 +546,7 @@ def decompressed(
         )
         raise SystemExit(msg)
     proc = subprocess.Popen(  # noqa: S603  # the brotli found on PATH, on a file of the OTA
-        [command, "-d", "-c", str(path)], stdout=subprocess.PIPE
+        [command, "-d", "-c", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
     )
     stdout = cast("IO[bytes]", proc.stdout)  # stdout=PIPE
     try:

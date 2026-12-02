@@ -258,7 +258,14 @@ def _query(argv: list[str], timeout: float = QUERY_SECONDS) -> tuple[int, str]:
     """Run an engine query; (exit status, its output), 127 when the engine cannot start."""
     try:
         done = subprocess.run(  # noqa: S603  # the container engine, by name, no shell
-            argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False
+            argv,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 127, str(exc)
@@ -273,7 +280,7 @@ def image_present(run: Callable[[list[str]], tuple[int, str]] = _query) -> bool:
 def pull() -> int:
     """Pull the build image; return the engine's exit status."""
     print(f">> {image()}", flush=True)
-    return subprocess.call([engine(), "pull", image()])  # noqa: S603  # the container engine, no shell
+    return subprocess.call([engine(), "pull", image()], stdin=subprocess.DEVNULL)  # noqa: S603  # the container engine, no shell
 
 
 class Build(NamedTuple):
@@ -421,7 +428,7 @@ def run_build(command: list[str]) -> int:
     argv = run_argv(command, name=NAME, labels=labels, binfmt=True, ids=host_ids())
     if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, _ended)
-    proc = subprocess.Popen(argv, stderr=subprocess.PIPE)  # noqa: S603  # the user's command in the container
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)  # noqa: S603  # the user's command in the container
     copier = threading.Thread(target=_rewrite, args=(proc.stderr, sys.stderr.buffer), daemon=True)
     copier.start()
     try:

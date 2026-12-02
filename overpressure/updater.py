@@ -493,7 +493,13 @@ class Updater:
         self.write_status("downloading", available=offer, part="packages", done=0, total=0)
         last = ""
         with subprocess.Popen(  # noqa: S603  # this Python, the release's checked tree
-            argv, cwd=tree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+            argv,
+            cwd=tree,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
         ) as child:
             for line in child.stdout or ():
                 last = line.strip() or last
