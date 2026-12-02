@@ -1234,6 +1234,9 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `PACKAGE_CACHE = "root/downloads/packages"`: The upstream packages, beside build-userspace.sh's environment, which a new environment's unpacking would empty: build-userspace.sh links them into its package cache (its --cachedir).
 - `DATABASES = "root/downloads/databases"`: The image's package databases, for build-userspace.sh --databases.
 - `HOST = "downloads/host"`: The build host's databases, packages and repository, for build-on-headset.sh.
+- `PIN_FILE = "userspace/packages.json"`: A headset's inputs in its folder (its build tree carries them, so a headset updates itself from any tree): its packages pin, its build host's pin and the extra files of the pinned commit its build takes.
+- `BUILD_HOST_FILE = "userspace/build-host.json"`
+- `EXTRA_FILE = "userspace/prefetch.json"`
 - `CHUNK = 1 << 20`
 - `PARALLEL = 4`: Downloads at once, as pacman.conf's ParallelDownloads.
 - `RETRY_SECONDS = 120`: A body that breaks off is tried again for as long as overpressure's downloads try (web.RETRY).
@@ -1253,9 +1256,11 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `run(self) -> list[str]`: Download what is missing; return the pin's files (the manifest), the cache rid of others.
   - `prune(self, keep: set[str]) -> None`: Remove the files of earlier pins, and parts of downloads that stopped.
 - `manifest(cache: Path) -> list[str]`: Return the files the last prefetch left for the pin, or none: what an install sends.
+- `headset_extra(folder: Path) -> tuple[tuple[str, str], ...]`: Return the extra files @p folder's build takes ({"extra": [{"path", "from"}]} in EXTRA_FILE), none without it.
+- `for_headset(folder: Path, cache: Path, *, flavour: str = "", opener: Opener = web.open_once, log: Log = print) -> Prefetch`: Return the prefetch of the headset in @p folder (its headset.json, PIN_FILE, BUILD_HOST_FILE, EXTRA_FILE).
 - `host_downloads(build_host: dict, databases: list[Database]) -> list[Download]`: Return the build host's packages (@p build_host's packages and what they depend on in @p databases).
 - `host_lock(build_host: dict, opener: Opener = web.open_once) -> dict[str, str]`: Return @p build_host's lock: its packages' closure, each file by the SHA-256 its repository names now.
-- `main(argv: Sequence[str] | None = None) -> int`: Write a build-host.json's lock (lock-host PATH): the packages the build host's python takes, by SHA-256.
+- `main(argv: Sequence[str] | None = None) -> int`: Prefetch a headset's downloads (fetch HEADSET_DIR CACHE), or write a build-host.json's lock (lock-host PATH).
 
 ## process
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import shutil
 import tarfile
 import tempfile
 import unittest
@@ -337,6 +338,48 @@ class PrefetchTests(unittest.TestCase):
     def test_lock_host_writes_the_closure_by_its_hashes(self):
         lock = prefetch.host_lock(json.loads(self.world.build_host.read_text()), opener=self.world.open)
         self.assertEqual(lock, self.locked())
+
+
+class HeadsetFolderTests(unittest.TestCase):
+    """A headset's prefetch from its folder's files alone: what its updater runs from an update's tree."""
+
+    def setUp(self) -> None:
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.folder, ignore_errors=True))
+        (self.folder / "userspace").mkdir()
+        (self.folder / "headset.json").write_text('{"codename": "fake"}', encoding="utf-8")
+        for name in (prefetch.PIN_FILE, prefetch.BUILD_HOST_FILE):
+            (self.folder / name).write_text("{}", encoding="utf-8")
+
+    def write_extra(self, value: object) -> Path:
+        path = self.folder / prefetch.EXTRA_FILE
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return path
+
+    def test_the_extra_files_are_data_and_none_without_them(self):
+        self.assertEqual(prefetch.headset_extra(self.folder), ())
+        self.write_extra({"extra": [{"path": "downloads/fan-{commit}", "from": "fake/fan"}]})
+        self.assertEqual(prefetch.headset_extra(self.folder), (("downloads/fan-{commit}", "fake/fan"),))
+
+    def test_extra_files_are_taken_only_exactly(self):
+        for bad in (
+            [],
+            {"extra": {}},
+            {"extra": [{"path": "a"}]},
+            {"extra": [{"path": "a", "from": "b", "more": 1}]},
+            {"extra": [{"path": "../a", "from": "b"}]},
+            {"extra": [{"path": "/a", "from": "b"}]},
+            {"extra": [], "other": 1},
+        ):
+            self.write_extra(bad)
+            with self.subTest(bad), self.assertRaises(ValueError):
+                prefetch.headset_extra(self.folder)
+
+    def test_a_headsets_prefetch_comes_from_its_folder(self):
+        self.write_extra({"extra": [{"path": "downloads/fan-{commit}", "from": "fake/fan"}]})
+        fetcher = prefetch.for_headset(self.folder, self.folder / "cache", flavour="steamos")
+        self.assertEqual((fetcher.codename, fetcher.flavour, fetcher.cache), ("fake", "steamos", self.folder / "cache"))
+        self.assertEqual(fetcher.extra, (("downloads/fan-{commit}", "fake/fan"),))
 
 
 if __name__ == "__main__":

@@ -21,6 +21,10 @@ package and `packages.lock`, Valve's packages by SHA-256), the build host's root
 `build-host.json`'s lock (`python -m overpressure.prefetch lock-host` writes it; the build installs those files with
 `pacman -U`, offline), `kernel.json` the kernel's files. A download that differs from its pin stops the build, as it does in an install.
 
+The tree holds everything a fetch needs: `python -m overpressure.prefetch fetch TREE CACHE` takes the downloads from
+the headset's `headset.json` and its `userspace/packages.json`, `build-host.json` and `prefetch.json` (the extra files
+from its pinned commit), the same as a computer's prefetch, so a headset fetches its own update.
+
 ## The boot image
 
 The update carries no boot image: the headset makes it, from what it has and what the manifest pins. The
