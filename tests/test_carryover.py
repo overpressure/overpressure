@@ -61,6 +61,26 @@ class CarryOverTests(unittest.TestCase):
         record = json.loads((self.new / carryover.RECORD).read_text(encoding="utf-8"))
         self.assertEqual(record["from"], str(self.old))
 
+    def test_the_ssh_key_and_the_installs_record_come_whatever_the_headsets_release(self):
+        """A headset release this overpressure no longer runs names no files: the recovery client's come by name."""
+        dev = self.old / "out" / "dev"
+        for name in ("id_ed25519.pub", "known_hosts", "installed.json"):
+            (dev / name).write_text(name, encoding="utf-8")
+        (self.old / "out" / "userspace").mkdir()
+        (self.old / "out" / "userspace" / "big.img").write_text("built", encoding="utf-8")
+        (self.new / "out" / "dev").mkdir(parents=True)
+        (self.new / "out" / "dev" / "known_hosts").write_text("newer", encoding="utf-8")
+        brought = carryover.carry(self.old, self.new, say=lambda _text: None)
+        self.assertIn("the headset's SSH key and records (out/dev)", brought)
+        for name in ("id_ed25519", "id_ed25519.pub", "installed.json"):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    (self.new / "out" / "dev" / name).read_text(encoding="utf-8"),
+                    (dev / name).read_text(encoding="utf-8"),
+                )
+        self.assertEqual((self.new / "out" / "dev" / "known_hosts").read_text(encoding="utf-8"), "newer")
+        self.assertFalse((self.new / "out" / "userspace").exists())  # only the recovery client's files
+
     def test_a_folder_beside_it_that_cannot_be_entered_is_passed_by(self):
         locked = self.root / "systemd-private-x"
         locked.mkdir()

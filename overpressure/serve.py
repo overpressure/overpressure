@@ -243,7 +243,13 @@ class CarryJob:
 
     def _run(self) -> None:
         try:
-            brought = carryover.carry(self.old, self.root, say=lambda _line: None, report=self._report)
+            brought = carryover.carry(
+                self.old,
+                self.root,
+                headset_files=carryover.headset_files,
+                say=lambda _line: None,
+                report=self._report,
+            )
         except Exception as exc:  # noqa: BLE001  # any end must reach the job, or the server stays busy
             self.items.put(("line", f"error: {exc or type(exc).__name__}"))
             self.items.put(("exit", 1))

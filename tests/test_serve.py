@@ -586,12 +586,18 @@ class AppCarryOverTest(Base):
         (old / "overpressure" / "__init__.py").write_text("", encoding="utf-8")
         (old / "pyproject.toml").write_text("", encoding="utf-8")
         (old / ".env").write_text("PICO4_ADB_SERIAL=A1\nPICO4_EDL=cache/edl-ng/edl-ng.exe\n", encoding="utf-8")
+        (old / "out" / "dev").mkdir(parents=True)
+        for name in ("id_ed25519", "id_ed25519.pub", "installed.json"):
+            (old / "out" / "dev" / name).write_text(name, encoding="utf-8")
         checked = self.request("carry_check", **{"from": str(old)})["result"]
         self.assertIn(str(old), checked["question"])
         events, end = self.job(self.request("carry", **{"from": str(old)}))
         self.assertEqual(end["code"], 0)
         brought = serve.BROUGHT + "your settings and what overpressure knows about the headset"
         self.assertIn(brought, [e.get("line") for e in events])
+        self.assertIn(serve.BROUGHT + "the headset's SSH key and records (out/dev)", [e.get("line") for e in events])
+        self.assertTrue((self.root / "out" / "dev" / "id_ed25519").is_file())
+        self.assertTrue((self.root / "out" / "dev" / "installed.json").is_file())
         self.assertTrue([e for e in events if e["event"] == "job-progress" and e["fraction"] == 1.0])
         self.assertEqual(localconfig.records(self.root), {"PICO4_ADB_SERIAL": "A1"})  # not where its edl-ng was
         self.assertFalse((self.root / ".env").exists())

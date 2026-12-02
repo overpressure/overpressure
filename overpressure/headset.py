@@ -517,7 +517,7 @@ def api_problem(value: object) -> str:
     major, minor = version
     needs = f"it needs headset interface {major}.{minor}"
     if major in RETIRED:
-        return f"{needs}, which overpressure {RETIRED[major]} was the last to run: use that one"
+        return f"{needs}, which overpressure {RETIRED[major]} was the last to run: update the headset"
     if major not in SUPPORTED or minor > SUPPORTED[major]:
         newer = major > max(SUPPORTED) or major in SUPPORTED
         return f"{needs}, this overpressure runs {runs()}: " + ("update overpressure" if newer else "use an older one")
