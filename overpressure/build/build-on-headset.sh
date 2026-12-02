@@ -97,6 +97,13 @@ in_host() {
 		${ALL_PROXY:+ALL_PROXY="$ALL_PROXY"} "$@"
 }
 
+# host_lock BUILD_HOST_JSON: its lock, "FILE SHA256" per line (one entry per line, as prefetch lock-host writes it).
+host_lock() {
+	[ -f "$1" ] || return 0
+	awk '/^ "lock": [{]/ { k = 1; next } k && /^ [}]/ { exit }
+		k { n = $1; v = $2; gsub(/[":]/, "", n); gsub(/[",]/, "", v); print n, v }' "$1"
+}
+
 # The pinned overpressure/packages: the build's, and the headset's hooks' (before_build fetches from it).
 field() { sed -n "s/^ *\"$1\": *\"\([^\"]*\)\".*/\1/p" "$headset/userspace/packages.json"; }
 repository=$(field repository) commit=$(field commit)
@@ -178,9 +185,25 @@ if [ "$(cat "$host/.overpressure-host" 2>/dev/null)" != "$sha" ]; then
 	rm -f "$host/etc/resolv.conf"
 	: > "$host/etc/resolv.conf"
 	api "$host"
-	# python from the PC's downloads when they are for this rootfs's repository (userspace/build-host.json).
+	# python from the downloads by build-host.json's lock (userspace/build-host.json), each file by its SHA-256:
+	# installed from the files themselves (pacman -U), without a database or a download, so offline too (pacman 7
+	# downloads a cached package again when its signature file is not cached beside it). A file that differs stops
+	# the build. Without a lock, the downloads by the repository's databases, else the repository itself.
 	server=$(sed -n 's/^Server *= *//p' "$host/etc/pacman.d/mirrorlist" | head -n 1)
-	if [ -s "$base/downloads/host/server" ] && [ "$(cat "$base/downloads/host/server")" = "$server" ] &&
+	locked=$(host_lock "$headset/userspace/build-host.json")
+	if [ -n "$locked" ] && [ -d "$base/downloads/host/pkg" ]; then
+		: > "$host/.overpressure-host-files"
+		printf '%s\n' "$locked" | while read -r name sha; do
+			[ "$(sha256sum "$base/downloads/host/pkg/$name" 2>/dev/null | cut -d' ' -f1)" = "$sha" ] ||
+				die "$name is not the build host's locked package"
+			cp "$base/downloads/host/pkg/$name" "$host/var/cache/pacman/pkg/"
+			echo "/var/cache/pacman/pkg/$name" >> "$host/.overpressure-host-files"
+		done
+		log "the build host's python from the locked downloads"
+		# shellcheck disable=SC2046  # one path per locked file, no spaces in them
+		in_host pacman -U --noconfirm --needed $(cat "$host/.overpressure-host-files") >/dev/null
+		rm -f "$host/.overpressure-host-files"
+	elif [ -s "$base/downloads/host/server" ] && [ "$(cat "$base/downloads/host/server")" = "$server" ] &&
 		[ -s "$base/downloads/host/sync/core.db" ]; then
 		cp "$base"/downloads/host/sync/*.db "$host/var/lib/pacman/sync/"
 		cp "$base"/downloads/host/pkg/*.pkg.tar.zst "$host/var/cache/pacman/pkg/"

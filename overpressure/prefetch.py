@@ -18,15 +18,18 @@ Files of an earlier pin are removed.
 from __future__ import annotations
 
 import concurrent.futures
+import dataclasses
 import hashlib
 import http.client
 import io
 import json
 import re
+import sys
 import tarfile
 import time
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 from . import progress, web
@@ -35,7 +38,6 @@ from .pacman import Database, Download, closure, latest, lock, repositories
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
 #: The pin's files in a cache, one path per line: what an install sends.
 MANIFEST = "manifest.txt"
@@ -198,10 +200,7 @@ class Prefetch:
                 )
                 for name in self.build_host["repositories"]
             ]
-            plan += [
-                database.download(fields, f"{HOST}/pkg")
-                for database, fields in closure(self.build_host["packages"], host)
-            ]
+            plan += host_downloads(self.build_host, host)
         else:
             self.log("the build host's repository is pinned for another rootfs: the headset downloads its python")
         return plan
@@ -316,3 +315,54 @@ def manifest(cache: Path) -> list[str]:
     except OSError:
         return []
     return listed if all((cache / local(path)).is_file() for path in listed) else []
+
+
+def host_downloads(build_host: dict, databases: list[Database]) -> list[Download]:
+    """Return the build host's packages (@p build_host's packages and what they depend on in @p databases).
+
+    With build-host.json's lock each is checked by the lock's SHA-256, not by the databases', which nothing pins:
+    the lock must name exactly that closure. The headset's build installs them from the files (pacman -U), offline.
+    """
+    downloads = [
+        database.download(fields, f"{HOST}/pkg") for database, fields in closure(build_host["packages"], databases)
+    ]
+    locked = build_host.get("lock")
+    if locked is None:
+        return downloads
+    by_name = {Path(d.path).name: d for d in downloads}
+    if set(by_name) != set(locked):
+        msg = (
+            "build-host.json's lock names other packages than the build host's: python -m overpressure.prefetch "
+            "lock-host writes it anew"
+        )
+        raise ValueError(msg)
+    return [dataclasses.replace(d, sha256=locked[name]) for name, d in sorted(by_name.items())]
+
+
+def host_lock(build_host: dict, opener: Opener = web.open_once) -> dict[str, str]:
+    """Return @p build_host's lock: its packages' closure, each file by the SHA-256 its repository names now."""
+    server = build_host["server"]
+    retry = web.Retry(seconds=RETRY_SECONDS, log=print)
+    databases = [
+        Database.parse(name, server, web.read(Database(name, server, {}).url(f"{name}.db"), 60, retry, opener))
+        for name in build_host["repositories"]
+    ]
+    return {Path(d.path).name: d.sha256 for d in host_downloads({**build_host, "lock": None}, databases)}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Write a build-host.json's lock (lock-host PATH): the packages the build host's python takes, by SHA-256."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] != "lock-host":  # noqa: PLR2004  # the word and its file
+        print("usage: python -m overpressure.prefetch lock-host BUILD_HOST_JSON", file=sys.stderr)
+        return 2
+    path = Path(args[1])
+    build_host = json.loads(path.read_text(encoding="utf-8"))
+    build_host["lock"] = dict(sorted(host_lock(build_host).items()))
+    path.write_bytes((json.dumps(build_host, indent=1) + "\n").encode("utf-8"))
+    print(f"{path}: {len(build_host['lock'])} packages locked", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
