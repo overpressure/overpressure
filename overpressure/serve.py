@@ -639,7 +639,12 @@ class Server:
                 os.startfile(self.root)  # noqa: S606  # Windows only: our own folder
             else:
                 opener = "open" if sys.platform == "darwin" else "xdg-open"
-                subprocess.Popen([opener, str(self.root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603  # a fixed program on our own folder
+                subprocess.Popen(  # noqa: S603  # a fixed program on our own folder
+                    [opener, str(self.root)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
         return {}
 
     def _accept_disclaimer(self, message: dict[str, Any]) -> dict[str, Any]:

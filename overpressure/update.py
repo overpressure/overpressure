@@ -282,7 +282,7 @@ def sign(out: Path, key: Path) -> None:
     """Sign @p out's MANIFEST with the Ed25519 private key @p key (PEM) into its SIGNATURE."""
     argv = [openssl(), "pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(out / MANIFEST)]
     done = subprocess.run(  # noqa: S603  # OpenSSL, by path, no shell
-        [*argv, "-out", str(out / SIGNATURE)], capture_output=True, text=True, check=False
+        [*argv, "-out", str(out / SIGNATURE)], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
     )
     written = (out / SIGNATURE).stat().st_size if (out / SIGNATURE).is_file() else 0
     if done.returncode or written != SIGNATURE_BYTES:
@@ -293,7 +293,9 @@ def sign(out: Path, key: Path) -> None:
 def signed(manifest: Path, signature: Path, public: Path) -> bool:
     """Return whether @p signature is @p manifest's, made with the private half of @p public (PEM)."""
     argv = [openssl(), "pkeyutl", "-verify", "-pubin", "-inkey", str(public), "-rawin", "-in", str(manifest)]
-    done = subprocess.run([*argv, "-sigfile", str(signature)], capture_output=True, check=False)  # noqa: S603  # OpenSSL, by path, no shell
+    done = subprocess.run(  # noqa: S603  # OpenSSL, by path, no shell
+        [*argv, "-sigfile", str(signature)], stdin=subprocess.DEVNULL, capture_output=True, check=False
+    )
     return done.returncode == 0
 
 

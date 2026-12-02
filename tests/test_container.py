@@ -7,6 +7,7 @@ The image's own scripts and their tests are in overpressure/builder.
 from __future__ import annotations
 
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,7 +37,7 @@ class ImageTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {linux.IMAGE_OVERRIDE: ""}),
             ):
                 self.assertEqual(linux.main([word]), 0)
-            call.assert_called_once_with(["docker", "pull", linux.IMAGE])
+            call.assert_called_once_with(["docker", "pull", linux.IMAGE], stdin=subprocess.DEVNULL)
 
 
 class LinkedFolderTests(unittest.TestCase):

@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -196,18 +197,32 @@ def python_version(root: Path = REPO) -> str:
     return match["version"] if match else ""
 
 
+GIT = ["git"]  #: git from PATH, as everywhere
+GIT_SECONDS = 10
+
+
 def _git(root: Path, *words: str) -> str:
-    try:
-        done = subprocess.run(  # noqa: S603  # git with fixed arguments
-            ["git", "-C", str(root), *words],  # noqa: S607  # git from PATH, as everywhere
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
+    r"""Return git's answer in ROOT, "" when it has none within GIT_SECONDS.
+
+    It reads nothing (the engine's stdin is its answer pipe, which a child must not wait behind), and its output
+    goes to a file, not a pipe: on Windows `Git\cmd\git.exe` is a wrapper whose real git keeps a pipe open after
+    the timeout ended the wrapper, and Python then waits for that pipe without a limit.
+    """
+    with tempfile.TemporaryFile() as out:
+        try:
+            done = subprocess.run(  # noqa: S603  # git with fixed arguments
+                [*GIT, "-C", str(root), *words],
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.DEVNULL,
+                timeout=GIT_SECONDS,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        out.seek(0)
+        answer = out.read().decode("utf-8", errors="replace")
+    return answer.strip() if done.returncode == 0 else ""
 
 
 def commit(root: Path = REPO) -> str:

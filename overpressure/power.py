@@ -95,6 +95,7 @@ def read() -> Power:
         if sys.platform == "darwin":
             output = subprocess.run(  # a fixed command
                 ["pmset", "-g", "batt"],  # noqa: S607  # macOS's own pmset from PATH
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=10,
