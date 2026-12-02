@@ -73,6 +73,9 @@ the PICO 4:
 overpressure run recovery-ramdisk firmware=5.13.7-global-seko   # a step, as Advanced mode runs it
 overpressure build --firmware 5.13.7-global-seko      # the same through its command
 overpressure dev check
+overpressure update make OUT --key PRIVATE.pem       # a release's signed update (the release workflow)
+overpressure update check FILE --key PUBLIC.pem      # an update's signature and files
+overpressure dev stage-update FILE [--request]       # staged on the installed system, as its updater does
 ```
 
 ### Headsets

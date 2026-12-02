@@ -104,6 +104,26 @@ class LibraryTests(unittest.TestCase):
         self.assertIn('"$OP_REBOOT" bootloader', text(LIB / "recovery-watch"))
         self.assertIn('"$OP_PROBE" --boot', text(RUNTIME / "init"))
 
+    def test_an_update_s_install_holds_the_writer_and_needs_no_computer(self) -> None:
+        writer = text(RUNTIME / "usr/bin/overpressure-install")
+        self.assertIn('update) [ "${2:-}" != apply ] || hold_writer "update apply" ;;', writer)
+        apply = writer[writer.index("update_apply() {") :]
+        apply = apply[: apply.index("\n}\n")]
+        # Offline and without the PC's contact mark (the menu would show Connected to a computer).
+        self.assertIn("UPDATE_LOCAL=1 build", apply)
+        self.assertNotIn("--proxy", apply)
+        self.assertIn('[ -n "${UPDATE_LOCAL:-}" ] ||', writer)
+        # Checked before anything is written; the boot image made by kernelimage in the build's host.
+        self.assertLess(apply.index("update_staged"), apply.index("with_data take_request"))
+        self.assertIn("--boot", writer[writer.index("make_boot() {") :])
+        build = text(RUNTIME.parent / "build/build-on-headset.sh")
+        self.assertIn("python3 -m overpressure.kernelimage installed-boot /dev/block/by-name/recovery", build)
+        # The usage text is the whole header, up to the line before the first source.
+        lines = writer.splitlines()
+        end = next(i for i, line in enumerate(lines) if line.startswith(". /usr/libexec/"))  # the line before, 1-based
+        self.assertIn(f"sed -n '3,{end}s/", writer)
+        self.assertIn("update apply", "\n".join(lines[:end]))
+
     def test_every_writing_command_holds_the_writer(self) -> None:
         writer = text(RUNTIME / "usr/bin/overpressure-install")
         held = re.search(r"^(.*)\) hold_writer \"\$1\" ;;$", writer, re.MULTILINE)

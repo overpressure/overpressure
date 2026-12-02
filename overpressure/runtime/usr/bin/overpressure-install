@@ -19,13 +19,14 @@
 #   overpressure-install stock-hash --size BYTES
 #       the SHA-256 of that copy's manifest.json, "none" without one (read-only)
 #   overpressure-install build --size BYTES [--system-size BYTES] --epoch SECONDS --commit COMMIT [--proxy URL]
-#                              [--now SECONDS] < TREE.tar.gz
+#                              [--now SECONDS] [--prefetch DIR] [--flavour NAME] < TREE.tar.gz
 #       build the system on the data partition, in var/tmp/OP_IMAGE_PREFIX-build: the build tree (the PC sends
 #       it: overpressure's files and the headset's at OP_HEADSET_DIR) with overpressure's build/build-on-headset.sh,
 #       downloading through URL (socks5h://127.0.0.1:PORT, the PC's connection over ssh -R) when given; --now sets
 #       the clock (the PC's), which HTTPS needs. With --system-size, then the system's file system straight onto
 #       OP_SYSTEM_PART (that size, as the backup has it), from the build's image root (build-system-image.sh), and
-#       checked by e2fsck from the partition itself: "built OP_SYSTEM_PART BYTES BUILD_ID".
+#       checked by e2fsck from the partition itself: "built OP_SYSTEM_PART BYTES BUILD_ID". --prefetch moves DIR on
+#       the data partition (an update's staged downloads) into place, --flavour names the system to build.
 #   overpressure-install build-file --size BYTES out/PREFIX-userspace.manifest.json
 #       that build's manifest (read-only)
 #   overpressure-install wipe NAME --size BYTES
@@ -44,11 +45,20 @@
 #   overpressure-install busy
 #       "idle", or "busy WHAT" while a writing command runs (read-only)
 #   overpressure-install status
+#   overpressure-install update check
+#       the update staged on the data partition (UPDATE_DIR): "none", "staged CODENAME VERSION" or "refused REASON",
+#       then "requested" when an install request waits (read-only)
+#   overpressure-install update apply
+#       install the staged update without a computer: its signature (OP_UPDATE_KEY), tree and kernel files checked,
+#       the system built offline from its staged downloads into OP_SYSTEM_PART, the boot image made from the
+#       recovery partition (kernelimage installed-boot) and written to boot; the data stays, the update and the build
+#       go: "installed CODENAME VERSION", "progress PERCENT" lines on the way
 #
 # Each partition is made writable for its write only and read-only again afterwards. One writing command runs at a
 # time: another one, from the PC or the recovery menu, ends at once with exit status 75 ("busy").
 . /usr/libexec/overpressure/lib.sh
 . /usr/libexec/overpressure/data-reset.sh
+. /usr/libexec/overpressure/update.sh
 set -o pipefail
 
 # The headset's values beyond lib.sh's (its /etc/overpressure/headset may name them).
@@ -62,6 +72,14 @@ OP_MISC_PART=${OP_MISC_PART:-misc}
 # The factory reset (wipe-data): what stays on the data partition, and what goes (relative to its root).
 OP_RESET_KEEP=${OP_RESET_KEEP:-$OP_VENDOR_DIR root/.ssh/authorized_keys etc/upper/overpressure/install-id}
 OP_RESET_WIPE=${OP_RESET_WIPE:-home var etc/upper root}
+# Updates (docs/internals/updates.md): the public key a staged update's signature checks against, and where an
+# updater or a computer stages one on the data partition (relative to its root): manifest.json, manifest.json.sig,
+# tree.tar.gz, kernel/ (the kernel release's files), prefetch/ (the build's downloads, laid out as its folder), flavour
+# and request (an install at the recovery's start).
+OP_UPDATE_KEY=${OP_UPDATE_KEY:-/etc/overpressure/update.pub}
+UPDATE_DIR=var/lib/overpressure/update
+# An update's install refuses below this battery, off the cable: the build takes about 20 minutes.
+UPDATE_BATTERY=40
 ME=${0##*/}
 
 STATE=$OP_RUN/install
@@ -316,6 +334,7 @@ BUILD_DIR=var/tmp/$OP_IMAGE_PREFIX-build
 
 build() {
 	local size="" system_size="" epoch="" commit="" proxy="" now="" dev sys="" mnt=$STATE/data rc=0 built=""
+	local prefetch="" flavour=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--size) size=$2; shift ;;
@@ -324,10 +343,14 @@ build() {
 		--commit) commit=$2; shift ;;
 		--proxy) proxy=$2; shift ;;
 		--now) now=$2; shift ;;
+		--prefetch) prefetch=$2; shift ;;
+		--flavour) flavour=$2; shift ;;
 		*) die "unknown option $1" ;;
 		esac
 		shift
 	done
+	case "$prefetch" in /* | *..*) die "--prefetch takes a folder below the data partition's root" ;; esac
+	case "$flavour" in *[!a-z0-9-]*) die "--flavour takes lowercase letters, digits and dashes" ;; esac
 	[ -n "$size" ] && [ -n "$epoch" ] && [ -n "$commit" ] || die "build needs --size, --epoch and --commit"
 	[ -n "$OP_HEADSET_DIR" ] || die "this recovery names no OP_HEADSET_DIR to build"
 	case "$epoch$now" in *[!0-9]*) die "--epoch and --now take seconds" ;; esac
@@ -347,13 +370,16 @@ build() {
 	writable "$dev"
 	mount_data "$dev" "$mnt"
 	# The PC waits for the build: its contact (recovery-watch's maximum runtime) stays renewed while
-	# this runs, and ends with it.
-	(while kill -0 $$ 2>/dev/null; do cut -d. -f1 /proc/uptime > "$OP_RUN/host-contact"; sleep 30; done) &
+	# this runs, and ends with it. An update's install has no PC (UPDATE_LOCAL): the menu shows its progress.
+	[ -n "${UPDATE_LOCAL:-}" ] ||
+		(while kill -0 $$ 2>/dev/null; do cut -d. -f1 /proc/uptime > "$OP_RUN/host-contact"; sleep 30; done) &
 	log "install: building the system on $OP_DATA_PART ($commit)"
 	{
 		rm -rf "${mnt:?}/$BUILD_DIR/src" &&
 			mkdir -p "$mnt/$BUILD_DIR/src" &&
 			tar -xzf - -C "$mnt/$BUILD_DIR/src" &&
+			{ [ -z "$prefetch" ] || [ ! -d "$mnt/$prefetch" ] || mv "$mnt/$prefetch" "$mnt/$BUILD_DIR/src/prefetch"; } &&
+			{ [ -z "$flavour" ] || printf '%s\n' "$flavour" > "$mnt/$BUILD_DIR/src/flavour"; } &&
 			SOURCE_DATE_EPOCH=$epoch OVERPRESSURE_COMMIT=$commit ALL_PROXY=$proxy \
 				sh "$mnt/$BUILD_DIR/src/overpressure/build/build-on-headset.sh" "$mnt/$BUILD_DIR" \
 				"$mnt/$BUILD_DIR/src/$OP_HEADSET_DIR"
@@ -411,6 +437,151 @@ build_file() {
 	cat "$mnt/$BUILD_DIR/$name" || rc=1
 	umount "$mnt"
 	[ $rc = 0 ] || die "no $name on $OP_DATA_PART"
+}
+
+# part_size NAME: the partition's bytes as it is (an update has no computer's backup to compare with).
+part_size() {
+	local dev
+	dev=$(readlink -f "/dev/block/by-name/$1" 2>/dev/null)
+	[ -b "$dev" ] || die "no partition $1"
+	blockdev --getsize64 "$dev"
+}
+
+# with_data FUNCTION: FUNCTION run with the data partition mounted writable (its one argument), then read-only again.
+with_data() {
+	local dev mnt=$STATE/data rc=0
+	dev=$(readlink -f "/dev/block/by-name/$OP_DATA_PART" 2>/dev/null)
+	[ -b "$dev" ] || die "no partition $OP_DATA_PART"
+	mkdir -p "$mnt"
+	writable "$dev"
+	mount_data "$dev" "$mnt"
+	"$1" "$mnt" || rc=1
+	sync
+	umount "$mnt" || { umount -l "$mnt"; rc=1; }
+	readonly_again "$dev"
+	return $rc
+}
+
+# update_staged MNT: check the update staged on the data partition mounted at MNT against this recovery's key and
+# headset (update.sh), and its kernel files against its manifest. Prints "update CODENAME VERSION", or the reason it
+# does not check and returns 1.
+update_staged() {
+	local dir=$1/$UPDATE_DIR name sha checked
+	checked=$(update_check "$dir" "$OP_UPDATE_KEY" "${OP_HEADSET_DIR##*/}") || { echo "$checked"; return 1; }
+	update_kernel "$dir/manifest.json" > "$STATE/kernel.list"
+	[ -s "$STATE/kernel.list" ] || { echo "the update names no kernel files"; return 1; }
+	while read -r name sha; do
+		case "$name" in */* | .*) echo "the update's kernel file $name is no plain name"; return 1 ;; esac
+		[ -f "$dir/kernel/$name" ] || { echo "the update's kernel file $name is not staged"; return 1; }
+		[ "$(sha256 < "$dir/kernel/$name")" = "$sha" ] || {
+			echo "the kernel file $name is not the one the manifest names"
+			return 1
+		}
+	done < "$STATE/kernel.list"
+	echo "$checked"
+}
+
+update_cmd() {
+	case "${1:-}" in
+	check) update_report ;;
+	apply) update_apply ;;
+	*) die "update check|apply" ;;
+	esac
+}
+
+# update_report: what update check prints; read-only.
+update_report() {
+	local mnt=$STATE/data-ro out rc=0 requested=""
+	mkdir -p "$STATE"
+	data_ro "$mnt" || die "$OP_DATA_PART holds no $OP_DATA_LABEL file system"
+	if [ ! -d "$mnt/$UPDATE_DIR" ]; then
+		umount "$mnt"
+		echo none
+		return 0
+	fi
+	out=$(update_staged "$mnt") || rc=1
+	[ ! -e "$mnt/$UPDATE_DIR/request" ] || requested=1
+	umount "$mnt"
+	if [ $rc = 0 ]; then
+		echo "staged ${out#update }"
+	else
+		echo "refused $out"
+	fi
+	[ -z "$requested" ] || echo requested
+}
+
+# battery_low: whether a battery reports less than UPDATE_BATTERY per cent and nothing charges it.
+battery_low() {
+	local supply capacity
+	for supply in /sys/class/power_supply/*; do
+		[ "$(cat "$supply/type" 2>/dev/null)" = Battery ] || continue
+		capacity=$(cat "$supply/capacity" 2>/dev/null) || continue
+		case "$(cat "$supply/status" 2>/dev/null)" in Charging | Full) continue ;; esac
+		[ "${capacity:-100}" -ge "$UPDATE_BATTERY" ] || return 0
+	done
+	return 1
+}
+
+take_request() { rm -f "$1/$UPDATE_DIR/request"; }
+
+# make_boot MNT: the installed system's boot image from the recovery partition and the update's kernel files, made in
+# the build's host (build-on-headset.sh --boot: kernelimage installed-boot with the headset's boot.json).
+make_boot() {
+	local base=$1/$BUILD_DIR
+	rm -rf "${base:?}/boot" && mkdir -p "$base/boot" && cp "$work"/kernel/* "$base/boot/" &&
+		SOURCE_DATE_EPOCH=$epoch OVERPRESSURE_COMMIT=$commit sh "$base/src/overpressure/build/build-on-headset.sh" \
+			"$base" "$base/src/$OP_HEADSET_DIR" --boot &&
+		cp "$base/boot/boot.img" "$work/boot.img"
+}
+
+# forget_update MNT: the installed update and its build go; nothing may be mounted below the build (a stopped build's).
+forget_update() {
+	rm -rf "${1:?}/$UPDATE_DIR"
+	if grep -q " $1/$BUILD_DIR/" /proc/mounts; then
+		log "install: the build's folder stays: something is mounted below it"
+	else
+		rm -rf "${1:?}/$BUILD_DIR"
+	fi
+}
+
+update_apply() {
+	local mnt=$STATE/data-ro work=$STATE/update checked epoch commit flavour now bytes sha
+	battery_low && die "the battery is below $UPDATE_BATTERY %: charge the headset, or plug it in, and try again"
+	rm -rf "$work"
+	mkdir -p "$work/kernel"
+	data_ro "$mnt" || die "$OP_DATA_PART holds no $OP_DATA_LABEL file system"
+	if ! checked=$(update_staged "$mnt"); then
+		umount "$mnt"
+		die "$checked"
+	fi
+	if ! cp "$mnt/$UPDATE_DIR/manifest.json" "$mnt/$UPDATE_DIR/tree.tar.gz" "$work/" ||
+		! cp "$mnt/$UPDATE_DIR"/kernel/* "$work/kernel/"; then
+		umount "$mnt"
+		die "copying the update failed"
+	fi
+	flavour=$(cat "$mnt/$UPDATE_DIR/flavour" 2>/dev/null || true)
+	umount "$mnt"
+	log "install: installing the update (${checked#update })"
+	echo "progress 2"
+	# Taken now: an install that fails does not start again by itself at the next start.
+	with_data take_request || die "taking the install request failed"
+	epoch=$(update_value "$work/manifest.json" epoch) commit=$(update_value "$work/manifest.json" commit)
+	now=$(date +%s)
+	[ "$now" -ge "$epoch" ] || now=$epoch
+	# The build as a computer's install runs it, offline: everything it downloads is staged (prefetch/).
+	UPDATE_LOCAL=1 build --size "$(part_size "$OP_DATA_PART")" --system-size "$(part_size "$OP_SYSTEM_PART")" \
+		--epoch "$epoch" --commit "$commit" --now "$now" --prefetch "$UPDATE_DIR/prefetch" \
+		${flavour:+--flavour "$flavour"} < "$work/tree.tar.gz" || exit 1
+	echo "progress 92"
+	with_data make_boot || die "making the boot image failed"
+	bytes=$(wc -c < "$work/boot.img" | tr -d ' ') sha=$(sha256 < "$work/boot.img")
+	echo "progress 96"
+	write boot --size "$(part_size boot)" --bytes "$bytes" --sha256 "$sha" < "$work/boot.img"
+	with_data forget_update || log "install: removing the installed update failed"
+	rm -rf "$work"
+	echo "progress 100"
+	log "install: installed the update (${checked#update })"
+	echo "installed ${checked#update }"
 }
 
 wipe() {
@@ -499,6 +670,7 @@ status() {
 
 case "${1:-}" in
 write | format-data | keys | stock | build | wipe | wipe-data | bootmode) hold_writer "$1" ;;
+update) [ "${2:-}" != apply ] || hold_writer "update apply" ;;
 esac
 case "${1:-}" in
 write) shift; write "$@" ;;
@@ -514,5 +686,6 @@ wipe-data) shift; wipe_data "$@" ;;
 bootmode) bootmode "$2" ;;
 busy) busy ;;
 status) status ;;
-*) sed -n '3,49s/^# \{0,1\}//p' "$0"; exit 2 ;;
+update) shift; update_cmd "$@" ;;
+*) sed -n '3,58s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

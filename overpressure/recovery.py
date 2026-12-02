@@ -27,6 +27,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import IO, TYPE_CHECKING, ClassVar, TypeVar, cast
 
 from . import (
@@ -55,7 +56,6 @@ from .fastboot import flash as flash_image
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
-    from pathlib import Path
 
     from .localconfig import DeviceSettings
     from .process import Timing
@@ -186,6 +186,10 @@ def unanswered(stock: str, host: str, *, linux: bool | None = None) -> str:
     if sys.platform == "linux" if linux is None else linux:
         text += " overpressure doctor names what this computer lacks for the headset's USB link."
     return text
+
+
+#: Where an update is staged on the data partition, relative to its root (overpressure-install's UPDATE_DIR).
+UPDATE_DIR = "var/lib/overpressure/update"
 
 
 def tree_source(headset_dir: str, folder: Path, name: str) -> Path:
@@ -1043,6 +1047,69 @@ class Recovery[S: DeviceSettings](Modes[S]):
             json.dumps({"build": built["build"], "since": now, "flavour": flavour}) + "\n", encoding="utf-8"
         )
         (self.work / BUILDING).unlink(missing_ok=True)
+
+    def stage_update(self, asset: Path, *, request: bool = False) -> None:
+        """Stage a release's update on the installed system's data partition, as its updater does (docs: updates).
+
+        The update's three files, the kernel files its manifest names (this computer's, checked against it), every
+        download its build needs (this computer's prefetch) and the flavour this computer installed go into
+        UPDATE_DIR, replacing what was staged. With @p request an install request too: the recovery's next start
+        installs it. The recovery checks it all again before it writes anything.
+        """
+        if not self.installed_running():
+            msg = "stage an update while the installed system runs (overpressure dev installed)"
+            raise RuntimeError(msg)
+        kernel_dir = self.work.parent / "kernel"
+        with tempfile.TemporaryDirectory() as tmp:
+            unpacked = Path(tmp)
+            update.unpack(asset, unpacked)
+            manifest = update.loads((unpacked / update.MANIFEST).read_bytes())
+            kernel = {name: kernel_dir / name for name in manifest.kernel}
+            found = update.problems(manifest, unpacked / update.TREE, kernel)
+            if found:
+                msg = f"{'; '.join(found)}: overpressure kernel fetch puts the release's kernel files in {kernel_dir}"
+                raise ValueError(msg)
+            cache = self.prefetch_cache()
+            files = [(name, unpacked / name) for name in (update.MANIFEST, update.SIGNATURE, update.TREE)]
+            files += [(f"kernel/{name}", path) for name, path in sorted(kernel.items())]
+            files += [(f"prefetch/{path}", cache / prefetch.local(path)) for path in self.prefetched(cache)]
+            extra = {"flavour": f"{self.installed_flavour() or headset.STEAMOS.key}\n".encode()}
+            if request:
+                extra["request"] = b""
+            size = sum(path.stat().st_size for _, path in files)
+            print(f"staging {manifest.headset} {manifest.version} on the headset ({size >> 20} MiB)", flush=True)
+            meter = progress.Meter(size, lambda done, total: f"staging the update: {progress.mib(done, total)}")
+            folder = f"/data/{UPDATE_DIR}"
+            with self.files_stream(files, extra, meter) as stream:
+                self.ssh(f"rm -rf {folder} && mkdir -p {folder} && tar -x -C {folder}", 3600, stdin=stream)
+        print(f"staged in {folder}" + (", the install requested" if request else ""), flush=True)
+
+    @contextlib.contextmanager
+    def files_stream(
+        self, files: Sequence[tuple[str, Path]], extra: dict[str, bytes], meter: progress.Meter
+    ) -> Generator[IO[bytes], None, None]:
+        """Yield the read end of a pipe that carries @p files (name, path) and @p extra (name, bytes) as a tar."""
+        read, write = os.pipe()
+
+        def pump() -> None:
+            try:
+                with os.fdopen(write, "wb") as sink:
+                    target = cast("IO[bytes]", _Counting(sink, meter))  # tarfile only writes to it
+                    with tarfile.open(fileobj=target, mode="w|") as tar:
+                        for name, path in files:
+                            tar.add(path, arcname=name)
+                        for name, data in extra.items():
+                            info = tarfile.TarInfo(name)
+                            info.size = len(data)
+                            tar.addfile(info, io.BytesIO(data))
+            except OSError:
+                pass  # the headset stopped reading: ssh's exit status says why
+
+        thread = threading.Thread(target=pump, daemon=True)
+        thread.start()
+        with os.fdopen(read, "rb") as source:
+            yield source
+        thread.join(10)
 
     def remove_build(self) -> None:
         """Remove the headset's build folder, once the installed system runs: the install leaves nothing of it.

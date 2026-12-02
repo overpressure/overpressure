@@ -14,6 +14,8 @@ WRITER=$OP_RUN/writer
 # How long after the PC's last command the screen still says it is connected (seconds): the PC prepares images
 # between its commands, and a build renews its contact every 30 s.
 PC_GRACE=120
+# How long Done shows after an install before the system starts (seconds).
+DONE_SECONDS=5
 
 mkdir -p "$UI"
 [ -p "$UI/keys" ] || { rm -f "$UI/keys"; mkfifo "$UI/keys"; }
@@ -29,19 +31,58 @@ shown=""
 
 now() { cut -d. -f1 /proc/uptime; }
 
-# The PC is at work: its last command is recent, or it holds the writer (a command of the menu's own job is not
-# the PC's).
+# The PC is at work: its last command is recent, or it holds the writer (a command of the menu's own job, which runs
+# as the job's child, is not the PC's).
 pc_active() {
-	local contact pid
+	local contact pid parent
 	contact=$(cat "$OP_RUN/host-contact" 2>/dev/null)
 	case "$contact" in '' | *[!0-9]*) contact="" ;; esac
 	[ -n "$contact" ] && [ $(($(now) - contact)) -lt "$PC_GRACE" ] && return 0
 	pid=$(cat "$WRITER/pid" 2>/dev/null)
-	[ -n "$pid" ] && [ "$pid" != "$job" ] && kill -0 "$pid" 2>/dev/null
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+	[ -n "$job" ] || return 0
+	parent=$(awk '{print $4}' "/proc/$pid/stat" 2>/dev/null)
+	[ "$pid" != "$job" ] && [ "$parent" != "$job" ]
 }
 
-# A staged, checked update (overpressure#88's updates come later): none yet.
-staged() { echo 0; }
+# Whether a checked update is staged (look_update), 1 or 0: Apply update is selectable then.
+staged() { cat "$UI/staged" 2>/dev/null || echo 0; }
+
+# look_update: what update check finds on the data partition (overpressure-install): staged and checked, or not, and
+# whether an install request waits. Kept for the menu's every render.
+look_update() {
+	local found first
+	found=$(overpressure-install update check 2> /dev/null) || found=""
+	first=$(printf '%s\n' "$found" | head -n 1)
+	case "$first" in
+	staged\ *)
+		echo 1 > "$UI/staged"
+		log "menu: update staged (${first#staged })"
+		;;
+	refused\ *)
+		echo 0 > "$UI/staged"
+		log "menu: the staged update is refused (${first#refused })"
+		;;
+	*) echo 0 > "$UI/staged" ;;
+	esac
+	case "$found" in *requested*) requested=1 ;; *) requested="" ;; esac
+}
+
+# install_progress: the install's progress from its job's output (menu_progress).
+install_progress() {
+	local found
+	found=$(menu_progress < "$UI/job.log" 2> /dev/null)
+	[ -z "$found" ] || progress=$found
+}
+
+# install: the staged update's install, through the writer.
+install() {
+	state=installing
+	selected=""
+	progress=0
+	reason=""
+	start_job "install the update" overpressure-install update apply
+}
 
 go() {
 	state=$1
@@ -74,12 +115,24 @@ finish_job() {
 	job=""
 	if [ "$rc" = 0 ]; then
 		log "menu: $state done"
-		go done-wipe
+		if [ "$state" = installing ]; then
+			done_at=$(now)
+			go 'done'
+		else
+			go done-wipe
+		fi
 	else
-		reason=$(grep -v '^kept ' "$UI/job.log" | tail -n 1 | sed 's/^[a-z0-9-]*: //')
+		# The writer's own words for why (die: "NAME: REASON"), else its last line.
+		reason=$(sed -n 's/^[a-z0-9]*-install: //p' "$UI/job.log" | tail -n 1)
+		[ -n "$reason" ] || reason=$(grep -v '^kept ' "$UI/job.log" | tail -n 1)
 		[ "$rc" != 75 ] || reason="The computer is writing to the headset."
 		log "menu: $state failed ($reason)"
-		go failed
+		if [ "$state" = installing ]; then
+			look_update
+			go failed-retry
+		else
+			go failed
+		fi
 	fi
 }
 
@@ -119,24 +172,42 @@ act() {
 		selected=""
 		start_job "wipe data" overpressure-install wipe-data
 		;;
+	apply | retry) install ;;
 	esac
 }
 
 log "menu: shown by $OP_UI"
+requested="" done_at=""
+look_update
 go menu
 cut -d. -f1 /proc/uptime > "$UI/touched"
+# An install request (an updater's restart into the recovery): the install starts without a key.
+if [ -n "$requested" ] && [ "$(staged)" = 1 ]; then
+	log "menu: an install request waits"
+	install
+fi
 while :; do
 	render
 	key=""
 	# shellcheck disable=SC3045  # BusyBox ash, the recovery's shell, reads with a timeout
 	read -r -t 1 key <&3 || key=""
 	finish_job
+	# A job runs: the idle rule (recovery-watch) waits for it, and an install shows how far it is.
+	if [ -n "$job" ]; then
+		now > "$UI/touched"
+		[ "$state" != installing ] || install_progress
+	fi
+	# Done installing: the system starts after a few seconds, unless the owner went back to the menu.
+	if [ "$state" = 'done' ] && [ -n "$done_at" ] && [ $(($(now) - done_at)) -ge "$DONE_SECONDS" ]; then
+		log "menu: the update is installed; starting the system"
+		leave
+	fi
 	case "$state" in
 	menu | confirm-wipe | pc-done | done-wipe | failed | failed-retry)
 		pc_active && { log "menu: the computer is at work"; go connected; continue; }
 		;;
 	connected)
-		pc_active || { log "menu: the computer left"; go pc-done; continue; }
+		pc_active || { log "menu: the computer left"; look_update; go pc-done; continue; }
 		;;
 	esac
 	[ -n "$key" ] || continue

@@ -7,6 +7,9 @@
 #
 #   overpressure/build/build-on-headset.sh BASE HEADSET                  the build: the image root and its manifest
 #   overpressure/build/build-on-headset.sh BASE HEADSET --system DEVICE  then the system's file system on DEVICE
+#   overpressure/build/build-on-headset.sh BASE HEADSET --boot           the installed system's boot image: from the
+#       recovery partition, BASE/boot's kernel files (the kernel release's Image.gz and device tree) and the headset's
+#       boot.json, to BASE/boot/boot.img (overpressure.kernelimage installed-boot, an update's install)
 #
 #   BASE/host   the build host            BASE/root   build-userspace.sh's build root, with the image root
 #   BASE/cache  the tree's cache/         BASE/out    the build's manifest
@@ -33,10 +36,11 @@ if [ -z "${OVERPRESSURE_BUILD_NAMESPACE:-}" ]; then
 fi
 base=${1:?specify the build folder}
 headset=${2:?specify the headset folder}
-system=""
-if [ "${3:-}" = --system ]; then
-	system=${4:?specify the partition}
-fi
+system="" boot=""
+case "${3:-}" in
+--system) system=${4:?specify the partition} ;;
+--boot) boot=1 ;;
+esac
 src=$base/src host=$base/host
 relative=${headset#"$src"/}   # devices/CODENAME, as the build host sees it under /build/src
 : "${SOURCE_DATE_EPOCH:?the commit time of the tree}" "${OVERPRESSURE_COMMIT:?the commit of the tree}"
@@ -109,6 +113,24 @@ if [ -n "$system" ]; then
 	done
 	log "writing the system to $system"
 	in_host bash /build/src/overpressure/build/build-system-image.sh "/build/src/$relative" /build/root "$system"
+	exit 0
+fi
+
+# The installed system's boot image from a finished build's host, which has python: the same code and bytes as a
+# computer's (kernelimage installed-boot). The recovery partition is read through /dev, bound into the host.
+if [ -n "$boot" ]; then
+	[ -f "$host/.overpressure-host" ] || die "no build host in $base: build first"
+	dtb=$(sed -n 's/^ *"dtb": *"\([^"]*\)".*/\1/p' "$headset/kernel.json")
+	[ -n "$dtb" ] && [ -f "$headset/boot.json" ] || die "no device tree in kernel.json or no boot.json in $headset"
+	[ -f "$base/boot/Image.gz" ] && [ -f "$base/boot/$dtb.dtb" ] || die "no Image.gz or $dtb.dtb in $base/boot"
+	api "$host"
+	for d in src boot; do
+		mkdir -p "$host/build/$d"
+		mnt -o bind "$base/$d" "$host/build/$d"
+	done
+	log "making the boot image"
+	in_host PYTHONPATH=/build/src python3 -m overpressure.kernelimage installed-boot /dev/block/by-name/recovery \
+		/build/boot/Image.gz "/build/boot/$dtb.dtb" "/build/src/$relative/boot.json" /build/boot/boot.img
 	exit 0
 fi
 

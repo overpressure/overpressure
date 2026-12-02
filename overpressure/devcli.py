@@ -123,6 +123,11 @@ class DevCommands:
         restore_part.add_argument("--no-reboot", action="store_true")
         shell = sub.add_parser("ssh")
         shell.add_argument("words", nargs="+")
+        staged = sub.add_parser(
+            "stage-update", help="stage a release's signed update on the installed system, as its updater does"
+        )
+        staged.add_argument("update", type=Path, help="the release's CODENAME-VERSION.update.tar")
+        staged.add_argument("--request", action="store_true", help="the recovery's next start installs it")
         self.add_own(sub)
         return ap
 
@@ -146,6 +151,8 @@ class DevCommands:
             dev.restore_partition(args.partition, reboot=not args.no_reboot)
         elif args.command == "ssh":
             print(dev.ssh(" ".join(args.words), 600, check=False))
+        elif args.command == "stage-update":
+            dev.stage_update(args.update, request=args.request)
         elif args.command == "edl":
             dev.to_edl()
             print("the headset is in EDL mode; edl-ng's reset or a long press of the power key starts it again")
