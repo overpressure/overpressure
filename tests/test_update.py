@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""A headset's update: its reproducible build tree and its manifest (overpressure/update.py)."""
+"""A headset's update: its reproducible build tree, its manifest and its signature (overpressure/update.py)."""
 
 import dataclasses
 import gzip
@@ -7,13 +7,21 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import tarfile
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+from unittest import mock
 
 from overpressure import update
+
+if TYPE_CHECKING:
+    from overpressure.headset import Headset
 
 EPOCH = 1796167985
 SHA = "a" * 64
@@ -153,7 +161,8 @@ class ManifestTests(unittest.TestCase):
             "no kernel files": {**good, "kernel": {}},
             "a bad kernel hash": {**good, "kernel": {"Image.gz": "x"}},
             "a codename with capitals": {**good, "headset": "Phoenix"},
-            "a short commit": {**good, "commit": "abc123"},
+            "a build stamp with a space": {**good, "commit": "2026 12"},
+            "a short overpressure commit": {**good, "overpressure_commit": "abc123"},
         }
         for what, value in cases.items():
             data = value if isinstance(value, bytes) else json.dumps(value).encode()
@@ -181,6 +190,113 @@ class ManifestTests(unittest.TestCase):
         )
         self.assertEqual(update.problems(good, tree, {"Image.gz": image}), ["no kernel file phoenix.dtb"])
         self.assertEqual(update.problems(good, tmp / "none"), [f"no {update.TREE}"])
+
+
+OPENSSL = shutil.which("openssl")
+
+
+def keypair(folder: Path, name: str) -> tuple[Path, Path]:
+    """Make an Ed25519 key pair in @p folder: its private and its public key (PEM)."""
+    private, public = folder / f"{name}.pem", folder / f"{name}.pub"
+    tool = OPENSSL or "openssl"
+    for argv in (
+        [tool, "genpkey", "-algorithm", "ed25519", "-out", str(private)],
+        [tool, "pkey", "-in", str(private), "-pubout", "-out", str(public)],
+    ):
+        subprocess.run(argv, check=True, capture_output=True)  # noqa: S603  # OpenSSL, by path
+    return private, public
+
+
+@unittest.skipUnless(OPENSSL, "no openssl")
+class SignatureTests(unittest.TestCase):
+    """An update signed with the headset's key checks; anything else does not."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+        self.key, self.public = keypair(self.tmp, "headset")
+        _, self.other = keypair(self.tmp, "other")
+        source = self.tmp / "checkout"
+        (source / "overpressure").mkdir(parents=True)
+        (source / "overpressure/build.sh").write_bytes(b"#!/bin/sh\n")
+        self.build = update.Build(
+            sources=(("overpressure", source / "overpressure"),),
+            epoch=EPOCH,
+            commit="2026.12.1-0-gabc",
+            kernel={"Image.gz": SHA},
+        )
+
+    def made(self) -> Path:
+        out = self.tmp / "out"
+        update.make(
+            self.build, out, headset="fake", version="2026.12.1", overpressure="2026.12.1", overpressure_commit=COMMIT
+        )
+        update.sign(out, self.key)
+        return out
+
+    def test_a_signed_update_checks_and_names_its_release(self) -> None:
+        out = self.made()
+        self.assertEqual((out / update.SIGNATURE).stat().st_size, update.SIGNATURE_BYTES)
+        found = update.check(out, self.public)
+        self.assertEqual((found.headset, found.version, found.recovery), ("fake", "2026.12.1", update.RECOVERY))
+        self.assertEqual(found.tree, update.sha256_file(out / update.TREE))
+
+    def test_another_key_a_changed_manifest_or_tree_is_refused(self) -> None:
+        out = self.made()
+        with self.assertRaisesRegex(ValueError, "signature does not check"):
+            update.check(out, self.other)
+        manifest = (out / update.MANIFEST).read_bytes()
+        (out / update.MANIFEST).write_bytes(manifest.replace(b"2026.12.1", b"2026.12.9", 1))
+        with self.assertRaisesRegex(ValueError, "signature does not check"):
+            update.check(out, self.public)
+        (out / update.MANIFEST).write_bytes(manifest)
+        tree = (out / update.TREE).read_bytes()
+        (out / update.TREE).write_bytes(tree[:-1] + bytes([tree[-1] ^ 1]))
+        with self.assertRaisesRegex(ValueError, "tree.tar.gz is not the one"):
+            update.check(out, self.public)
+        (out / update.SIGNATURE).unlink()
+        with self.assertRaisesRegex(ValueError, "no manifest or no signature"):
+            update.check(out, self.public)
+
+    def test_the_release_s_file_holds_the_three_and_nothing_else(self) -> None:
+        out = self.made()
+        asset = update.pack(out, "fake-2026.12.1")
+        self.assertEqual(asset.name, "fake-2026.12.1.update.tar")
+        into = self.tmp / "staged"
+        update.unpack(asset, into)
+        self.assertEqual(update.check(into, self.public).version, "2026.12.1")
+        extra = self.tmp / "extra.tar"
+        with tarfile.open(extra, "w") as tar:
+            tar.add(out / update.MANIFEST, update.MANIFEST)
+            tar.add(out / update.TREE, "../escape")
+        with self.assertRaisesRegex(ValueError, "is no update"):
+            update.unpack(extra, self.tmp / "refused")
+        self.assertFalse((self.tmp / "escape").exists())
+
+    def test_the_command_makes_and_checks_a_headset_s_update(self) -> None:
+        root = self.tmp / "devices/fake"
+        root.mkdir(parents=True)
+        (root / "headset.json").write_text('{"codename": "fake", "version": "2026.12.1"}', encoding="utf-8")
+        headset = cast(
+            "Headset",
+            types.SimpleNamespace(root=root, info=types.SimpleNamespace(name="Fake"), update_build=lambda: self.build),
+        )
+        out = self.tmp / "release"
+        # The overpressure release the update ships with: this checkout's, here a fixed one.
+        with (
+            mock.patch.object(update.version, "python_version", return_value="2026.12.1"),
+            mock.patch.object(update.version, "commit", return_value=COMMIT),
+        ):
+            self.assertEqual(update.main(headset, ["make", str(out), "--key", str(self.key)]), 0)
+        asset = out / "fake-2026.12.1.update.tar"
+        self.assertTrue(asset.is_file())
+        self.assertEqual(update.main(headset, ["check", str(asset), "--key", str(self.public)]), 0)
+        self.assertEqual(update.main(headset, ["check", str(asset), "--key", str(self.other)]), 1)
+        none = cast(
+            "Headset",
+            types.SimpleNamespace(root=root, info=types.SimpleNamespace(name="Fake"), update_build=lambda: None),
+        )
+        self.assertEqual(update.main(none, ["make", str(out), "--key", str(self.key)]), 1)
 
 
 if __name__ == "__main__":

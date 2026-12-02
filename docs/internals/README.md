@@ -9,4 +9,5 @@ builds run, and the headset runtime every headset's Linux shares.
 | [downloads.md](downloads.md) | headsets in `devices/`, how every download is made and checked, the app's updates |
 | [installer.md](installer.md) | the installer's engine: plans and workflows, order and resume, stopping, secrets, a headset another computer installed, backups |
 | [steps.md](steps.md) | how a step runs, the build container for Linux-root steps, RAM boot |
+| [updates.md](updates.md) | a release's signed update: what it holds, its key, how the release workflow makes it and the headset checks it |
 | [runtime.md](runtime.md) | the headset runtime: overpressure's recovery, the recovery deadline, the installed system's start, storage policy and USB link, kernel command line words |

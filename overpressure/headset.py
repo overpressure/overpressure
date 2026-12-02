@@ -39,12 +39,13 @@ if TYPE_CHECKING:
 
     from .fastboot import RamBootTarget
     from .install import Ask, Stage
+    from .update import Build
     from .usbaccess import UsbMode
 
 #: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
-SUPPORTED: dict[int, int] = {2: 1}
+SUPPORTED: dict[int, int] = {2: 2}
 #: The newest interface: what a new headset is made for.
 API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"
 #: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
@@ -336,6 +337,14 @@ class Headset(ABC):
 
     def ram_boot(self) -> RamBootTarget | None:
         """How it boots an image from RAM (overpressure ram-boot), or None."""
+        return None
+
+    def update_build(self) -> Build | None:
+        """Return what its releases' updates are made of (overpressure update make, interface 2.2), or None: no updates.
+
+        The build tree an install sends (recovery.tree_source for each of its Profile.build_tree), the build's
+        stamps and the SHA-256 of the kernel files its boot image is made of.
+        """
         return None
 
     def install_plan(self) -> Sequence[Stage]:

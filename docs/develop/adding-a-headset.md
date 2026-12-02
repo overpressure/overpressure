@@ -79,7 +79,9 @@ the source zip (`git archive`, one top folder) and its `.sha256`. A headset's
 [headset-release.yml](../../.github/workflows/headset-release.yml), which takes the codename and the name from
 `headset.json`, checks the tag, writes the notes, makes the release and closes the issues it brings.
 `overpressure headset add CODENAME` and the app's *+* take it from there
-([headsets in devices/](../internals/downloads.md#headsets-in-devices)).
+([headsets in devices/](../internals/downloads.md#headsets-in-devices)). A headset whose `overpressure.json` pins an
+overpressure release (`tag`, `commit`) and whose `release.yml` passes its `UPDATE_KEY` secret as `update-key` also
+gets its signed update attached ([updates.md](../internals/updates.md)), made from `Headset.update_build()`.
 
 ### CI
 
@@ -211,7 +213,7 @@ same (the command line and the app are overpressure's to test).
 
 | What | Where |
 | --- | --- |
-| The headset and its steps: `Headset`, `Info`, `Command`, `Step`, `Param`, `Workflow`, `Action`, `AfterInstall`, `BackupSet`, `INSTALL`, `tools_step`, `ram_boot_step`, `manifest` | `overpressure.headset` |
+| The headset and its steps: `Headset`, `Info`, `Command`, `Step`, `Param`, `Workflow`, `Action`, `AfterInstall`, `BackupSet`, `INSTALL`, `tools_step`, `ram_boot_step`, `manifest`; since 2.2 `Headset.update_build`, what its releases' updates are made of ([updates.md](../internals/updates.md)) | `overpressure.headset` |
 | The installer: `Stage`, `Task`, `Ask`, `Field`, `Failed`, `NoBackup` and the `Context` a task runs in (`run`, `output`, `progress`, `note`, `log`, `ask`, `settings`, `set_setting`, `remember`, `recall`, `clock`, `memory`, `completed`) | `overpressure.install` |
 | Words for the window's backup controls: `HOW_TO_IMPORT`, `HOW_TO_EXPORT`, `missing(folder, needed_for)` | `overpressure.backup` |
 | Settings and checks: `DeviceSettings`, `load`, `update`; `Check`, `Host` and the check states; `UsbMode` | `overpressure.localconfig`, `overpressure.doctor`, `overpressure.usbaccess` |
