@@ -51,6 +51,12 @@ sign "$tmp/key.pem"
 [ -z "$(update_value "$dir/manifest.json" Image.gz)" ]; check # a kernel file is no top-level field
 [ "$(update_kernel "$dir/manifest.json" | head -n 1)" = "Image.gz $image" ]; check
 [ "$(update_kernel "$dir/manifest.json" | wc -l | tr -d ' ')" = 2 ]; check
+# A file name keeps its colons (a package's epoch, zlib-1:1.3.1): only the quotes and the separator go.
+printf ' "kernel": {
+  "zlib-1:1.3.1-2.pkg": "%s"
+ },
+' "$image" > "$tmp/epoch.json"
+[ "$(update_kernel "$tmp/epoch.json")" = "zlib-1:1.3.1-2.pkg $image" ]; check
 
 # A signed update checks, for its headset.
 [ "$(update_check "$dir" "$tmp/key.pub" phoenix)" = "update phoenix 2026.12.1" ]; check

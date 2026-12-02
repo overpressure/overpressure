@@ -12,7 +12,7 @@ update_value() {
 
 # update_kernel MANIFEST: the kernel's files, "NAME SHA256" per line.
 update_kernel() {
-	awk '/^ "kernel": [{]/ { k = 1; next } k && /^ [}]/ { exit } k { n = $1; v = $2; gsub(/[":]/, "", n); gsub(/[",]/, "", v); print n, v }' "$1"
+	awk '/^ "kernel": [{]/ { k = 1; next } k && /^ [}]/ { exit } k { n = $1; v = $2; sub(/^"/, "", n); sub(/":$/, "", n); gsub(/[",]/, "", v); print n, v }' "$1"
 }
 
 # update_signed DIR KEY: whether DIR's manifest.json.sig is manifest.json's, made with KEY's private half (Ed25519).

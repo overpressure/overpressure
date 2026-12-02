@@ -101,7 +101,7 @@ in_host() {
 host_lock() {
 	[ -f "$1" ] || return 0
 	awk '/^ "lock": [{]/ { k = 1; next } k && /^ [}]/ { exit }
-		k { n = $1; v = $2; gsub(/[":]/, "", n); gsub(/[",]/, "", v); print n, v }' "$1"
+		k { n = $1; v = $2; sub(/^"/, "", n); sub(/":$/, "", n); gsub(/[",]/, "", v); print n, v }' "$1"
 }
 
 # The pinned overpressure/packages: the build's, and the headset's hooks' (before_build fetches from it).
