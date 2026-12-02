@@ -161,6 +161,10 @@ on it (for a branch, its newer commit). *Change version* takes another release o
 release chosen by its version stays as it is: it gets no updates. A release this overpressure cannot run is listed
 with the reason, and the channels take the newest that runs.
 
+This updates the app's copy of the release. The headset's installed system gets it with *Upgrade*, or, on a headset
+whose system has the updater, by itself over its own network: the PICO 4 in Overpressure Settings → Updates
+([the PICO 4's updates](https://github.com/overpressure/phoenix/blob/main/docs/use/using.md#updates)).
+
 ## The command line
 
 Everything the app does, the command line does too: the app's executable started with words in a terminal, such as
