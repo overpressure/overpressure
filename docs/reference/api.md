@@ -1253,6 +1253,9 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `run(self) -> list[str]`: Download what is missing; return the pin's files (the manifest), the cache rid of others.
   - `prune(self, keep: set[str]) -> None`: Remove the files of earlier pins, and parts of downloads that stopped.
 - `manifest(cache: Path) -> list[str]`: Return the files the last prefetch left for the pin, or none: what an install sends.
+- `host_downloads(build_host: dict, databases: list[Database]) -> list[Download]`: Return the build host's packages (@p build_host's packages and what they depend on in @p databases).
+- `host_lock(build_host: dict, opener: Opener = web.open_once) -> dict[str, str]`: Return @p build_host's lock: its packages' closure, each file by the SHA-256 its repository names now.
+- `main(argv: Sequence[str] | None = None) -> int`: Write a build-host.json's lock (lock-host PATH): the packages the build host's python takes, by SHA-256.
 
 ## process
 

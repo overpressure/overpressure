@@ -17,8 +17,9 @@ work ([overpressure#88](https://github.com/overpressure/overpressure/issues/88))
 | `manifest.json.sig` | Ed25519 over `manifest.json`'s bytes (64 bytes, OpenSSL's `pkeyutl -rawin`) |
 
 The tree pins the rest: `userspace/packages.json` the packages release by its `SHA256SUMS` (which names every
-package and `packages.lock`, Valve's packages by SHA-256), the build host's rootfs by its hash, `kernel.json` the
-kernel's files. A download that differs from its pin stops the build, as it does in an install.
+package and `packages.lock`, Valve's packages by SHA-256), the build host's rootfs by its hash and its python by
+`build-host.json`'s lock (`python -m overpressure.prefetch lock-host` writes it; the build installs those files with
+`pacman -U`, offline), `kernel.json` the kernel's files. A download that differs from its pin stops the build, as it does in an install.
 
 ## The boot image
 

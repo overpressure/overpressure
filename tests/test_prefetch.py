@@ -302,6 +302,42 @@ class PrefetchTests(unittest.TestCase):
         listed = self.fetcher().run()
         self.assertFalse([path for path in listed if path.startswith(prefetch.HOST)])
 
+    def locked(self, **changes: str) -> dict[str, str]:
+        """Write build-host.json's lock as lock-host would, with @p changes (file name: SHA-256); return it."""
+        lock = {
+            "mpdecimal-4.0.1-1-aarch64.pkg.tar.zst": sha(b"mpdecimal"),
+            "openssl-3.5-1-aarch64.pkg.tar.zst": sha(b"openssl"),
+            "python-3.13.7-1-aarch64.pkg.tar.zst": sha(b"python 3.13"),
+            **changes,
+        }
+        pin = json.loads(self.world.build_host.read_text())
+        self.world.build_host.write_text(json.dumps({**pin, "lock": lock}, indent=1))
+        return lock
+
+    def test_the_build_hosts_packages_are_checked_by_the_lock(self):
+        lock = self.locked()
+        listed = self.fetcher().run()
+        host = sorted(Path(path).name for path in listed if path.startswith(f"{prefetch.HOST}/pkg/"))
+        self.assertEqual(host, sorted(lock))
+
+    def test_a_build_host_package_that_is_not_the_locked_one_stops(self):
+        self.locked(**{"python-3.13.7-1-aarch64.pkg.tar.zst": "0" * 64})
+        with self.assertRaisesRegex(web.DownloadError, "is not the pinned file"):
+            self.fetcher().run()
+
+    def test_a_lock_of_other_packages_than_the_build_hosts_stops(self):
+        lock = self.locked()
+        pin = json.loads(self.world.build_host.read_text())
+        self.world.build_host.write_text(
+            json.dumps({**pin, "lock": {k: v for k, v in lock.items() if "openssl" not in k}})
+        )
+        with self.assertRaisesRegex(ValueError, "lock-host writes it anew"):
+            self.fetcher().run()
+
+    def test_lock_host_writes_the_closure_by_its_hashes(self):
+        lock = prefetch.host_lock(json.loads(self.world.build_host.read_text()), opener=self.world.open)
+        self.assertEqual(lock, self.locked())
+
 
 if __name__ == "__main__":
     unittest.main()
