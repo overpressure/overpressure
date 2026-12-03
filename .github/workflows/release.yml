@@ -164,7 +164,7 @@ jobs:
           gh release upload --clobber "$GITHUB_REF_NAME" app-files/* # a rerun replaces what an earlier attempt attached
 
   # The fixes the release brings: every issue whose Stage is Awaiting release gets the release's link and is
-  # closed (CLAUDE.md's Backlog). After the release, so a failure here leaves it published.
+  # closed (docs/develop/conventions.md, Issues). After the release, so a failure here leaves it published.
   issues:
     needs: release
     runs-on: ubuntu-latest

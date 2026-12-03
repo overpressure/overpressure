@@ -2,7 +2,7 @@
 
 **TL;DR.** A development checkout runs overpressure with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer,
 from the repository root: `uv sync`, then `uv run overpressure` and `uv run python -m unittest`. `make lint` runs
-ruff and ty as CI does. A headset is worked on as a Git clone in `devices/<codename>/`. The app runs from the
+ruff and ty as CI does; Windows has a few traps of its own. A headset is worked on as a Git clone in `devices/<codename>/`. The app runs from the
 checkout with `pnpm tauri dev`, on its demo engine unless asked otherwise; `pnpm bundle` builds its installer with
 the bundled engine.
 
@@ -58,6 +58,23 @@ A headset's folder is outside this repository's Git, and `ruff`/`ty` skip it whe
 (`uv run ruff check devices/phoenix`, `uv run ty check devices/phoenix`) and run its tests with
 `uv run python -m unittest discover -t . -s devices/phoenix/tests`. `uv run python -m unittest` from the root runs
 them too. A new headset: [adding a headset](adding-a-headset.md).
+
+## On Windows
+
+- **Builds.** The builds' Linux side runs in the build container (Docker or Podman must be running):
+  `overpressure container run -- ...` from the repository root, which it sees at `/work`.
+- **Git Bash.** Export `MSYS_NO_PATHCONV=1`, or `/abs/paths` in arguments and environment values turn into
+  `C:/Program Files/Git/...`.
+- **Line endings.** The repositories check text out with LF. A clone made before its `.gitattributes` existed
+  keeps CRLF until its files are checked out again; Python writes CRLF unless told `newline="
+"`.
+- **PowerShell.** Run the project's PowerShell scripts with `pwsh` (7): Windows PowerShell 5.1 stops on a native
+  program's stderr.
+- **Symbolic links.** `CLAUDE.md` is a link to `AGENTS.md`. Git for Windows makes it a link only with
+  `core.symlinks=true` (Developer Mode, or Git run elevated); otherwise it checks out as a one-line text file naming
+  `AGENTS.md`. Set `git config --global core.symlinks true` before cloning, or check the file out again after.
+- **Module names.** A folder holding a file named like a standard module (`xml.py`) shadows it for scripts run
+  from there.
 
 ## The app from a checkout
 

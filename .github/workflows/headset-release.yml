@@ -137,7 +137,7 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/update/*.update.tar --repo "$GITHUB_REPOSITORY"
 
   # The fixes the release brings: every issue whose Stage is Awaiting release gets the release's link and is
-  # closed (overpressure's CLAUDE.md, Backlog). After the release, so a failure here leaves it published.
+  # closed (overpressure's docs/develop/conventions.md, Issues). After the release, so a failure here leaves it published.
   issues:
     needs: release
     runs-on: ubuntu-latest

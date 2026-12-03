@@ -30,7 +30,7 @@ pull request's author and the pull request, each release everyone whose pull req
 the names are left out.
 
 `close` runs after the release is published: every open issue of the repository whose Stage is
-"Awaiting release" (fixed on main, docs: CLAUDE.md's Backlog) gets a comment naming the release and is
+"Awaiting release" (fixed on main, docs: docs/develop/conventions.md, Issues) gets a comment naming the release and is
 closed as completed. It reads the token from GH_TOKEN or GITHUB_TOKEN; --dry-run only lists the issues.
 """
 

@@ -27,14 +27,14 @@ overpressure devices
 
 That commit is a headset with everything below except its images: `headset.json`, `HEADSET` with one command
 (`dev status`) and two steps, its settings and doctor checks, host tests, a README in the template's
-form, `CLAUDE.md`, `docs/`, CI, the release workflow, issue forms and CODEOWNERS.
+form, `AGENTS.md` (with `CLAUDE.md` a link to it), `docs/`, CI, the release workflow, issue forms and CODEOWNERS.
 
 ```text
 devices/<codename>/   a clone of overpressure/<codename>
   headset.json     codename, name, version, the headset interface (api), commit and date (git archive's)
   __init__.py      makes devices.<codename> importable
   README.md        what works and what doesn't, and how to install it: the headset README template's form
-  CLAUDE.md        its rules and hardware workflow
+  AGENTS.md        what it is, its commands, hard rules and hardware workflow (CLAUDE.md: a link to it)
   env.example      its keys, with their comments: a developer's overrides (docs/reference/settings.md)
   tooling/         its host tooling: HEADSET in __init__.py, the command modules
   tests/           its host tests (with an __init__.py), run by python -m unittest
@@ -143,7 +143,7 @@ PICO 4's (`phoenix`) is the model for every setting; `<codename>` is the headset
 | [overpressure/linux](https://github.com/overpressure/linux) | the branch `<codename>/7.2` from `<soc>/7.2`; its line in `.github/layers` and its row in `.github/README.md`, by a pull request into `common/7.2` that moves up the layers; rulesets as phoenix's: the branch in *Layers change by pull request*, *`<codename>/7.2` is merged by `<codename>`*, *`<codename>`'s kernels are tagged by `<codename>`* (`refs/tags/<codename>/*`), and those tags left out of *Other tags are made by core*. Until the headset's repository has `kernel/build-tree.sh`, its branch builds nothing and passes |
 | [overpressure/packages](https://github.com/overpressure/packages) | the folders `<codename>/` (its layer) and `headsets/<codename>/` (its image definition), each with a `.gitkeep` until its first packages; their CODEOWNERS entries (`@overpressure/<codename> @overpressure/core`); its row in the README |
 | [overpressure/.github](https://github.com/overpressure/.github) | its row in the organization's profile, [`profile/README.md`](https://github.com/overpressure/.github/blob/main/profile/README.md), the page GitHub shows for the organization: the repository, and the headset as in development |
-| [overpressure](https://github.com/overpressure/overpressure) | its row in the README's *Headsets* table (in development, until its first release) and in [CLAUDE.md](../../CLAUDE.md)'s table of headsets |
+| [overpressure](https://github.com/overpressure/overpressure) | its row in the README's *Headsets* table (in development, until its first release) and in [AGENTS.md](../../AGENTS.md)'s table of headsets |
 
 **Later**, when the headset gets there:
 
