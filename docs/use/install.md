@@ -37,6 +37,11 @@ it with the rest of the system. [packages.overpressure.org](https://packages.ove
 add the repository, for the stable or the beta channel. The releases carry the same packages,
 `overpressure-app-linux-x86_64.deb` and `.rpm`.
 
+On a Mac, Homebrew installs it from [overpressure's tap](https://github.com/overpressure/homebrew-tap):
+`brew install --cask overpressure/tap/overpressure@beta` for the beta channel; `overpressure/tap/overpressure`
+follows stable releases once there is one. The app still updates itself, and its first start asks once, as above.
+`brew uninstall --zap` leaves the app's data, with your headset's backups, in place.
+
 The app brings its own Python; nothing else is installed on the computer. Start it as yourself, never as an
 administrator or with `sudo`: it refuses to start with those rights, and needs none.
 
