@@ -1,0 +1,83 @@
+# overpressure in the AUR (docs/develop/releasing.md#the-aur): a release's .deb becomes a new version of
+# overpressure-beta-bin, which follows every release, and of overpressure-bin, which follows the stable ones.
+# app/aur/PKGBUILD gets the release's name, version and GitHub's SHA-256 of the .deb, makepkg writes its .SRCINFO,
+# and both are pushed to the package's AUR repository (the first push creates it) with the SSH key of the project's
+# AUR account, AUR_SSH_KEY in the environment aur (tags 20*, main).
+name: AUR
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release, e.g. 2026.12.0b1
+        type: string
+        required: true
+      dry-run:
+        description: Only show what would be pushed
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: aur
+    # Arch's own image, for makepkg; pacman brings it up to date.
+    container: archlinux:base-devel@sha256:25f10772416c8021a1a6bbdc2598c76b71645cc405335b52c02d13bdf37059a3
+    steps:
+      - name: Tools
+        run: pacman -Syu --noconfirm --needed git openssh github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          PUSH: ${{ !inputs.dry-run }} # a dispatch's default is a dry run; a release pushes
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          # The AUR's host key, as https://aur.archlinux.org/ lists its fingerprint (SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4).
+          AUR_HOST_KEY: aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=overpressure-app-linux-x86_64.deb
+          digest=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
+            --jq ".assets[] | select(.name == \"$deb\") | .digest")
+          if [ -z "$digest" ]; then echo "::warning::$TAG has no $deb: nothing for the AUR"; exit 0; fi
+          packages=overpressure-beta-bin
+          if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" = false ]; then
+            packages="$packages overpressure-bin"
+          fi
+          if [ "$PUSH" = true ] && [ -z "$AUR_SSH_KEY" ]; then
+            echo "::warning::no AUR_SSH_KEY in the environment aur: nothing pushed"
+            PUSH=false
+          fi
+          if [ "$PUSH" = true ]; then
+            mkdir -p ~/.ssh && chmod 700 ~/.ssh
+            printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+            printf '%s\n' "$AUR_HOST_KEY" > ~/.ssh/known_hosts
+            printf 'Host aur.archlinux.org\n  User aur\n  IdentityFile ~/.ssh/aur\n  IdentitiesOnly yes\n' > ~/.ssh/config
+          fi
+          useradd --create-home builder # makepkg refuses root
+          for package in $packages; do
+            repo="$RUNNER_TEMP/$package"
+            git clone --quiet "https://aur.archlinux.org/$package.git" "$repo" # empty for a new package
+            sed -e "s/^pkgname=.*/pkgname=$package/" -e "s/^_tag=.*/_tag=$TAG/" \
+              -e "s/^pkgver=[^ ]*/pkgver=$TAG/" -e "s/^pkgrel=.*/pkgrel=1/" \
+              -e "s/^sha256sums=.*/sha256sums=('${digest#sha256:}')/" app/aur/PKGBUILD > "$repo/PKGBUILD"
+            work=$(su builder -c 'mktemp -d') && cp "$repo/PKGBUILD" "$work/" && chown -R builder "$work"
+            su builder -c "cd '$work' && makepkg --printsrcinfo" > "$repo/.SRCINFO"
+            git -C "$repo" add PKGBUILD .SRCINFO
+            if git -C "$repo" diff --cached --quiet; then echo "$package: $TAG already"; continue; fi
+            git -C "$repo" -c user.name=Goggles -c user.email=goggles@overpressure.org commit --quiet -m "$TAG"
+            git -C "$repo" show --stat HEAD
+            git -C "$repo" show HEAD -- .SRCINFO
+            if [ "$PUSH" = true ]; then
+              git -C "$repo" push "ssh://aur@aur.archlinux.org/$package.git" HEAD:master
+            fi
+          done
