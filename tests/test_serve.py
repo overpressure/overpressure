@@ -498,10 +498,13 @@ class JobsTest(Base):
         self.assertEqual(end["code"], 0)
 
     def test_a_step_can_be_stopped(self):
+        # A demo step paced to outlast the test: at pace 0 it could end before the stop, which then finds no job.
+        self.server.pace = 1000
         answer = self.request("run_step", codename="planned", step="build")
         self.assertIn("error", self.request("stop_job", job="another"))
         self.assertEqual(self.request("stop_job", job=answer["result"]["job"])["result"], {})
-        self.job(answer)
+        _events, end = self.job(answer)
+        self.assertEqual(end["code"], 1)  # stopped, not run to its end
 
     def test_a_plan_that_hangs_ends_its_engine_and_says_so(self):
         class Silent:
