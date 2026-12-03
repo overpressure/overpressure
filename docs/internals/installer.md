@@ -94,7 +94,7 @@ nothing of ours (`Roles.restore_start_recovery`):
 | its stock system answers on adb | only its bootloader goes back |
 | this computer's install stopped before its flash ever ran (no `flash.log`), and its own system does not answer | only the stock bootloader goes back, over EDL when the headset is stuck in fastboot |
 | in EDL mode | the whole backup over EDL |
-| its own system takes none of this computer's keys | [another computer installed it](#a-headset-another-computer-installed) |
+| its installed system lets this computer in with none of its keys | [another computer installed it](#a-headset-another-computer-installed) |
 | nothing answers within a minute: not adb, not its own system, not its bootloader, not EDL (a recovery that never comes up on USB, which misc starts at every boot) | the owner puts it into EDL mode by hand, and the whole backup goes back over EDL |
 | anything else | the installed system: overpressure's recovery writes the restore |
 
@@ -103,15 +103,23 @@ An install started over keeps its tasks' logs: once its flash ran, overpressure'
 
 ## A headset another computer installed
 
-Its recovery takes that computer's key alone, and its installed system that computer's and the owner's own. The
-look offers Check and Restore when the owner's private key (Settings) gets in, else Restore alone. The restore
-then writes the whole backup in EDL mode: the owner's key restarts the headset into it, or the owner does by hand
-(the restore's question *How should the restore reach the headset?*, `roles.reach_ask`, whose chosen key goes into
-Settings by its location).
+overpressure's recovery takes any computer on the cable, as fastboot does: its root has an empty password, which
+ssh's batch mode logs in with when no key gets in (dropbear's `-B`). Only its installed system keeps to keys: that
+computer's and the owner's own. So the look logs in to a recovery whichever computer installed the headset, also
+without a key file of this computer's, and offers what it offers (Install, Restore); of an installed system it
+offers Check and Restore when the owner's private key (Settings) gets in, else Restore alone.
 
-Every refused login counts against this computer on the headset (OpenSSH's per-source penalties: 5 s each, up to
-10 min without any connection): the look offers keys it was refused again only after 10 minutes or once they
-change, and tries none when this computer has no key file at all.
+The restore writes through overpressure's recovery, as for a headset this computer installed. The owner's key gets
+into the installed system, which the restore restarts there; without one it asks *How should the restore reach the
+headset?* (`roles.reach_ask`): with the owner's key, whose location goes into Settings, or by hand, where the
+headset names its way into the recovery with its buttons (`Roles.RECOVERY_BY_HAND`; the PICO 4: volume up held
+while it is switched on), and the restore goes on at the recovery's first login. A headset without that way in
+goes into EDL mode by hand, and its whole backup goes back over EDL. The restore needs the headset's backup either
+way: imported from the computer that installed it ([backups](#backups)).
+
+Every refused login counts against this computer on the installed system (OpenSSH's per-source penalties: 5 s
+each, up to 10 min without any connection): the look offers keys it was refused again only after 10 minutes, once
+they change, or once the headset has restarted (its SSH port went quiet).
 
 ## Backups
 

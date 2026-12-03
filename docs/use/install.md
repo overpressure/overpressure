@@ -123,11 +123,13 @@ installed; to change to another one, install again.
 **Restore to stock** writes the headset's backup back. It needs the backup this computer made at the install, or one
 imported from another computer ([backups](app.md#backups)).
 
-**A headset another computer installed**: its recovery system lets in only that computer's key, its installed
-system that computer's and your own SSH key. With your private key in Settings the app offers Check and Restore, otherwise Restore alone. The
-restore then asks *How should the restore reach the headset?*: your key restarts the headset into the mode the
-restore writes in, or you do it by hand, as the app says. The headset turns away a computer whose logins it refused
-for a while: the app tries a refused key again only after 10 minutes or once it changes.
+**A headset another computer installed**: its recovery system lets in any computer on the cable, its installed
+system only that computer's and your own SSH key. With your private key in Settings the app offers Check and
+Restore, otherwise Restore alone. Without your key the restore asks *How should the restore reach the headset?*:
+your key restarts the headset into its recovery system, or you start that by hand with the headset's buttons, as
+the app says. The restore needs the headset's backup: import it from the computer that installed it. The headset
+turns away a computer whose logins it refused for a while: the app tries a refused key again after 10 minutes, once
+it changes or once the headset has restarted.
 
 ## In a terminal
 

@@ -847,32 +847,31 @@ class RestoreTests(Harness):
             self.assertTrue(self.plan.restore_written(part)(ctx), part)
         self.dev.recovery_running.assert_not_called()
 
-    def test_a_headset_another_computer_installed_goes_into_edl_with_the_owners_key(self):
-        # Its recovery takes the other computer's key alone: the whole backup goes back over EDL instead.
-        self.dev.refuses_this_computer.return_value = True
-        self.dev.answers.return_value = True  # the owner's private key (Settings) gets into its system
-        self.dev.to_edl.side_effect = lambda: setattr(self, "edl", 1)
+    def test_a_headset_another_computer_installed_restarts_into_the_recovery_with_the_owners_key(self):
+        # The owner's private key (Settings) gets into its installed system: nothing refused, nothing to ask. The
+        # restore restarts it into overpressure's recovery, which takes any computer, and writes from there.
+        self.dev.refuses_this_computer.return_value = False
         ctx = self.ctx()
-        ctx.settings.return_value.ssh_private_key = "C:/keys/id_ed25519"
         self.plan.restore_start_recovery(ctx)
-        self.dev.to_edl.assert_called_once_with()
-        self.dev.recovery.assert_not_called()
-        self.assertNotIn(roles.REACH, [c.args[0].id for c in ctx.ask.call_args_list])  # nothing to ask
-        ctx.remember.assert_called_once_with(roles.EDL_ONLY)
+        self.dev.recovery.assert_called_once_with()
+        self.dev.to_edl.assert_not_called()
+        self.assertNotIn(roles.REACH, [c.args[0].id for c in ctx.ask.call_args_list])
+        ctx.remember.assert_called_once_with("")
 
-    def test_without_a_key_that_gets_in_the_restore_asks_how_and_goes_into_edl(self):
+    def test_without_a_key_that_gets_in_the_restore_asks_how_and_reaches_the_recovery(self):
         self.dev.refuses_this_computer.return_value = True
         key = self.root / "id_ed25519"
         key.write_text("private", encoding="utf-8")
-        for way, answers, by_key in (
-            (roles.REACH_EDL, False, False),  # by hand: the owner's EDL buttons
-            (roles.REACH_KEY, True, True),  # a key now: kept in Settings, the headset restarts into EDL
-            (roles.REACH_KEY, False, False),  # a key that does not get in either: by hand after all
+        by_hand = Ask("recovery", "action", "Start overpressure's recovery", "Hold volume up while switching it on.")
+        for way, answers, has_way_in, end in (
+            (roles.REACH_HAND, False, True, "recovery by hand"),  # the headset's buttons start the recovery
+            (roles.REACH_HAND, False, False, "edl by hand"),  # a headset without that way in: EDL mode by hand
+            (roles.REACH_KEY, True, True, "key"),  # a key now: kept in Settings, the restore restarts it
+            (roles.REACH_KEY, False, True, "recovery by hand"),  # a key that does not get in either: by hand after all
         ):
             self.dev.reset_mock()
             self.edl = 0
             self.dev.answers.return_value = answers
-            self.dev.to_edl.side_effect = lambda: setattr(self, "edl", 1)
             ctx = self.ctx()
             ctx.settings.return_value.ssh_private_key = ""
             ctx.settings.return_value.key.side_effect = lambda name: f"FAKE_{name.upper()}"
@@ -883,27 +882,69 @@ class RestoreTests(Harness):
                 return {}
 
             ctx.ask.side_effect = ask
-            with mock.patch.object(self.plan, "edl_by_hand", side_effect=lambda _ctx: setattr(self, "edl", 1)) as hand:
+            with (
+                mock.patch.object(Plan, "RECOVERY_BY_HAND", by_hand if has_way_in else None),
+                mock.patch.object(self.plan, "edl_by_hand", side_effect=lambda _ctx: setattr(self, "edl", 1)) as edl,
+                mock.patch.object(self.plan, "recovery_by_hand") as recovery_by_hand,
+            ):
                 self.plan.restore_start_recovery(ctx)
+            case = f"{way}, {end}"
             self.assertIn(roles.REACH, [c.args[0].id for c in ctx.ask.call_args_list])
-            self.assertEqual(self.dev.to_edl.called, by_key, way)
-            self.assertEqual(hand.called, not by_key, way)
+            self.assertEqual(edl.called, end == "edl by hand", case)
+            self.assertEqual(recovery_by_hand.called, end == "recovery by hand", case)
+            self.dev.to_edl.assert_not_called()
             if way == roles.REACH_KEY:  # the key's location is kept, never the key
                 ctx.set_setting.assert_called_once_with("FAKE_SSH_PRIVATE_KEY", str(key))
-            ctx.remember.assert_called_once_with(roles.EDL_ONLY)
-            self.dev.recovery.assert_not_called()
+            if end == "edl by hand":
+                ctx.remember.assert_called_once_with(roles.EDL_ONLY)
+                self.dev.recovery.assert_not_called()
+            else:  # overpressure's recovery: the restore's own writes
+                ctx.remember.assert_called_once_with("")
+                self.dev.recovery.assert_called_once_with()
+
+    def test_the_recovery_by_hand_waits_for_the_first_login(self):
+        # The installed system refuses this computer, overpressure's recovery lets it in: the wait ends there.
+        by_hand = Ask("recovery", "action", "Start overpressure's recovery", "Hold volume up while switching it on.")
+        ctx = self.ctx()
+        tries = []
+
+        def instruct_until(ask: Ask, _what: str, seconds: float, operation: Callable[[], object]) -> object:
+            self.assertIs(ask, by_hand)
+            self.assertEqual(seconds, Plan.RECOVERY_SECONDS)
+            for answered in (False, False, True):  # the installed system, the restart, then the recovery
+                self.dev.answers.return_value = answered
+                tries.append(answered)
+                try:
+                    return operation()
+                except RuntimeError:
+                    continue
+            self.fail("the wait did not end at the recovery's login")
+            return None
+
+        ctx.instruct_until.side_effect = instruct_until
+        self.dev.listens.return_value = True
+        with mock.patch.object(Plan, "RECOVERY_BY_HAND", by_hand):
+            self.plan.recovery_by_hand(ctx, self.dev)
+        self.assertEqual(tries, [False, False, True])
+        with mock.patch.object(Plan, "RECOVERY_BY_HAND", None), self.assertRaises(RuntimeError):
+            self.plan.recovery_by_hand(ctx, self.dev)  # a headset without a way in by hand never gets here
 
     def test_the_question_shows_the_key_file_only_under_its_choice(self):
-        ask = roles.reach_ask()
-        field = ask.event()["fields"][0]
-        self.assertEqual([o["value"] for o in field["options"]], [roles.REACH_KEY, roles.REACH_EDL])
-        sub = field["options"][0]["fields"][0]
-        self.assertEqual((sub["name"], sub["setting"], sub["path"]), (roles.REACH_KEY_FILE, "ssh_private_key", True))
-        self.assertEqual(field["options"][1]["fields"], [])
-        # The key file is needed only while its choice is: by hand needs nothing more.
-        self.assertEqual([f.name for f in ask.needed({roles.REACH: roles.REACH_KEY})], [roles.REACH_KEY_FILE])
-        self.assertEqual(ask.needed({roles.REACH: roles.REACH_EDL}), [])
-        self.assertEqual([f.name for f in ask.every_field()], [roles.REACH, roles.REACH_KEY_FILE])
+        for way_in in (True, False):
+            ask = roles.reach_ask(recovery_by_hand=way_in)
+            field = ask.event()["fields"][0]
+            self.assertEqual([o["value"] for o in field["options"]], [roles.REACH_KEY, roles.REACH_HAND])
+            sub = field["options"][0]["fields"][0]
+            self.assertEqual(
+                (sub["name"], sub["setting"], sub["path"]), (roles.REACH_KEY_FILE, "ssh_private_key", True)
+            )
+            self.assertEqual(field["options"][1]["fields"], [])
+            # By hand: the recovery with the headset's buttons where it has that way in, EDL mode otherwise.
+            self.assertEqual("EDL" in field["options"][1]["text"], not way_in)
+            # The key file is needed only while its choice is: by hand needs nothing more.
+            self.assertEqual([f.name for f in ask.needed({roles.REACH: roles.REACH_KEY})], [roles.REACH_KEY_FILE])
+            self.assertEqual(ask.needed({roles.REACH: roles.REACH_HAND}), [])
+            self.assertEqual([f.name for f in ask.every_field()], [roles.REACH, roles.REACH_KEY_FILE])
 
     def test_a_headset_that_boots_back_into_fastboot_is_stuck(self):
         # After an early stop every start ends in fastboot: the stock bootloader goes back first, over EDL.

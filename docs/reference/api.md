@@ -1,6 +1,6 @@
 # Headset interface reference
 
-**TL;DR.** Every name a headset may use in headset interface 2.2, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in headset interface 2.3, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
@@ -595,7 +595,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 2}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 3}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -1380,7 +1380,6 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 `overpressure.api.v2.recovery`: a headset's own systems and USB modes, the executor's side ([source](../../overpressure/recovery.py)).
 
 - `SSH_PORT = 22`: The port the headset's own systems take SSH on.
-- `ACCEPTED_KEY = "Server accepts key:"`: What ssh -v says of the key the headset took (refuses_this_computer).
 - `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 - `REACH_SECONDS = 60.0`
 - `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
@@ -1479,7 +1478,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `ssh_argv(self, command: str) -> list`: Return the ssh command line that runs @p command on the headset.
   - `ssh_keys(self) -> list[Path]`: Return the keys SSH offers: this computer's, then the owner's own private key that Settings names.
   - `listens(self) -> bool`: Tell whether the headset's own system takes connections on its link.
-  - `refuses_this_computer(self) -> bool`: Tell whether the headset's own system answers on its link but takes no key of this computer's.
+  - `refuses_this_computer(self) -> bool`: Tell whether the headset's own system answers on its link but lets this computer in with none of its keys.
   - `ssh(self, command: str, timeout: float = 30, stdin: int | IO[bytes] | None = None, *, check: bool = True) -> str`: Run @p command on the headset; return its output.
   - `ssh_reboot(self, command: str) -> None`: Run @p command, which restarts the headset; the USB link goes down with it.
   - `answers(self) -> bool`: Tell whether the headset's own system (the recovery or the installed system) answers over SSH now.
@@ -1581,7 +1580,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `OWNER_KEY = "owner-key.pub"`: The owner's own SSH public key, as the install keeps it in the work folder (Settings names it).
 - `computer_problems(found: Sequence[Check]) -> str`: Return the doctor's failed checks as one message with their fixes.
 - `newer(output: Path, *inputs: Path) -> bool`: Tell whether @p output is there and not older than any of @p inputs that are there (folders: their files).
-- `reach_ask() -> Ask`: Return the restore's question how it reaches a headset another computer installed: a key, or by hand.
+- `reach_ask(*, recovery_by_hand: bool = False) -> Ask`: Return the restore's question how it reaches a headset another computer installed: a key, or by hand.
 - class `Roles[S: DeviceSettings]`: The tasks a headset's plan shares; the headset's plan derives from it and names what is its own.
   - `settings_class: type[S]`: The headset's settings class (its .env keys), its USB modes and its maker's system's adb mode.
   - `usb_modes: Sequence[UsbMode] = ()`
@@ -1599,6 +1598,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `EDL_RESTORE: ClassVar[str]`
   - `SILENT: ClassVar[str]`
   - `EDL_BY_HAND: ClassVar[Ask | None] = None`
+  - `RECOVERY_BY_HAND: ClassVar[Ask | None] = None`: The ask to start overpressure's recovery by hand, with the headset's buttons (None: it has no way in by hand, and a headset another computer installed goes into EDL mode by hand instead); how long the restore waits.
+  - `RECOVERY_SECONDS: ClassVar[float] = 300`
   - `SILENT_SECONDS: ClassVar[float] = 60`
   - `LEAVE_FASTBOOT_SECONDS: ClassVar[float] = 30`
   - `BACK_IN_FASTBOOT_SECONDS: ClassVar[float] = 120`
@@ -1641,7 +1642,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `stock_running(self, ctx: Context) -> bool`: Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already.
   - `restore_start_recovery(self, ctx: Context) -> None`: Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
   - `silent(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset answers on no link for SILENT_SECONDS: not EDL, its bootloader or its own system.
-  - `reach_in_edl(self, ctx: Context, dev: Recovery) -> None`: Bring a headset another computer installed into EDL mode, for the whole backup over EDL.
+  - `reach_recovery(self, ctx: Context, dev: Recovery) -> Recovery`: Reach overpressure's recovery on a headset whose installed system lets in none of this computer's keys.
+  - `recovery_by_hand(self, ctx: Context, dev: Recovery) -> None`: Have the owner start overpressure's recovery with the headset's buttons (RECOVERY_BY_HAND); wait for it.
   - `back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
   - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
