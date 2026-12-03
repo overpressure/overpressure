@@ -550,8 +550,10 @@ HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"
 #: What edl-ng meets on Windows right after the device appeared, before the device's Sahara HELLO: the Qualcomm
 #: serial port still busy (CreateFile's Win32 error 170), or the handshake getting another packet (EndImageTx).
 _TOO_EARLY = re.compile(r"Win32 error 170\b|Handshake failed: Expected Sahara HELLO")
-#: How often a read-only first session that met a device not answering yet runs, and the seconds between.
-FIRST_SESSION_TRIES = 3
+#: How often a read-only first session that met a device not answering yet runs, and the seconds between: a
+#: reporter's headset answered the third, about 11 s after it appeared (the port busy, then a handshake that got
+#: another packet), so five leave room for one more.
+FIRST_SESSION_TRIES = 5
 FIRST_SESSION_WAIT = 5.0
 
 

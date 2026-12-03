@@ -1333,7 +1333,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `failed_output(exc: BaseException) -> str`: Return the whole output of the command behind @p exc: an `output` on it or on what caused it, else its text.
 - `unanswered(output: str) -> bool`: Tell whether edl-ng's @p output says the device in EDL mode did not answer (a stale EDL session).
 - `HANDSHAKE_SERIAL = r"(?<!Device )Serial Number:\s*"`: The serial edl-ng names from the device's Sahara handshake, not the loader's log of the storage's own serial ("Device Serial Number: 0x..."), which edl-ng's debug level shows in every session.
-- `FIRST_SESSION_TRIES = 3`: How often a read-only first session that met a device not answering yet runs, and the seconds between.
+- `FIRST_SESSION_TRIES = 5`: How often a read-only first session that met a device not answering yet runs, and the seconds between: a reporter's headset answered the third, about 11 s after it appeared (the port busy, then a handshake that got another packet), so five leave room for one more.
 - `FIRST_SESSION_WAIT = 5.0`
 - `too_early(output: str) -> bool`: Tell whether edl-ng's @p output says it met the device before its handshake (Windows, just after it came).
 - `no_session(output: str) -> bool`: Tell whether edl-ng's @p output says it got no session: a lost link, no answer, or a handshake too early.
