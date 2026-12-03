@@ -135,6 +135,72 @@ class LinkTests(unittest.TestCase):
             )
 
 
+class AgentGuideTests(unittest.TestCase):
+    """AGENTS.md is a file and CLAUDE.md a symbolic link to it, read from git's index as on any checkout."""
+
+    def setUp(self):
+        self.git = shutil.which("git")
+        if self.git is None:
+            self.skipTest("no git")
+        self.folder = tempfile.TemporaryDirectory()
+        self.repo = Path(self.folder.name)
+        self.run_git("init", "-q")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def run_git(self, *args: str, given: str | None = None) -> str:
+        assert self.git is not None
+        return subprocess.run(  # noqa: S603  # git from PATH with fixed arguments
+            [self.git, *args], cwd=self.repo, input=given, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    def link(self, name: str, target: str) -> None:
+        """Stage @p name as a symbolic link to @p target, as git stores one on every system."""
+        blob = self.run_git("hash-object", "-w", "--stdin", given=target)
+        self.run_git("update-index", "--add", "--cacheinfo", f"120000,{blob},{name}")
+
+    def add_guide(self) -> None:
+        (self.repo / "AGENTS.md").write_text("# AGENTS.md\n", encoding="utf-8")
+        self.run_git("add", "AGENTS.md")
+
+    def test_a_link_to_the_guide_passes(self):
+        self.add_guide()
+        self.link("CLAUDE.md", "AGENTS.md")
+        self.assertEqual(docs.agent_problems(self.repo), [])
+
+    def test_missing_files(self):
+        self.assertEqual(
+            docs.agent_problems(self.repo),
+            ["AGENTS.md: missing", "CLAUDE.md: missing; a symbolic link to AGENTS.md"],
+        )
+
+    def test_claude_md_as_a_file(self):
+        self.add_guide()
+        (self.repo / "CLAUDE.md").write_text("# CLAUDE.md\n", encoding="utf-8")
+        self.run_git("add", "CLAUDE.md")
+        self.assertEqual(docs.agent_problems(self.repo), ["CLAUDE.md: a file; a symbolic link to AGENTS.md instead"])
+
+    def test_a_link_elsewhere_or_the_other_way_round(self):
+        (self.repo / "CLAUDE.md").write_text("# CLAUDE.md\n", encoding="utf-8")
+        self.run_git("add", "CLAUDE.md")
+        self.link("AGENTS.md", "CLAUDE.md")
+        self.assertEqual(
+            docs.agent_problems(self.repo),
+            [
+                "AGENTS.md: a symbolic link; it is the file, and CLAUDE.md links to it",
+                "CLAUDE.md: a file; a symbolic link to AGENTS.md instead",
+            ],
+        )
+        self.link("CLAUDE.md", "docs/AGENTS.md")
+        self.assertIn("CLAUDE.md: links to docs/AGENTS.md, not to AGENTS.md", docs.agent_problems(self.repo))
+
+    def test_this_repository(self):
+        if not (REPO / ".git").exists():
+            self.skipTest("not a git checkout")
+        self.assertEqual(docs.agent_problems(REPO), [])
+
+
 class HeadsetReadmeTests(unittest.TestCase):
     ISSUE = "([#7](https://github.com/overpressure/example/issues/7))"
 

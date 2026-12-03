@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: Unlicense
 """Every relative link in the Markdown documents leads somewhere: the file, and its heading if named.
 
-python scripts/check-docs.py [--repo DIR]   (DIR: another repository, a headset's in devices/)
+python scripts/check-docs.py [--repo DIR] [--agents]   (DIR: another repository, a headset's in devices/)
 
 A link may not leave its repository: on GitHub it would lead nowhere. A headset's repository (one with a
 headset.json) also has its README checked against docs/reference/headset-readme-template.md, so that every
-headset's README reads the same.
+headset's README reads the same. Every repository has its agents' guide AGENTS.md, with CLAUDE.md a symbolic link to
+it, so that both are always the same (docs/develop/conventions.md). --agents checks only that and AGENTS.md's links,
+for a repository whose other documents aren't kept to these rules (a kernel tree).
 """
 
 from __future__ import annotations
@@ -26,6 +28,11 @@ PLACEHOLDER = re.compile(r"\{\{.*?\}\}")
 #: A row of "What works": one of these, and an issue linked from every ❌.
 STATUS = ("✅", "🟡", "❌", "❔", "\N{HEAVY MINUS SIGN}")
 ISSUE = re.compile(r"\]\(https://github\.com/[^/\s]+/[^/\s]+/issues/\d+\)")
+#: The agents' guide, and the name Claude Code reads, which is a symbolic link to it.
+GUIDE = "AGENTS.md"
+LINKED = "CLAUDE.md"
+#: Git's mode for a symbolic link.
+SYMLINK = "120000"
 
 
 def anchors(text: str) -> set[str]:
@@ -121,30 +128,77 @@ def status_problems(title: str, rows: list[list[str]]) -> list[str]:
     return problems
 
 
+def entry(repo: Path, name: str) -> tuple[str, str] | None:
+    """Return what @p name at the root of @p repo is: ("file", "") or ("link", its target); None when missing.
+
+    Git's index decides for a tracked file, so that a Windows checkout without symbolic links (core.symlinks
+    false, where a link is a one-line file) reads the same as any other; an untracked one is read from the disk.
+    """
+    git = ["git", "-C", str(repo)]
+    listed = subprocess.run(  # noqa: S603  # git from PATH, no shell
+        [*git, "ls-files", "-s", "--", name], check=True, capture_output=True, text=True
+    ).stdout.split()
+    if listed:
+        mode, blob = listed[0], listed[1]
+        if mode != SYMLINK:
+            return ("file", "")
+        target = subprocess.run(  # noqa: S603  # the same
+            [*git, "cat-file", "blob", blob], check=True, capture_output=True, text=True
+        ).stdout
+        return ("link", target.strip())
+    path = repo / name
+    if path.is_symlink():
+        return ("link", path.readlink().as_posix())
+    return ("file", "") if path.exists() else None
+
+
+def agent_problems(repo: Path) -> list[str]:
+    """Return what is wrong with @p repo's AGENTS.md and CLAUDE.md: a file, and a symbolic link to it."""
+    problems = []
+    guide, linked = entry(repo, GUIDE), entry(repo, LINKED)
+    if guide is None:
+        problems.append(f"{GUIDE}: missing")
+    elif guide[0] == "link":
+        problems.append(f"{GUIDE}: a symbolic link; it is the file, and {LINKED} links to it")
+    if linked is None:
+        problems.append(f"{LINKED}: missing; a symbolic link to {GUIDE}")
+    elif linked[0] == "file":
+        problems.append(f"{LINKED}: a file; a symbolic link to {GUIDE} instead")
+    elif linked[1] != GUIDE:
+        problems.append(f"{LINKED}: links to {linked[1]}, not to {GUIDE}")
+    return problems
+
+
 def main(argv: list[str]) -> int:
     """Check every tracked or new Markdown document (of --repo DIR) and print what is broken."""
     repo = Path(argv[argv.index("--repo") + 1]).resolve() if "--repo" in argv else REPO
+    only_agents = "--agents" in argv
     ls_files = ["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"]
     result = subprocess.run(ls_files, check=True, stdout=subprocess.PIPE)  # noqa: S603  # git from PATH, no shell
-    names = result.stdout.decode().split("\0")
+    names = [GUIDE] if only_agents else result.stdout.decode().split("\0")
     count = 0
+    guide = agent_problems(repo)
+    for problem in guide:
+        print(problem)
     for name in names:
         path = repo / name
-        if not name or not path.is_file():
+        # CLAUDE.md is AGENTS.md: read once.
+        if not name or name == LINKED or not path.is_file():
             continue
         for problem in broken(path, path.read_text(encoding="utf-8"), repo):
             print(f"{name}: {problem}")
             count += 1
     print(f"{count} broken link(s)")
     differs = []
-    if (repo / "headset.json").is_file():
+    if (repo / "headset.json").is_file() and not only_agents:
         readme = repo / "README.md"
         template = TEMPLATE.read_text(encoding="utf-8")
         differs = readme_problems(readme.read_text(encoding="utf-8"), template) if readme.is_file() else ["missing"]
         for problem in differs:
             print(f"README.md: {problem}")
         print(f"{len(differs)} departure(s) from {TEMPLATE.relative_to(REPO).as_posix()}")
-    return 1 if count or differs else 0
+    print(f"{len(guide)} problem(s) with {GUIDE} and {LINKED}")
+    return 1 if count or differs or guide else 0
 
 
 if __name__ == "__main__":

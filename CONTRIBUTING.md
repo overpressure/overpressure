@@ -37,8 +37,9 @@ command line or the generic tooling here. Attach the headset's support bundle (t
   own tests, lint and checks against this repository's `main`.
 - A change both need lands here first, keeping the headset interface backwards compatible
   ([the rules](docs/develop/adding-a-headset.md#the-headset-interface)), then in the headset.
-- [CLAUDE.md](CLAUDE.md) and each headset's CLAUDE.md hold the project's rules, for people and agents alike: hard
-  rules, code style, how documents are written.
+- [docs/develop/conventions.md](docs/develop/conventions.md) holds the project's rules, for people and agents alike:
+  issues, documents, code style, changes. [AGENTS.md](AGENTS.md) and each headset's say what a repository is and
+  how to work on it.
 - Use conventional commits (`feat:`, `fix:`, `docs:`); the changelog is generated from them.
 - New behaviour gets host tests, with fakes for hardware.
 - Your contribution goes out under the license of what it changes: the Unlicense unless the folder says otherwise
@@ -57,6 +58,6 @@ devices/<codename>` in a headset's repository).
 
 ## Safety
 
-Anything writing to a headset needs a recoverable path, as the headset's CLAUDE.md defines it. Don't add a firmware,
+Anything writing to a headset needs a recoverable path, as the headset's AGENTS.md defines it. Don't add a firmware,
 panel or model to the verified list before the whole path has run on it. Never send OTA or firmware commands to a
 controller, the station or the MCU: their frames come from allowlists.

@@ -101,7 +101,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
    - creates the GitHub release titled by the tag's first line, with the notes, as a pre-release for a beta.
    - then closes the issues the release brings: every open issue whose Stage is Awaiting release gets a comment
      linking the release and is closed as completed (`python scripts/release.py close TAG --repo OWNER/NAME`,
-     `--dry-run` lists them; [CLAUDE.md](../../CLAUDE.md#backlog)). A failure there leaves the release published.
+     `--dry-run` lists them; [conventions](conventions.md#issues)). A failure there leaves the release published.
    - builds [the app](#the-app) for Windows, macOS and Linux and attaches it with its updater's manifest.
 
    No headset, image, package or vendor file is attached: the installer downloads the headset's release, and
