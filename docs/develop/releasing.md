@@ -103,6 +103,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
      linking the release and is closed as completed (`python scripts/release.py close TAG --repo OWNER/NAME`,
      `--dry-run` lists them; [conventions](conventions.md#issues)). A failure there leaves the release published.
    - builds [the app](#the-app) for Windows, macOS and Linux and attaches it with its updater's manifest.
+   - then submits the Windows installer to [winget](#winget).
 
    No headset, image, package or vendor file is attached: the installer downloads the headset's release, and
    everything is built from public downloads on the owner's computer or the headset.
@@ -153,3 +154,42 @@ its page.
 A failed check stops the release before anything is published. Fix it on `main`, then delete the tag
 (`git push origin :refs/tags/2026.12.0b0` and `git tag -d 2026.12.0b0`) and tag the fixed commit. Only a tag that
 never got a release is deleted: a published version never moves.
+
+## winget
+
+Each release's Windows installer becomes a new version of two packages in
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs): `overpressure.overpressure.beta` follows every
+release, `overpressure.overpressure` only the stable ones. A beta is never a version of `overpressure.overpressure`.
+Their version is the one the installer gives Windows (`2026.12.0-beta.3`), which winget sorts below `2026.12.0`.
+[winget.yml](../../.github/workflows/winget.yml) runs after the app's files are attached:
+[komac](https://github.com/russellbanks/Komac), pinned and checked against its published SHA-256, writes the new
+version from the package's previous one (`komac update`) and opens the pull request at winget-pkgs. Microsoft's checks
+and moderators merge it; until then `winget` offers the version before.
+
+The pull requests come from the fork of the machine account `overpressure-goggles`, which is not a member of the
+organization. Its classic token (`public_repo` and `workflow`) is the secret `WINGET_TOKEN` of the repository's
+environment `winget`, which only tags `20*` and `main` may use; the organization refuses classic tokens, so it
+reaches nothing of ours. It expires after a year: a new one replaces the secret.
+
+`gh workflow run winget.yml -f tag=TAG` shows what a release would submit (a dry run); `-f dry-run=false` submits it,
+for a release whose submission failed or came before this workflow.
+
+A package's first version is made once, by hand, as komac only asks for what it can't take from an earlier one; until
+it exists, winget.yml skips the package with a warning. With [komac](https://github.com/russellbanks/Komac) installed
+and signed in to GitHub (`gh auth token` as its token), for the beta package:
+
+```sh
+komac new overpressure.overpressure.beta --version 2026.12.0-beta.1 \
+  --urls https://github.com/overpressure/overpressure/releases/download/2026.12.0b1/overpressure-app-windows-x86_64.setup.exe \
+  --package-locale en-US --publisher overpressure --publisher-url https://overpressure.org/ \
+  --publisher-support-url https://github.com/overpressure/overpressure/issues --author overpressure \
+  --package-name "overpressure beta" --package-url https://overpressure.org/ \
+  --license Unlicense --license-url https://github.com/overpressure/overpressure/blob/main/LICENSE \
+  --short-description "Installer for SteamOS on standalone VR headsets" \
+  --release-notes-url https://github.com/overpressure/overpressure/releases/tag/2026.12.0b1 \
+  --token "$(gh auth token)"
+```
+
+Its questions: install modes interactive, silent and silent with progress; upgrade behaviour install; no success
+codes, commands, protocols, file extensions or copyright. The stable package's first version is the same with
+`overpressure.overpressure`, the stable release, `--package-name overpressure` and `--moniker overpressure`.
