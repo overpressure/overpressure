@@ -332,6 +332,42 @@ class RecoveryTests(HeadsetFixture):
         self.assertFalse(self.fake({"cat /proc/1/comm": "overpressure-init\n"}).installed_running())
         self.assertFalse(self.fake({"cat /proc/1/comm": silent}).installed_running())
 
+    def test_the_installed_system_that_answers_is_recorded_with_the_flavour_it_says_it_is(self):
+        # Whichever computer installed it: an upgrade builds what the headset runs, not what this computer once did.
+        fake = self.fake({"cat /proc/1/comm": "systemd\nflavour=overpressure-os\n"})
+        record = fake.work / recovery.INSTALLED
+        self.assertFalse(record.exists())
+        fake.remember_installed()
+        self.assertEqual(recovery.installed_flavour(fake.work), "overpressure-os")
+        since = json.loads(record.read_text(encoding="utf-8"))["since"]
+        fake.table["cat /proc/1/comm"] = "systemd\n"  # an image built before flavours: SteamOS
+        fake.remember_installed()
+        self.assertEqual(recovery.installed_flavour(fake.work), "steamos")
+        self.assertEqual(json.loads(record.read_text(encoding="utf-8"))["since"], since)
+        record.unlink()
+        fake.table["cat /proc/1/comm"] = "overpressure-init\n"  # overpressure's recovery: nothing to record
+        fake.remember_installed()
+        self.assertFalse(record.exists())
+
+    def test_leaving_the_installed_system_for_fastboot_records_what_it_runs_first(self):
+        fake = self.fake()
+
+        def into_fastboot() -> str:
+            fake.fastboot_rows = ["FB1"]
+            return ""
+
+        fake.table = {
+            f"echo {recovery.REACHED}": recovery.REACHED,
+            "cat /proc/1/comm": "systemd\nflavour=overpressure-os\n",
+            "--reboot-argument=bootloader": into_fastboot,
+        }
+        fake.to_fastboot()
+        self.assertEqual(recovery.installed_flavour(fake.work), "overpressure-os")
+        self.assertLess(
+            next(i for i, c in enumerate(fake.commands) if "flavour=" in c),
+            next(i for i, c in enumerate(fake.commands) if "reboot-argument" in c),
+        )
+
     def test_a_restart_command_that_outlives_its_link_is_its_end(self):
         def vanished() -> str:
             msg = "ssh"

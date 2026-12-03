@@ -68,8 +68,12 @@ SSH_PORT = 22
 #: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 REACHED = "reachable"
 REACH_SECONDS = 60.0
-#: Written by an install: the maker's system and data are gone, a restore brings them back.
+#: The headset runs our installed system: the maker's system and data are gone, a restore brings them back. Written
+#: by an install, and by any login to the installed system (remember_installed), with the flavour it says it is: it
+#: is this computer's note of what the headset showed, never what lets this computer upgrade or check it.
 INSTALLED = "installed.json"
+#: The installed image's flavour line (build-userspace.sh's version file); an image built before flavours has none.
+FLAVOUR_LINE = "grep -h '^flavour=' /usr/share/*/version 2>/dev/null | head -n 1"
 #: Written as an install's build starts, before it formats the data partition and writes the system
 #: partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
 BUILDING = "building.json"
@@ -130,7 +134,7 @@ BUILD_ONLY, START_ONLY = "build", "start"
 
 
 def installed_flavour(work: Path) -> str:
-    """Return the flavour this computer's last install into the headset's @p work folder built (INSTALLED).
+    """Return the flavour the headset's installed system last showed, as the @p work folder records it (INSTALLED).
 
     An install recorded before flavours, and none at all, is SteamOS: an upgrade builds what is installed.
     """
@@ -140,6 +144,23 @@ def installed_flavour(work: Path) -> str:
         data = {}
     flavour = data.get("flavour") if isinstance(data, dict) else None
     return flavour if isinstance(flavour, str) and flavour else headset.STEAMOS.key
+
+
+def record_installed(work: Path, flavour: str) -> None:
+    """Record in @p work that the headset's installed system answered, with the @p flavour it said it is (INSTALLED).
+
+    An image built before flavours names none: SteamOS. What else the record holds (an install's build) stays.
+    """
+    try:
+        record = json.loads((work / INSTALLED).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = {}
+    if not isinstance(record, dict):
+        record = {}
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    record.update({"since": record.get("since") or now, "flavour": flavour or headset.STEAMOS.key})
+    work.mkdir(parents=True, exist_ok=True)
+    (work / INSTALLED).write_text(json.dumps(record) + "\n", encoding="utf-8")
 
 
 @dataclass(frozen=True)
@@ -265,6 +286,9 @@ class Modes[S: DeviceSettings]:
         """Restart the headset through its own system (Recovery)."""
         raise NotImplementedError
 
+    def remember_installed(self) -> None:
+        """Record what the headset's own system that answers now is, when it is the installed system (Recovery)."""
+
     def in_fastboot(self) -> bool:
         """Tell whether fastboot lists the configured headset now."""
         if not self.s.fastboot_serial:
@@ -340,6 +364,7 @@ class Modes[S: DeviceSettings]:
             self.release_adb()  # that command started the server again
         else:
             self.reach()
+            self.remember_installed()  # what an upgrade builds again: the flavour the installed system says it is
             self.ssh_reboot(
                 f"systemctl reboot --reboot-argument=bootloader 2>/dev/null || {self.profile.reboot} bootloader"
             )
@@ -606,11 +631,29 @@ class Recovery[S: DeviceSettings](Modes[S]):
             return False
         return output.strip().splitlines()[-1:] == ["systemd"]
 
+    def remember_installed(self) -> None:
+        """Record the installed system that answers now (INSTALLED), with the flavour its image says it is.
+
+        Any computer the installed system lets in may upgrade, check and restore it: what it runs is the headset's to
+        say, not this computer's memory of an install. The overpressure's recovery that answers instead changes
+        nothing here.
+        """
+        (self.work / "known_hosts").unlink(missing_ok=True)  # each system has its own host key
+        try:
+            lines = self.ssh(f"cat /proc/1/comm; {FLAVOUR_LINE}", 10, check=False).strip().splitlines()
+        except subprocess.TimeoutExpired:
+            return
+        if lines[:1] != ["systemd"]:
+            return
+        flavour = next((line.removeprefix("flavour=") for line in lines[1:] if line.startswith("flavour=")), "")
+        record_installed(self.work, flavour)
+
     def enrolled_keys(self) -> bytes:
         """Return the installed system's authorized_keys.
 
-        This PC's key, and the owner's own when .env names one. These are the only logins the
-        system takes, on USB and on Wi-Fi (docs/internals/security.md).
+        This PC's key, and the owner's own when .env names one: the recovery adds them to the keys enrolled before
+        (overpressure-install keys), and only these logins does the system take, on USB and on Wi-Fi
+        (docs/internals/security.md).
         """
         this_pc = (self.work / "id_ed25519.pub").read_bytes()
         own = self.s.path("ssh_public_key") if self.s.ssh_public_key else None
@@ -1179,6 +1222,7 @@ class Recovery[S: DeviceSettings](Modes[S]):
                 raise RuntimeError(msg)
 
         self.until("installed system", 240, installed)
+        self.remember_installed()
         self.installed_started()
 
     def boot_id(self) -> str:

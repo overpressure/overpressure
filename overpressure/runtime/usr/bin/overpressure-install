@@ -11,7 +11,7 @@
 #       a new ext4 file system OP_DATA_LABEL on OP_DATA_PART (BYTES as the backup has it)
 #   overpressure-install keys --size BYTES --id ID < AUTHORIZED_KEYS
 #       the installed system's SSH keys and install ID on its data partition: /root/.ssh/authorized_keys
-#       and /etc/overpressure/install-id (in the /etc overlay's upper layer)
+#       and /etc/overpressure/install-id (in the /etc overlay's upper layer); the keys enrolled before stay
 #   overpressure-install stock --size BYTES --bytes N --sha256 HEX < ARCHIVE.tar.gz
 #       the stock system's files the installed system needs (from the headset's own backup) as OP_VENDOR_DIR
 #       on the data partition: the archive must be N bytes with the SHA-256 HEX, every file must match its
@@ -238,7 +238,7 @@ format_data() {
 }
 
 keys() {
-	local size="" id="" dev mnt=$STATE/data count rc=0
+	local size="" id="" dev mnt=$STATE/data count kept=0 rc=0
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--size) size=$2; shift ;;
@@ -256,10 +256,15 @@ keys() {
 	[ "$count" -gt 0 ] || die "no SSH public key on standard input"
 	writable "$dev"
 	mount_data "$dev" "$mnt"
+	# The keys enrolled before stay: another computer's install or upgrade adds its own, it locks no one out.
 	{
 		mkdir -p "$mnt/root/.ssh" "$mnt/etc/upper/overpressure" &&
 			chmod 700 "$mnt/root/.ssh" &&
-			cp "$STATE/authorized_keys" "$mnt/root/.ssh/authorized_keys" &&
+			touch "$mnt/root/.ssh/authorized_keys" &&
+			awk 'NR == FNR { seen[$2] = 1; print; next } /^(ssh-|ecdsa-|sk-)/ && !seen[$2]++' \
+				"$STATE/authorized_keys" "$mnt/root/.ssh/authorized_keys" > "$STATE/enrolled" &&
+			kept=$(($(grep -c -E '^(ssh-|ecdsa-|sk-)' "$STATE/enrolled") - count)) &&
+			cp "$STATE/enrolled" "$mnt/root/.ssh/authorized_keys" &&
 			chmod 600 "$mnt/root/.ssh/authorized_keys" &&
 			echo "$id" > "$mnt/etc/upper/overpressure/install-id" &&
 			chown -R 0:0 "$mnt/root/.ssh" "$mnt/etc/upper/overpressure"
@@ -268,7 +273,7 @@ keys() {
 	sync
 	readonly_again "$dev"
 	[ $rc = 0 ] || die "writing the keys to $OP_DATA_PART failed"
-	log "install: $count SSH key(s) and install ID $id on $OP_DATA_PART"
+	log "install: $count SSH key(s), $kept enrolled before kept, and install ID $id on $OP_DATA_PART"
 	echo "keys $count"
 }
 

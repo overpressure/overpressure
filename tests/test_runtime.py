@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -209,6 +211,32 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("readonly_again", keys)
         # The install ID goes to the /etc overlay's upper layer, where the dev loop reads it back.
         self.assertIn(f'> "$mnt/etc/upper/{recovery.INSTALL_ID.removeprefix("/etc/")}"', keys)
+
+    @unittest.skipUnless(shutil.which("awk"), "awk runs the merge")
+    def test_the_keys_enrolled_before_stay(self) -> None:
+        # Another computer's install or upgrade adds its keys: one that replaced them would lock every other
+        # computer, and the owner's own key, out of the installed system.
+        install = text(RUNTIME / "usr/bin/overpressure-install")
+        keys = install[install.index("keys() {") : install.index("wipe() {")]
+        program = re.search(r"awk '([^']+)'", keys)
+        assert program is not None
+        self.assertIn('"$STATE/authorized_keys" "$mnt/root/.ssh/authorized_keys"', keys)
+        with tempfile.TemporaryDirectory() as tmp:
+            new, old = Path(tmp) / "new", Path(tmp) / "old"
+            new.write_text("ssh-ed25519 AAAA this-pc\nssh-ed25519 BBBB owner\n", encoding="utf-8", newline="\n")
+            old.write_text(
+                "ssh-ed25519 BBBB owner-before\nssh-ed25519 CCCC other-pc\n# a comment\nssh-ed25519 CCCC twice\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            awk = shutil.which("awk") or "awk"
+            merged = subprocess.run(  # noqa: S603  # awk from PATH with the script's own program, a test file
+                [awk, program.group(1), str(new), str(old)], capture_output=True, text=True, check=True
+            ).stdout
+        self.assertEqual(
+            merged.splitlines(),
+            ["ssh-ed25519 AAAA this-pc", "ssh-ed25519 BBBB owner", "ssh-ed25519 CCCC other-pc"],
+        )
 
 
 class RecoveryRamdiskTests(unittest.TestCase):

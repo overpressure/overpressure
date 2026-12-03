@@ -1012,7 +1012,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `NOT_ANSWERING`
 - `NO_TOOLS`: A headset on USB on a computer without adb, whose download failed: the reason follows.
 - `NO_KEY`
-- `OTHER_COMPUTER`: A headset another computer installed, which the owner's own key (Settings) reaches: no upgrade from here.
+- `OTHER_COMPUTER`: Not shown since interface 2.4: any computer the installed system lets in upgrades and checks it as its own. Kept for a headset that names it.
 - `EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."`
 - `port_open(host: str, port: int, seconds: float) -> bool`: Tell whether @p host accepts a TCP connection on @p port within @p seconds.
 - `fetch_tool(tool: tools.Tool) -> object`: Fetch the pinned host @p tool without a word (overpressure.tools.fetch): the look's default fetch.
@@ -1382,7 +1382,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `SSH_PORT = 22`: The port the headset's own systems take SSH on.
 - `REACHED = "reachable"`: What the headset echoes when it answers over SSH, and how long it may take to (a system that is still starting).
 - `REACH_SECONDS = 60.0`
-- `INSTALLED = "installed.json"`: Written by an install: the maker's system and data are gone, a restore brings them back.
+- `INSTALLED = "installed.json"`: The headset runs our installed system: the maker's system and data are gone, a restore brings them back. Written by an install, and by any login to the installed system (remember_installed), with the flavour it says it is: it is this computer's note of what the headset showed, never what lets this computer upgrade or check it.
+- `FLAVOUR_LINE`: The installed image's flavour line (build-userspace.sh's version file); an image built before flavours has none.
 - `BUILDING = "building.json"`: Written as an install's build starts, before it formats the data partition and writes the system partition: a build that fails leaves the maker's system gone too, so a restore must bring all of it back.
 - `INSTALL_ID = "/etc/overpressure/install-id"`: The installed system's identity file (on the data partition, overpressure-install keys).
 - `PART_MARK = "overpressure.part="`: Command-line word naming the partition a recovery image was written for (overpressure.part=recovery).
@@ -1406,7 +1407,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `WRITER_WAIT_SECONDS = 3600`: How long a session waits for the headset's own writer, and how often it asks: the recovery menu's factory reset or update holds it (overpressure-install busy), and every write of the PC's would be refused meanwhile.
 - `WRITER_POLL_SECONDS = 10`
 - `SYSTEM_PART = "super"`: The partition the system's file system goes to (overpressure-install's OP_SYSTEM_PART).
-- `installed_flavour(work: Path) -> str`: Return the flavour this computer's last install into the headset's @p work folder built (INSTALLED).
+- `installed_flavour(work: Path) -> str`: Return the flavour the headset's installed system last showed, as the @p work folder records it (INSTALLED).
+- `record_installed(work: Path, flavour: str) -> None`: Record in @p work that the headset's installed system answered, with the @p flavour it said it is (INSTALLED).
 - class `Profile` (@dataclass(frozen=True)): A headset's names and paths for its own systems: what overpressure's runtime holds as its values.
   - `stock: str`: its maker's system in words ("PICO OS")
   - `image_prefix: str`: PREFIX in its userspace/build.sh: the label PREFIX-system, PREFIX-userspace.manifest.json
@@ -1440,6 +1442,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `before_leaving_stock(self) -> None`: Wait until the maker's system may be left, before its restart into the bootloader (a headset's own).
   - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers (Recovery).
   - `ssh_reboot(self, command: str) -> None`: Restart the headset through its own system (Recovery).
+  - `remember_installed(self) -> None`: Record what the headset's own system that answers now is, when it is the installed system (Recovery).
   - `in_fastboot(self) -> bool`: Tell whether fastboot lists the configured headset now.
   - `fastboot_listed(self) -> bool`: Tell whether fastboot lists the headset now, by its whole serial.
   - `start_from_fastboot(self) -> bool`: Start the headset's normal boot when it waits in fastboot; tell whether it did.
@@ -1484,6 +1487,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `answers(self) -> bool`: Tell whether the headset's own system (the recovery or the installed system) answers over SSH now.
   - `reach(self, seconds: float = REACH_SECONDS) -> None`: Return once the headset's own system answers over SSH, for a restart through it.
   - `installed_running(self) -> bool`: Tell whether the installed system answers over SSH now: its PID 1 is systemd (the recovery's is not).
+  - `remember_installed(self) -> None`: Record the installed system that answers now (INSTALLED), with the flavour its image says it is.
   - `enrolled_keys(self) -> bytes`: Return the installed system's authorized_keys.
   - `write_keys(self) -> None`: Write the enrolled keys and the install ID to the data partition (the installer keys).
   - `write_stock(self, want: str | None = None) -> None`: Write the stock system's files to the data partition (the installer's stock) unless it holds them already.
