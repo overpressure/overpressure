@@ -10,9 +10,8 @@ from pathlib import Path
 from unittest import mock
 
 from overpressure import headset as headsets
-from overpressure import localconfig, look, tools
+from overpressure import localconfig, look, recovery, tools
 from overpressure.headset import Found
-from overpressure.recovery import INSTALLED
 from overpressure.usbaccess import UsbMode
 
 EDL = UsbMode("EDL", "05c6", "9008")
@@ -97,13 +96,11 @@ class LookTests(unittest.TestCase):
         assert found is not None
         self.assertEqual(found.facts, (("Running", "overpressure's recovery"), ("Battery", "80 %")))
         self.assertEqual(found.workflows, ("install", "restore"))
-        (self.work / "installed.json").write_text("{}")
         found = self.at(f"{look.ANSWERED}\nsystemd\nboot\n55").own_system()
         assert found is not None
         self.assertEqual(found.facts[0], ("Running", "Installed system"))
-        self.assertEqual(found.facts[-1], ("Installed by", "This computer"))
         self.assertEqual(found.workflows, ("upgrade", "check", "restore"))
-        # It refuses this computer's key: another computer's install, only the way back fits.
+        # It refuses every key this computer has: only the way back fits.
         found = self.at("Permission denied (publickey).").own_system()
         assert found is not None
         self.assertEqual((found.workflows, found.note), (("restore",), look.NO_KEY))
@@ -245,7 +242,6 @@ class OrderTests(unittest.TestCase):
     def test_what_ssh_prints_before_the_answer_is_not_the_headsets(self):
         self.fakes.port = True
         self.fakes.answer = f"Warning: Permanently added the host.\r\n{look.ANSWERED}\nsystemd\nboot\n80\n"
-        (self.work / INSTALLED).write_text("{}", encoding="utf-8")
         found = self.found()
         self.assertEqual((found.state, found.system), (headsets.OVERPRESSURE, "overpressure"))
         self.assertEqual(found.workflows, ("upgrade", "check", "restore"))
@@ -255,19 +251,19 @@ class OrderTests(unittest.TestCase):
                 ("Running", "Installed system"),
                 ("System", "SteamOS"),  # an image built before flavours names none: SteamOS
                 ("Battery", "80 %"),
-                ("Installed by", "This computer"),
             ),
         )
 
-    def test_a_system_another_computer_installed_that_the_owners_key_reaches_offers_check_and_restore(self):
+    def test_a_system_that_lets_the_owners_key_in_is_upgraded_and_checked_as_any_other(self):
+        # Whichever computer installed it: what this computer may do is what the headset lets it, not a record.
         self.fakes.port = True
         own = self.work / "own_key"
         own.write_text("private", encoding="utf-8")
         self.look.settings.ssh_private_key = str(own)
-        self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\n"  # no record of this computer's
+        self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\n"
         found = self.found()
-        self.assertEqual((found.workflows, found.note), (("check", "restore"), look.OTHER_COMPUTER))
-        self.assertIn(("Installed by", "Another computer"), found.facts)
+        self.assertEqual((found.workflows, found.note), (("upgrade", "check", "restore"), ""))
+        self.assertNotIn("Installed by", dict(found.facts))
         self.assertEqual(self.fakes.ran[-1].count("-i"), 2)  # this computer's key, then the owner's
         self.assertIn(str(own), self.fakes.ran[-1])
 
@@ -283,7 +279,7 @@ class OrderTests(unittest.TestCase):
         own.write_text("private", encoding="utf-8")
         self.look.settings.ssh_private_key = str(own)  # other keys now: they are tried
         self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\n"
-        self.assertEqual(self.found().note, look.OTHER_COMPUTER)
+        self.assertEqual(self.found().workflows, ("upgrade", "check", "restore"))
         self.assertEqual(len(self.fakes.ran), 2)
         self.assertFalse((self.work / look.REFUSED).exists())  # answered: nothing refused any more
         # Refused again; then the headset restarts (its port goes quiet), perhaps into overpressure's recovery: the
@@ -310,8 +306,9 @@ class OrderTests(unittest.TestCase):
     def test_the_installed_systems_flavour_is_shown_by_its_name(self):
         self.fakes.port = True
         self.fakes.answer = f"{look.ANSWERED}\nsystemd\nboot\n80\ncommit=abc\nflavour=overpressure-os\n"
-        (self.work / INSTALLED).write_text("{}", encoding="utf-8")
         self.assertIn(("System", "overpressure OS"), self.found().facts)
+        # Recorded for the upgrade, which prepares its downloads for that system before it reaches the headset.
+        self.assertEqual(recovery.installed_flavour(self.work), "overpressure-os")
         self.fakes.answer = f"{look.ANSWERED}\nsh\nrecovery\n80\n"
         self.assertNotIn("System", dict(self.found().facts))  # the recovery runs: no system to name
 

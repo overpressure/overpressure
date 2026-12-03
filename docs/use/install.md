@@ -124,10 +124,12 @@ installed; to change to another one, install again.
 imported from another computer ([backups](app.md#backups)).
 
 **A headset another computer installed**: its recovery system lets in any computer on the cable, its installed
-system only that computer's and your own SSH key. With your private key in Settings the app offers Check and
-Restore, otherwise Restore alone. Without your key the restore asks *How should the restore reach the headset?*:
-your key restarts the headset into its recovery system, or you start that by hand with the headset's buttons, as
-the app says. The restore needs the headset's backup: import it from the computer that installed it. The headset
+system the SSH keys its installs added: each install and upgrade adds its computer's key and your own, and keeps
+the ones before. When it lets this computer in, with this computer's key or your private key in Settings, the app
+offers Upgrade, Check and Restore as for a headset it installed itself; otherwise Restore alone. Without a key that
+gets in, the restore asks *How should the restore reach the headset?*: your key restarts the headset into its
+recovery system, or you start that by hand with the headset's buttons, as the app says. Each needs the headset's
+backup: import it from the computer that made it. The headset
 turns away a computer whose logins it refused for a while: the app tries a refused key again after 10 minutes, once
 it changes or once the headset has restarted.
 

@@ -104,18 +104,25 @@ An install started over keeps its tasks' logs: once its flash ran, overpressure'
 ## A headset another computer installed
 
 overpressure's recovery takes any computer on the cable, as fastboot does: its root has an empty password, which
-ssh's batch mode logs in with when no key gets in (dropbear's `-B`). Only its installed system keeps to keys: that
-computer's and the owner's own. So the look logs in to a recovery whichever computer installed the headset, also
-without a key file of this computer's, and offers what it offers (Install, Restore); of an installed system it
-offers Check and Restore when the owner's private key (Settings) gets in, else Restore alone.
+ssh's batch mode logs in with when no key gets in (dropbear's `-B`). Only its installed system keeps to keys: those
+its installs enrolled. Each install and upgrade adds its computer's key and the owner's own to the keys enrolled
+before (`overpressure-install keys`), so none locks another computer out; a formatted data partition starts over.
+So the look logs in to a recovery whichever computer installed the headset, also without a key file of this
+computer's, and offers what it offers (Install, Restore). An installed system that lets this computer in, with its
+own key or the owner's private key (Settings), is upgraded, checked and restored as any other: the look offers all
+three, and no record of which computer installed it counts. What the upgrade builds again is the system the headset
+says it runs, its flavour, which the look and every login to it record in the work folder (`installed.json`). What
+a computer needs for all three is the headset's backup: its identity proves that the headset that answers is this
+one, and the upgrade and the restore write from it ([backups](#backups)). An installed system that lets this
+computer in with none of its keys gets Restore alone.
 
-The restore writes through overpressure's recovery, as for a headset this computer installed. The owner's key gets
+The restore writes through overpressure's recovery, as for any other headset. The owner's key gets
 into the installed system, which the restore restarts there; without one it asks *How should the restore reach the
 headset?* (`roles.reach_ask`): with the owner's key, whose location goes into Settings, or by hand, where the
 headset names its way into the recovery with its buttons (`Roles.RECOVERY_BY_HAND`; the PICO 4: volume up held
 while it is switched on), and the restore goes on at the recovery's first login. A headset without that way in
 goes into EDL mode by hand, and its whole backup goes back over EDL. The restore needs the headset's backup either
-way: imported from the computer that installed it ([backups](#backups)).
+way: imported from the computer that made it ([backups](#backups)).
 
 Every refused login counts against this computer on the installed system (OpenSSH's per-source penalties: 5 s
 each, up to 10 min without any connection): the look offers keys it was refused again only after 10 minutes, once

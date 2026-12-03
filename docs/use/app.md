@@ -102,7 +102,7 @@ The gear's menu. Each setting is kept at once.
 | Appearance | system, light or dark |
 | The disclaimer on every start | shows it each time the app starts |
 | Your SSH key | your own public key, which the installed system then also accepts (*Choose…*, *Remove*; a file that is no public key is refused) |
-| Your private key | where your private key file is (*Choose…*, *Remove*; a `.pub` file is refused). Only its location is kept: the file is never read or copied. With it the app reaches a headset another computer installed |
+| Your private key | where your private key file is (*Choose…*, *Remove*; a `.pub` file is refused). Only its location is kept: the file is never read or copied. With it the app reaches, upgrades and checks a headset another computer installed |
 | Wi-Fi | the network the installs set up on the headset (*Keep*, *Forget*). The password is never shown again: on Windows it is encrypted for your user, elsewhere the file is yours alone |
 | The data folder | where your data lives (*Open*) |
 

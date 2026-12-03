@@ -23,7 +23,7 @@ from . import headset as headsets
 from .headset import Found
 from .process import run
 from .qualcomm import usb_count, usb_ids
-from .recovery import INSTALLED, PART_MARK
+from .recovery import PART_MARK, record_installed
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -60,11 +60,13 @@ NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; i
 #: A headset on USB on a computer without adb, whose download failed: the reason follows.
 NO_TOOLS = "The headset is on USB, but this computer has no adb to talk to it yet, and its download failed: "
 NO_KEY = (
-    "This computer did not install the system on it, and the system takes none of its keys. Restore to stock reaches "
-    "it through overpressure's recovery, which takes any computer on the cable: with your own SSH private key, or "
-    "started by hand. It needs the headset's backup: import it from the computer that installed it."
+    "The headset's system takes none of this computer's keys: name your own SSH private key in Settings to upgrade "
+    "or check it. Restore to stock reaches it through overpressure's recovery, which takes any computer on the "
+    "cable: with your own key, or started by hand. It needs the headset's backup: import it from the computer that "
+    "made it."
 )
-#: A headset another computer installed, which the owner's own key (Settings) reaches: no upgrade from here.
+#: Not shown since interface 2.4: any computer the installed system lets in upgrades and checks it as its own. Kept
+#: for a headset that names it.
 OTHER_COMPUTER = "Another computer installed it; your own SSH key (Settings) reaches it."
 EDL_WAY_OUT = "Hold the power button for about 10 s to restart it."
 
@@ -218,12 +220,11 @@ class Look:
             (self.work / REFUSED).unlink(missing_ok=True)
             return None
         release = install.installed_release(self.codename, self.out)
-        ours = (self.work / INSTALLED).is_file()  # what the upgrade and the check need (Headset.workflow_problem)
         version = "" if not release or release == "development checkout" else release.split()[0]
-        # overpressure's recovery takes any computer, with or without a key; the installed system only the keys its
-        # install enrolled. The same keys refused a moment ago: no login that fails again.
+        # overpressure's recovery takes any computer, with or without a key; the installed system only the keys
+        # installs enrolled, and whoever it lets in may upgrade and check it. The same keys refused a moment ago: no
+        # login that fails again.
         keys = [key for key in self.keys() if key.is_file()]
-        owners_key = any(key != self.work / "id_ed25519" for key in keys)
         lines = self.answer(keys) if not self.refused_lately(keys) else []
         if not lines:
             return Found(headsets.OVERPRESSURE, "overpressure", version, workflows=("restore",), note=NO_KEY)
@@ -235,18 +236,13 @@ class Look:
             flavour = next((line.removeprefix(FLAVOUR) for line in lines[2:] if line.startswith(FLAVOUR)), "")
             facts.insert(1, ("System", headsets.FLAVOURS.get(flavour or headsets.STEAMOS.key, headsets.STEAMOS).name))
             workflows: tuple[str, ...] = ("upgrade", "check", "restore")
+            record_installed(self.work, flavour)  # what an upgrade prepares for: the system the headset runs
         else:
             facts.insert(0, ("Running", "overpressure's recovery"))
             workflows = ("install", "restore")
         built = next((line.removeprefix(BUILT) for line in lines[2:] if line.startswith(BUILT)), "")
         if lines[0] == "systemd" and built and version and catalogue.version_key(version) is None:
             version = f"{version} {built[:7]}"  # a branch's install: its commit, as the support's shows it
-        if ours:
-            facts.append(("Installed by", "This computer"))
-        elif owners_key and lines[0] == "systemd" and lines[1] == "boot":  # the owner's own key got in
-            facts.append(("Installed by", "Another computer"))
-            workflows = ("check", "restore")
-            return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows, OTHER_COMPUTER)
         return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows)
 
     def adb_rows(self, adb: str) -> dict[str, str]:
