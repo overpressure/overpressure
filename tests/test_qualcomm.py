@@ -675,8 +675,14 @@ class FirstSessionTests(unittest.TestCase):
         self.assertEqual(self.slept, [qualcomm.FIRST_SESSION_WAIT] * 2)
 
     def test_it_runs_a_bounded_number_of_times(self):
-        output, ran = self.run_first([TOO_EARLY] * 5)
+        output, ran = self.run_first([TOO_EARLY] * 7)
         self.assertEqual((output, ran), (TOO_EARLY, qualcomm.FIRST_SESSION_TRIES))
+
+    def test_a_session_that_needs_three_tries_still_leaves_room(self):
+        # The reporter's measurement: busy at once, the handshake failing 5 s later, the serial at 11 s.
+        early = ["[ERROR] CreateFile(COM8) failed with Win32 error 170\n", TOO_EARLY]
+        self.assertEqual(self.run_first([*early, "Serial Number: EDL1"]), ("Serial Number: EDL1", 3))
+        self.assertGreater(qualcomm.FIRST_SESSION_TRIES, 3)
 
     def test_a_stale_session_or_a_lost_link_is_the_callers(self):
         stale = "[ERROR] Cannot proceed: Device mode is Unknown or could not be determined.\n"
