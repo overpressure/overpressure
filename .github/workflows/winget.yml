@@ -1,0 +1,76 @@
+# overpressure in winget (docs/develop/releasing.md#winget): a release's Windows installer goes to
+# microsoft/winget-pkgs as a new version of overpressure.overpressure.beta, which follows every release, and of
+# overpressure.overpressure, which follows the stable ones. komac (pinned, checked against its published hash)
+# writes the version from the package's previous one and opens the pull request from the fork of the machine
+# account overpressure-goggles, whose token WINGET_TOKEN lives in the environment winget (tags 20*, main). A
+# package's first version is submitted by hand with komac new, which only asks: until then it is skipped here.
+name: winget
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release, e.g. 2026.12.0b1
+        type: string
+        required: true
+      dry-run:
+        description: Only show the manifests komac would submit
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  KOMAC_VERSION: "2.17.2"
+  KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966 # its x86_64 Linux archive
+  KOMAC_NO_UPDATE_NOTIFIER: "1"
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    environment: winget
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: komac
+        run: |
+          archive="komac-${KOMAC_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/russellbanks/Komac/releases/download/v${KOMAC_VERSION}/$archive"
+          echo "$KOMAC_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" komac
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: The release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SUBMIT: ${{ inputs.dry-run && '--dry-run' || '--submit' }} # a dispatch's default is a dry run; a release submits
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          asset=overpressure-app-windows-x86_64.setup.exe
+          gh release view "$TAG" --json assets --jq '.assets[].name' | grep -x "$asset" >/dev/null || # no -q: pipefail
+            { echo "::warning::$TAG has no $asset: nothing for winget"; exit 0; }
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset"
+          notes="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          # winget's version is the one the installer gives Windows (2026.12.0-beta.1), which it sorts below 2026.12.0.
+          version=$(python3 -c 'import sys; from overpressure.appupdate import semver; print(semver(sys.argv[1]))' "$TAG")
+          packages=overpressure.overpressure.beta
+          if [ "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = false ]; then
+            packages="$packages overpressure.overpressure"
+          fi
+          for package in $packages; do
+            # Its versions in winget-pkgs: manifests/o/overpressure/overpressure[/beta]/<version>/
+            folder="manifests/o/${package//.//}"
+            known=$(gh api "repos/microsoft/winget-pkgs/contents/$folder" 2>/dev/null \
+              --jq '[.[] | select(.type == "dir" and .name != "beta")] | length') || known=0 # 404: none yet
+            if [ "$known" = 0 ]; then
+              echo "::warning::$package isn't in winget yet: its first version is submitted by hand (docs/develop/releasing.md#winget)"
+              continue
+            fi
+            komac update "$package" --version "$version" --urls "$url" --release-notes-url "$notes" \
+              --token "$WINGET_TOKEN" "$SUBMIT"
+          done

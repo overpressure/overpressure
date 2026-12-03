@@ -163,6 +163,16 @@ jobs:
           python3 scripts/app-manifest.py write --tag "$GITHUB_REF_NAME" app-files
           gh release upload --clobber "$GITHUB_REF_NAME" app-files/* # a rerun replaces what an earlier attempt attached
 
+  # The Windows installer to winget (winget.yml), once the app's files are attached.
+  winget:
+    needs: app-release
+    if: always() && needs.app-release.result == 'success'
+    uses: ./.github/workflows/winget.yml
+    with:
+      tag: ${{ github.ref_name }}
+    permissions:
+      contents: read # its token is its environment's own, not passed from here
+
   # The fixes the release brings: every issue whose Stage is Awaiting release gets the release's link and is
   # closed (docs/develop/conventions.md, Issues). After the release, so a failure here leaves it published.
   issues:
