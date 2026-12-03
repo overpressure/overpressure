@@ -103,7 +103,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
      linking the release and is closed as completed (`python scripts/release.py close TAG --repo OWNER/NAME`,
      `--dry-run` lists them; [conventions](conventions.md#issues)). A failure there leaves the release published.
    - builds [the app](#the-app) for Windows, macOS and Linux and attaches it with its updater's manifest.
-   - then submits the Windows installer to [winget](#winget).
+   - then submits the Windows installer to [winget](#winget) and the Linux .deb to [the AUR](#the-aur).
 
    No headset, image, package or vendor file is attached: the installer downloads the headset's release, and
    everything is built from public downloads on the owner's computer or the headset.
@@ -193,3 +193,19 @@ komac new overpressure.overpressure.beta --version 2026.12.0-beta.1 \
 Its questions: install modes interactive, silent and silent with progress; upgrade behaviour install; no success
 codes, commands, protocols, file extensions or copyright. The stable package's first version is the same with
 `overpressure.overpressure`, the stable release, `--package-name overpressure` and `--moniker overpressure`.
+
+## The AUR
+
+Each release's Linux .deb becomes a new version of two packages in the [AUR](https://aur.archlinux.org/):
+`overpressure-beta-bin` follows every release, `overpressure-bin` only the stable ones. Both provide and conflict
+with `overpressure`, so only one is installed. [app/aur/PKGBUILD](../../app/aur/PKGBUILD) unpacks the .deb, whose
+app knows it came from a package and leaves its updates to pacman; its `pkgver` is the tag, which pacman sorts below
+the release it leads to (`2026.12.0b3` before `2026.12.0`). [aur.yml](../../.github/workflows/aur.yml) runs after the
+app's files are attached, in Arch's own image: it gives the PKGBUILD the release's name, version and GitHub's SHA-256
+of the .deb, lets makepkg write its `.SRCINFO`, and pushes both to the package's AUR repository, whose first push
+creates the package.
+
+It pushes with the SSH key of the project's AUR account, the secret `AUR_SSH_KEY` of the repository's environment
+`aur`, which only tags `20*` and `main` may use; the AUR's host key is pinned in the workflow.
+`gh workflow run aur.yml -f tag=TAG` shows what a release would push (a dry run); `-f dry-run=false` pushes it, for a
+release whose push failed or came before this workflow.

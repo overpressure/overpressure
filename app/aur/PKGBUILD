@@ -1,0 +1,23 @@
+# Maintainer: overpressure <goggles@overpressure.org>
+#
+# The AUR's overpressure-beta-bin (every release) and overpressure-bin (stable releases): the release's .deb,
+# unpacked. aur.yml writes pkgname, _tag, pkgver and the sum for each release (docs/develop/releasing.md#the-aur).
+# The .deb's app knows it came from a package and leaves its updates to pacman.
+pkgname=overpressure-beta-bin
+_tag=2026.12.0b1
+pkgver=2026.12.0b1 # pacman sorts 2026.12.0b1 below 2026.12.0, as the tag
+pkgrel=1
+pkgdesc="Installer for SteamOS on standalone VR headsets"
+arch=('x86_64')
+url="https://overpressure.org/"
+license=('Unlicense')
+depends=('gtk3' 'webkit2gtk-4.1')
+provides=('overpressure')
+conflicts=('overpressure') # so the two packages exclude each other
+options=('!strip' '!debug')
+source=("overpressure-${_tag}.deb::https://github.com/overpressure/overpressure/releases/download/${_tag}/overpressure-app-linux-x86_64.deb")
+sha256sums=('6de0ecc329302d86a7760c4aec9112feddf727d30c790c1ed25f83fba17be17d')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+}
