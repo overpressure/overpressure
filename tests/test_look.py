@@ -271,7 +271,7 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.fakes.ran[-1].count("-i"), 2)  # this computer's key, then the owner's
         self.assertIn(str(own), self.fakes.ran[-1])
 
-    def test_a_refused_key_is_not_offered_again_for_a_while_and_no_key_means_no_login(self):
+    def test_a_refused_key_is_not_offered_again_for_a_while_until_the_headset_restarts(self):
         # Every refused login counts against this computer (sshd's per-source penalties): a look every few seconds
         # would soon have the headset refuse every connection, a key that gets in among them.
         self.fakes.port = True
@@ -286,10 +286,26 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.found().note, look.OTHER_COMPUTER)
         self.assertEqual(len(self.fakes.ran), 2)
         self.assertFalse((self.work / look.REFUSED).exists())  # answered: nothing refused any more
-        (self.work / "id_ed25519").unlink()
-        self.look.settings.ssh_private_key = ""
-        self.assertEqual(self.found().note, look.NO_KEY)
-        self.assertEqual(len(self.fakes.ran), 2)  # no key at all: no login
+        # Refused again; then the headset restarts (its port goes quiet), perhaps into overpressure's recovery: the
+        # next look logs in again.
+        self.fakes.answer = "root@192.0.2.1: Permission denied (publickey)."
+        self.found()
+        self.assertTrue((self.work / look.REFUSED).exists())
+        self.fakes.port = False
+        self.assertIsNone(self.look.own_system())
+        self.assertFalse((self.work / look.REFUSED).exists())
+
+    def test_overpressures_recovery_lets_a_computer_without_a_key_in(self):
+        # Its empty root password takes any computer on the cable: the look logs in without a key and offers what
+        # the recovery offers, whichever computer installed the headset.
+        self.fakes.port = True
+        (self.work / "id_ed25519").unlink(missing_ok=True)
+        self.fakes.answer = f"{look.ANSWERED}\nsh\nrecovery\n80\n"
+        found = self.found()
+        self.assertEqual(len(self.fakes.ran), 1)
+        self.assertNotIn("-i", self.fakes.ran[0])  # no key file to offer
+        self.assertEqual((found.workflows, found.note), (("install", "restore"), ""))
+        self.assertIn(("Running", "overpressure's recovery"), found.facts)
 
     def test_the_installed_systems_flavour_is_shown_by_its_name(self):
         self.fakes.port = True

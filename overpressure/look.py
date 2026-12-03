@@ -60,8 +60,9 @@ NOT_ANSWERING = "The headset is on USB but does not answer yet. Wait a moment; i
 #: A headset on USB on a computer without adb, whose download failed: the reason follows.
 NO_TOOLS = "The headset is on USB, but this computer has no adb to talk to it yet, and its download failed: "
 NO_KEY = (
-    "This computer did not install the system on it and has no key for it. Restore to stock reaches it with your "
-    "own SSH private key or over EDL mode by hand; or import the backup from the computer that installed it."
+    "This computer did not install the system on it, and the system takes none of its keys. Restore to stock reaches "
+    "it through overpressure's recovery, which takes any computer on the cable: with your own SSH private key, or "
+    "started by hand. It needs the headset's backup: import it from the computer that installed it."
 )
 #: A headset another computer installed, which the owner's own key (Settings) reaches: no upgrade from here.
 OTHER_COMPUTER = "Another computer installed it; your own SSH key (Settings) reaches it."
@@ -213,13 +214,17 @@ class Look:
     def own_system(self) -> Found | None:
         """Return our own system when it answers on the USB network: installed, or overpressure's recovery."""
         if not (self.port_open or port_open)(self.host, 22, PORT_SECONDS):
+            # Gone (it restarts, perhaps into overpressure's recovery): a refusal of the system before counts no more.
+            (self.work / REFUSED).unlink(missing_ok=True)
             return None
         release = install.installed_release(self.codename, self.out)
         ours = (self.work / INSTALLED).is_file()  # what the upgrade and the check need (Headset.workflow_problem)
         version = "" if not release or release == "development checkout" else release.split()[0]
-        keys = self.keys()
-        # No key to offer, or the same ones refused a moment ago: no login that fails again.
-        lines = self.answer(keys) if any(key.is_file() for key in keys) and not self.refused_lately(keys) else []
+        # overpressure's recovery takes any computer, with or without a key; the installed system only the keys its
+        # install enrolled. The same keys refused a moment ago: no login that fails again.
+        keys = [key for key in self.keys() if key.is_file()]
+        owners_key = any(key != self.work / "id_ed25519" for key in keys)
+        lines = self.answer(keys) if not self.refused_lately(keys) else []
         if not lines:
             return Found(headsets.OVERPRESSURE, "overpressure", version, workflows=("restore",), note=NO_KEY)
         facts = []
@@ -238,7 +243,7 @@ class Look:
             version = f"{version} {built[:7]}"  # a branch's install: its commit, as the support's shows it
         if ours:
             facts.append(("Installed by", "This computer"))
-        elif keys[1:] and lines[0] == "systemd" and lines[1] == "boot":  # the owner's own key got in
+        elif owners_key and lines[0] == "systemd" and lines[1] == "boot":  # the owner's own key got in
             facts.append(("Installed by", "Another computer"))
             workflows = ("check", "restore")
             return Found(headsets.OVERPRESSURE, "overpressure", version, tuple(facts), workflows, OTHER_COMPUTER)

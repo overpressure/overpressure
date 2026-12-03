@@ -110,10 +110,12 @@ beside *Retry*: import the backup file you exported, from this computer's or ano
 
 ### A headset another computer installed
 
-The app can check or restore it only with your own SSH key, given to the install, and your private key's location
-in Settings; without them it offers Restore alone ([back to the headset's own
-system](install.md#back-to-the-headsets-own-system)). After refused logins the headset turns this computer away for
-up to 10 minutes; the app waits that long before it tries a refused key again.
+The app checks it with your own SSH key, given to the install, and your private key's location in Settings; without
+them it offers Restore alone, which reaches the headset's recovery system, open to any computer on the cable, by
+the headset's buttons ([back to the headset's own system](install.md#back-to-the-headsets-own-system)). Import the
+headset's backup from the computer that installed it first. After refused logins the headset's installed system
+turns this computer away for up to 10 minutes; the app tries a refused key again after that, or once the headset
+has restarted.
 
 ### The restore asks for EDL mode by hand
 
