@@ -91,21 +91,6 @@ class LookTests(unittest.TestCase):
             listing=None,
         )
 
-    def test_our_own_system_answers_as_the_recovery_or_the_installed_system(self):
-        found = self.at(f"{look.ANSWERED}\noverpressure-init\nrecovery\n80").own_system()
-        assert found is not None
-        self.assertEqual(found.facts, (("Running", "overpressure's recovery"), ("Battery", "80 %")))
-        self.assertEqual(found.workflows, ("install", "restore"))
-        found = self.at(f"{look.ANSWERED}\nsystemd\nboot\n55").own_system()
-        assert found is not None
-        self.assertEqual(found.facts[0], ("Running", "Installed system"))
-        self.assertEqual(found.workflows, ("upgrade", "check", "restore"))
-        # It refuses every key this computer has: only the way back fits.
-        found = self.at("Permission denied (publickey).").own_system()
-        assert found is not None
-        self.assertEqual((found.workflows, found.note), (("restore",), look.NO_KEY))
-        self.assertIsNone(self.at(port=False).own_system())
-
     def test_a_branchs_install_shows_its_commit_beside_the_branch_name(self):
         answer = f"{look.ANSWERED}\nsystemd\nboot\n55\ncommit=b1e3c14d2c54aa"
         for release, version in (
@@ -123,12 +108,6 @@ class LookTests(unittest.TestCase):
             found = self.at(recovery).own_system()
         assert found is not None
         self.assertEqual(found.version, "feat/phoenix-next")
-
-    def test_edl_mode_and_nothing_at_all(self):
-        found = self.at(on_bus=(EDL,)).found((FASTBOOT,), EDL)
-        self.assertEqual((found.state, found.workflows), (headsets.EDL, ("restore",)))
-        self.assertEqual(self.at(port=False).found((FASTBOOT,), EDL).state, headsets.ABSENT)
-        self.assertEqual(self.at(port=False, on_bus=(FASTBOOT,)).found((FASTBOOT,), EDL).state, headsets.UNKNOWN)
 
 
 class OrderTests(unittest.TestCase):

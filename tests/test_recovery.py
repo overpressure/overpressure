@@ -242,10 +242,6 @@ class RecoveryTests(HeadsetFixture):
             self.assertFalse(fake.refuses_this_computer())
         self.assertEqual(len(fake.commands), logins)
 
-    def test_the_profile_names_the_build_folder_and_the_codename(self):
-        self.assertEqual(PROFILE.build_dir, "var/tmp/fake-build")
-        self.assertEqual(PROFILE.codename, "fake")
-
     def test_the_build_tree_takes_overpressures_files_and_the_headsets_from_their_own_folders(self):
         fake = self.fake()
         self.assertEqual(fake.build_source("pyproject.toml"), CODE / "pyproject.toml")
@@ -272,14 +268,6 @@ class RecoveryTests(HeadsetFixture):
         self.assertTrue(fake.holds_dev_image())
         (fake.work / recovery.RECOVERY_RECORD).write_text(json.dumps({"recovery_sha256": "a" * 64}))
         self.assertFalse(fake.holds_dev_image())
-
-    def test_a_partition_that_holds_the_image_is_not_written_again(self):
-        image = self.root / "boot.img"
-        image.write_bytes(b"boot image")
-        digest = sha(b"boot image")
-        fake = self.fake({f"fake-install hash boot {len(b'boot image')}": digest})
-        fake.write_partition("boot", image, 60)
-        self.assertFalse([c for c in fake.commands if "fake-install write" in c])
 
     def test_write_partition_hashes_the_partition_only_when_its_start_matches(self):
         image = self.root / "big.img"

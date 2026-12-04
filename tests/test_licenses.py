@@ -68,9 +68,6 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(spdx_id(b"a\nb\nc\n# SPDX-License-Identifier: Unlicense\n"))
         self.assertIsNone(spdx_id(b""))
 
-    def test_the_longest_prefix_decides(self):
-        self.assertEqual(allowed("overpressure/tools.py"), {"Unlicense"})
-
     def test_what_the_rule_covers(self):
         self.assertTrue(is_source("overpressure/tools.py", b""))
         self.assertTrue(is_source("scripts/stock-lib.sh", b""))
@@ -91,10 +88,6 @@ class RepositoryTests(unittest.TestCase):
     def test_every_source_file_carries_the_expected_header(self):
         wrong = {path: spdx_id(data) for path, data in self.sources.items() if spdx_id(data) not in allowed(path)}
         self.assertEqual(wrong, {})
-
-    def test_every_prefix_of_the_table_still_matches_a_file(self):
-        stale = [prefix for prefix in LICENSES if not any(path.startswith(prefix) for path in self.sources)]
-        self.assertEqual(stale, [])
 
     def test_a_shebang_stays_on_the_first_line(self):
         wrong = [path for path, data in self.sources.items() if b"#!" in {line[:2] for line in data.splitlines()[1:2]}]

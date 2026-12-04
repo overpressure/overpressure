@@ -126,22 +126,17 @@ class BuildTests(unittest.TestCase):
             return 0
 
         pin = pin_of({})
-        self.assertEqual(kernelpin.build("devices/x/scripts/build-kernel-step.sh", "/build/kernel", pin, call), 0)
-        argv, env, cwd = calls[0]
-        self.assertEqual(
-            argv[1:],
-            [
-                "-m",
-                "overpressure",
-                "container",
-                "run",
-                "--",
-                "bash",
-                "devices/x/scripts/build-kernel-step.sh",
-                "/build/kernel",
-            ],
-        )
-        self.assertEqual((env[IMAGE_OVERRIDE], cwd), (pin.image, REPO))
+        container = ["-m", "overpressure", "container", "run", "--", "bash"]
+        # overpressure's step takes the headset's folder first; an older headset's own script only the work folder.
+        for step, headset, words in (
+            (kernelpin.STEP, "devices/x", [kernelpin.STEP, "devices/x", "/build/kernel"]),
+            ("devices/x/scripts/build-kernel-step.sh", "", ["devices/x/scripts/build-kernel-step.sh", "/build/kernel"]),
+        ):
+            with self.subTest(step=step):
+                self.assertEqual(kernelpin.build(step, "/build/kernel", pin, call, headset=headset), 0)
+                argv, env, cwd = calls[-1]
+                self.assertEqual(argv[1:], container + words)
+                self.assertEqual((env[IMAGE_OVERRIDE], cwd), (pin.image, REPO))
 
 
 class ContractTests(unittest.TestCase):

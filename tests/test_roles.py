@@ -1019,9 +1019,8 @@ class InRunTests(unittest.TestCase):
 
 class ParserTests(unittest.TestCase):
     def test_edl_ng_output(self):
-        self.assertEqual(qualcomm.edl_serial(PRINTGPT), EDL)
+        # The serial and the LUNs of a partition table: the backup's tests read them through roles.
         self.assertEqual(qualcomm.edl_serial("no device"), "")
-        self.assertEqual(qualcomm.edl_luns(PRINTGPT), [1, 2, 0])  # the firmware LUNs first, userdata's last
 
 
 class NewerTests(unittest.TestCase):

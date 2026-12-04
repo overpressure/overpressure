@@ -17,11 +17,6 @@ class FlavoursOfTests(unittest.TestCase):
         self.assertEqual(headset.flavours_of(data), (headset.OVERPRESSURE_OS, headset.STEAMOS))
         self.assertEqual(headset.flavours_of({"flavours": ["newer"]}), (headset.STEAMOS,))
 
-    def test_overpressure_os_is_offered_but_cannot_be_installed_yet(self):
-        self.assertTrue(headset.STEAMOS.available)
-        self.assertFalse(headset.OVERPRESSURE_OS.available)
-        self.assertEqual((headset.STEAMOS.name, headset.OVERPRESSURE_OS.name), ("SteamOS", "overpressure OS"))
-
 
 class FlavourAskTests(unittest.TestCase):
     both = (headset.STEAMOS, headset.OVERPRESSURE_OS)

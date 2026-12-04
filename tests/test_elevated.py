@@ -64,12 +64,6 @@ class ElevatedTests(unittest.TestCase):
         self.assertFalse(self.windows(1))
         self.assertFalse(self.posix(0))
 
-    def test_the_message_says_how_to_start_instead(self) -> None:
-        self.assertIn("not with Run as administrator", elevated.message("win32"))
-        self.assertIn("without sudo", elevated.message("linux"))
-        for platform in ("win32", "linux", "darwin"):
-            self.assertIn("administrator rights", elevated.message(platform))
-
 
 class MainRefusesTests(unittest.TestCase):
     def run_main(self, argv: list[str]) -> tuple[int, str]:

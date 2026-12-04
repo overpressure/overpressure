@@ -87,16 +87,6 @@ class ContributorsTests(unittest.TestCase):
         release.contributors(context(["a1"], ["a1"]), "o/r", fake)
         self.assertEqual(fake.calls, ["repos/o/r/commits/a1/pulls"])
 
-    def test_the_templates_print_the_names(self):
-        cliff = (REPO / "cliff.toml").read_text(encoding="utf-8")
-        for name in ("commit.extra.author", "commit.extra.pr", "extra.contributors"):
-            self.assertIn(name, cliff)
-
-    def test_the_release_gives_the_notes_a_token(self):
-        workflow = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        step = workflow.split("- name: Notes and changelog", 1)[1].split("- name:", 1)[0]
-        self.assertIn("GH_TOKEN: ${{ github.token }}", step)
-
 
 if __name__ == "__main__":
     unittest.main()

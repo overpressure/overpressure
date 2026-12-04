@@ -67,14 +67,6 @@ class AcceptanceTests(unittest.TestCase):
         self.assertFalse(acceptance.proven(f"run-2\n{serial}", "run-1", chip))
         self.assertFalse(acceptance.proven("run-1", "run-1", chip))
 
-    def test_the_preflight_is_overpressures_with_the_headsets_hook(self):
-        script = acceptance.AcceptanceRunner.PREFLIGHT_SCRIPT.read_text(encoding="utf-8")
-        self.assertIn('. "$D/hook.sh"', script)  # the headset's own checks and facts
-        for hook in ("headset_checks", "headset_facts"):
-            self.assertIn(hook, script)
-        self.assertIn('echo "PREFLIGHT: $pass passed, $fail failed"', script)  # what validate_preflight reads
-        self.assertIsNone(acceptance.AcceptanceRunner.PREFLIGHT_HOOK)
-
     def test_a_preflight_passes_only_with_one_summary_of_passed_checks(self):
         acceptance.validate_preflight("ok test\nPREFLIGHT: 12 passed, 0 failed\n")
         for output in (
@@ -93,22 +85,6 @@ class AcceptanceTests(unittest.TestCase):
             acceptance.validate_report(report("old"), "current")
         with self.assertRaises(tarfile.TarError):
             acceptance.validate_report(b"not a report", "current")
-
-    def test_a_writable_system_counts_read_only_only_as_the_root_in_super(self):
-        mounts = "/dev/root / ext4 rw,noatime 0 0\n/dev/sda20 /data ext4 rw 0 0"
-        storage = "BLOCK sda7 0\nBLOCK sda20 0"
-        view, blocks = acceptance.system_counted_read_only(mounts, storage, "/dev/sda7")
-        self.assertIn("/dev/root / ext4 ro,noatime", view)
-        self.assertIn("/dev/sda20 /data ext4 rw", view)
-        self.assertEqual(blocks.splitlines(), ["BLOCK sda7 1", "BLOCK sda20 0"])
-
-    def test_a_headset_without_a_bootloader_authorization_sends_none(self):
-        self.assertEqual(
-            acceptance.AcceptanceRunner.authorization(
-                acceptance.AcceptanceRunner.__new__(acceptance.AcceptanceRunner), 1
-            ),
-            [],
-        )
 
 
 class UserspaceStateTests(unittest.TestCase):

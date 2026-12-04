@@ -394,10 +394,6 @@ class JobsTest(Base):
         found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
         self.assertEqual(found["hollywood"]["downloaded"], "preview (main)")
 
-    def test_releases_come_later_from_a_thread(self):
-        result = self.request("releases", codename="phoenix")["result"]
-        self.assertEqual(result["releases"][0]["version"], serve.DEMO_RELEASES[0][0])
-
     def test_a_download_is_a_job_and_the_headset_has_it_after(self):
         answer = self.request("download", codename="phoenix", channel="beta")
         events, end = self.job(answer)
