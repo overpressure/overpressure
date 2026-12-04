@@ -247,7 +247,11 @@ class ContainerTests(unittest.TestCase):
 
 class RegistryTests(unittest.TestCase):
     def test_steps_only_name_commands_and_scripts_that_exist(self):
-        for codename, headset in discover().headsets.items():
+        # CI's headsets job runs it with a plugin in devices/; host-tests has none.
+        headsets = discover().headsets
+        if not headsets:
+            self.skipTest("no plugin in devices/")
+        for codename, headset in headsets.items():
             self.assertEqual(headset.root, REPO / "devices" / codename)
             for word, command in headset.commands().items():
                 module = headset.root / "tooling" / Path(*command.module.split("."))  # a subpackage's: dotted

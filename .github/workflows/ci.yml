@@ -134,6 +134,7 @@ jobs:
 
   # The Linux app as the release bundles it (release.yml), with the version it would carry (a pre-release has a
   # hyphen, which an .rpm's version may not), unsigned: a bundler that refuses fails here, not on a pushed tag.
+  # Also the app's own checks: the window's (svelte-check, vitest) and its crate's (fmt, clippy, cargo test).
   app-linux:
     needs: tree
     if: needs.tree.outputs.passed != 'true' && github.server_url == 'https://github.com'
@@ -151,14 +152,27 @@ jobs:
         run: npm install --global pnpm@10.27.0
       - name: The web view's libraries
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - name: The app's Linux bundles
+      - name: The window's checks (svelte-check, its tests)
         working-directory: app
         run: |
           pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test
+      - name: The app's Linux bundles
+        working-directory: app
+        run: |
           version=$(uv run --no-project --python 3.12 python ../scripts/app-manifest.py version)
           echo "{\"version\": \"$version\"}" > src-tauri/tauri.version.json
           pnpm bundle --bundles appimage,deb,rpm --config src-tauri/tauri.version.json
           ls -l src-tauri/target/release/bundle/*/
+      # The app's own crate (its updates, its window), after the bundle: it embeds ../dist, which the bundle built.
+      # The twin's crate (cli/) has its own job, command-line.
+      - name: The app's crate (fmt, clippy, its tests)
+        working-directory: app/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
 
   lint:
     needs: tree
@@ -274,9 +288,12 @@ jobs:
             exit 0
           fi
           ! grep -q refused <<< "$found"
+      # Its own tests, and overpressure's checks of a plugin in devices/ (its steps name commands and scripts it has).
       - name: Its tests
         if: steps.ref.outputs.ref && steps.loads.outputs.retired != 'true'
-        run: uv run python -m unittest discover -t . -s devices/${{ matrix.headset }}/tests
+        run: |
+          uv run python -m unittest discover -t . -s devices/${{ matrix.headset }}/tests
+          uv run python -m unittest tests.test_overpressure.RegistryTests
         env:
           PYTHONIOENCODING: utf-8
       # A release's types were checked by the type checker of its day; main's are checked by today's.

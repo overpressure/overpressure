@@ -160,10 +160,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: devices/${{ inputs.codename }}
+      # The aarch64 cross compiler and its kernel headers: a plugin's C tests compile its programs for the headset.
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck dash
+          sudo apt-get install -y --no-install-recommends shellcheck dash gcc-aarch64-linux-gnu linux-libc-dev-arm64-cross
       # A headset's recovery runs on BusyBox ash: dash is the closest shell here.
       - name: Shell tests
         run: |
