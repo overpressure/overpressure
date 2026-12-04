@@ -95,7 +95,11 @@ DEMO_APP_UPDATE = appupdate.Update(
     "2026.12.0",
     "",
     "https://github.com/overpressure/overpressure/releases",
-    "Changes\n\n- The demo's update: nothing downloads.",
+    "The demo's update: nothing downloads. Its notes read as a release's do.\n\n"
+    "The app:\n- The update's dialog opens at start; *Skip this version* keeps it closed.\n"
+    "- Settings' About shows the version and looks for a newer one.\n\n"
+    "For plugin makers:\n- Plugin API 2.3: `Headset.update_build()` names what an update is made of.\n\n"
+    "Known issues: https://github.com/overpressure/overpressure/issues",
 )
 #: How long the demo's headset takes to show up after the app's first look, in seconds (times the pace).
 DEMO_PLUG_IN = 2.5
