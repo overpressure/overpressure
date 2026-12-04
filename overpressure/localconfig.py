@@ -27,6 +27,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import stat
 import sys
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath
@@ -229,10 +230,12 @@ def _read_json(path: Path) -> dict:
 
 
 def _write_json(path: Path, data: Mapping[str, object]) -> None:
-    """Write DATA to PATH whole: a half-written file is never read."""
+    """Write DATA to PATH whole, keeping its mode: a half-written file is never read, a protected one stays so."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
     with part.open("w", encoding="utf-8", newline="\n") as stream:
+        if sys.platform != "win32" and path.exists():
+            part.chmod(stat.S_IMODE(path.stat().st_mode))  # before the data is in it
         stream.write(json.dumps(data, indent=1, sort_keys=True) + "\n")
     part.replace(path)
 
