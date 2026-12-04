@@ -28,10 +28,6 @@ class CommandLineTests(unittest.TestCase):
         )
         self.assertEqual(line, "keep=me panic=5 ro")
 
-    def test_a_line_longer_than_the_bootloader_passes_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "the bootloader passes only 10"):
-            kernelimage.command_line("", ("x" * 11,), (), 10)
-
     def test_a_trace_names_one_kernel_function(self):
         self.assertIn("ftrace_graph_filter=qcom_smem_probe", kernelimage.trace_words("qcom_smem_probe"))
         with self.assertRaises(ValueError):
@@ -47,6 +43,14 @@ class RamdiskTests(unittest.TestCase):
         nodes = dict(cpio.read_cpio(gzip.decompress(data[4:])))
         self.assertEqual(nodes["etc/x/build-info"].data, b"{}\n")
         self.assertIn("etc/x", nodes)  # the tree made the parent directories
+
+    def test_an_appended_archive_is_the_same_on_every_host(self):
+        # gzip's header holds the time and the host's system (Python writes 255): both pinned, mtime 0 and Unix.
+        tree = cpio.Tree()
+        tree.add_file("init", b"#!/bin/sh\n", 0o755)
+        header = kernelimage.appended(b"", tree)[:10]
+        self.assertEqual(header[:3], b"\x1f\x8b\x08")  # a gzip member, deflated
+        self.assertEqual((header[4:8], header[9]), (bytes(4), 3))
 
 
 RECIPE = kernelimage.BootRecipe(
@@ -89,7 +93,7 @@ class InstalledBootTests(unittest.TestCase):
 
     def test_a_line_over_the_limit_is_refused(self):
         tight = kernelimage.BootRecipe(RECIPE.words, RECIPE.stock_only, 20)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "the bootloader passes only 20"):
             kernelimage.installed_boot(recovery_image(), b"k", b"d", tight)
 
     def test_a_recipe_is_taken_only_exactly(self):

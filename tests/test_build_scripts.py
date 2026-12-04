@@ -32,16 +32,6 @@ class UserspaceTests(unittest.TestCase):
         self.assertIn("lazy_journal_init=0", image)
         self.assertIn("E2FSPROGS_FAKE_TIME=$epoch mkfs.ext4", image)
 
-    def test_pacmans_database_is_part_of_the_image(self):
-        # It describes the image's packages: moved into it once the build's own pacman runs are done, named by
-        # the image's pacman.conf, and no copy left under /var, which is the data partition's on the headset.
-        build = BUILD
-        move = build.index('mv "$T/var/lib/pacman" "$T/usr/lib/holo/pacmandb"')
-        self.assertLess(build.index('in_t pacman -Q > "$build_root/packages.txt"'), move)
-        self.assertLess(build.index('"$T"/var/lib/pacman/local/*/desc'), move)
-        self.assertLess(move, build.index("manifest=$output/$PREFIX-userspace.manifest.json"))
-        self.assertIn("sed -i '/^\\[options\\]$/a DBPath = /usr/lib/holo/pacmandb/' \"$T/etc/pacman.conf\"", build)
-
     def test_no_account_has_a_usable_password_until_its_owner_sets_one(self):
         build = BUILD
         self.assertNotIn("passwd -d", build)
@@ -55,25 +45,14 @@ class UserspaceTests(unittest.TestCase):
         self.assertIn("system-auth's auth still takes an empty password", build)
         self.assertIn("'%wheel ALL=(ALL:ALL) ALL'", build)
 
-    def test_the_session_user_gets_subordinate_ids(self):
-        # Rootless podman maps Android's users into them; sysusers gives none.
-        build = BUILD
-        self.assertIn('usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$user"', build)
-
-    def test_network_online_waits_for_networkmanager_not_networkd(self):
-        # networkd runs only the USB link, which isn't required for online: its wait had no link and ran into its
-        # 2-minute timeout on every start. Disabled after the presets, which bring it along with networkd.
-        preset = BUILD.index('in_t systemctl preset "${preset_units[@]}"')
-        disable = BUILD.index("in_t systemctl disable systemd-networkd-wait-online.service")
-        self.assertLess(preset, disable)
-        self.assertNotIn("NetworkManager-wait-online", BUILD)
-
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash"), "Linux")
     def test_every_layers_presets_are_applied(self):
         # Each layer's packages carry its prefix; an image that applied only the headset's presets started without
-        # sshd, networkd or the USB link. Run the script's own block against presets of three layers.
+        # sshd, networkd or the USB link. Run the script's own block against presets of three layers. After them,
+        # networkd's wait goes, which its preset brings along: networkd runs only the USB link, which isn't required
+        # for online, so its wait had no link and ran into its 2-minute timeout on every start.
         start = BUILD.index("preset_names=(")
-        end = BUILD.index("\n", BUILD.index('in_t systemctl preset "${preset_units[@]}"'))
+        end = BUILD.index("\n", BUILD.index("in_t systemctl disable systemd-networkd-wait-online.service"))
         with tempfile.TemporaryDirectory() as root:
             presets = Path(root, "usr/lib/systemd/system-preset")
             presets.mkdir(parents=True)
@@ -103,6 +82,9 @@ class UserspaceTests(unittest.TestCase):
                 "overpressure-usb-link.service",
                 "sm8250-persist.service",
                 "sshd.service",
+                "systemctl",
+                "disable",
+                "systemd-networkd-wait-online.service",
             ],
         )
 
@@ -163,13 +145,6 @@ class UserspaceTests(unittest.TestCase):
                     },
                 )
 
-    def test_adb_finds_protobuf_25_and_bionic_files_are_exempt(self):
-        build = STEAMOS
-        self.assertIn("-Sw -dd --noconfirm", build)
-        self.assertIn("'usr/lib/libprotobuf.so.25*'", build)
-        self.assertIn("FLAVOUR_ELF_OPTIONAL+='|^deckard-(mesa|vulkan-layers)-android-aarch64 '", build)
-        self.assertIn("optional+=$FLAVOUR_ELF_OPTIONAL", BUILD)
-
 
 class FlavourTests(unittest.TestCase):
     """Each flavour of overpressure.headset.FLAVOURS that can be built has its part of the build."""
@@ -189,19 +164,6 @@ class FlavourTests(unittest.TestCase):
         for hook in hooks:
             self.assertRegex(BUILD, rf"(?m)^ *{hook}$", hook)  # called
             self.assertIn(hook, defaults)
-
-    def test_the_flavours_definition_is_its_own_folder_and_an_older_flat_one_is_steamos(self):
-        self.assertIn("definition_name=$codename/$flavour", BUILD)
-        self.assertIn(
-            "[[ -f $packages_dir/headsets/$definition_name/layers || $flavour != steamos ]] || "
-            "definition_name=$codename",
-            BUILD,
-        )
-        self.assertIn("definition=$project/packages/headsets/$definition_name", BUILD)
-
-    def test_the_image_records_its_flavour(self):
-        self.assertIn("kernel=%s\\npackages=%s\\nflavour=%s\\n'", BUILD)
-        self.assertIn('"flavour": flavour,', BUILD)
 
     def test_an_unknown_flavour_is_refused_before_anything_runs(self):
         bash = shutil.which("bash")

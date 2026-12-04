@@ -53,18 +53,12 @@ class EnglishKeyboardLayoutTests(unittest.TestCase):
         after["shiftPlanes"][2]["rows"][3] = TILDE_TWICE
         self.assertEqual(after, before)  # nothing else changes
 
-    def test_a_layout_with_one_tilde_stays(self):
-        before = layout(TILDE_ONLY_ONCE)  # no underscore, but no second tilde to give up either
-        self.assertEqual(self.built(before), before)
-
-    def test_a_layout_with_an_underscore_stays(self):
-        before = layout(TILDE_ONCE)
-        self.assertEqual(self.built(before), before)
-
-    def test_only_the_english_layout_is_written(self):
-        build = (ROOT / "overpressure/build/flavours/steamos.sh").read_text(encoding="utf-8")
-        self.assertEqual(len(STEP.findall(build)), 1)
-        self.assertNotIn("layout_german", build)
+    def test_a_layout_with_one_tilde_or_an_underscore_stays(self):
+        # One tilde: no underscore, but no second tilde to give up either.
+        for row in (TILDE_ONLY_ONCE, TILDE_ONCE):
+            with self.subTest(row=row):
+                before = layout(row)
+                self.assertEqual(self.built(before), before)
 
 
 if __name__ == "__main__":

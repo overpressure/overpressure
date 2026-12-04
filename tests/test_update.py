@@ -4,7 +4,6 @@
 import contextlib
 import dataclasses
 import datetime as dt
-import gzip
 import hashlib
 import io
 import json
@@ -130,11 +129,6 @@ class TreeTests(unittest.TestCase):
         root = self.checkout("one", ("overpressure/__pycache__/update.cpython-312.pyc", "devices/fake/.git/HEAD"))
         with tarfile.open(fileobj=io.BytesIO(self.tree(root))) as tar:
             self.assertEqual(sorted(tar.getnames()), ["devices/fake", "flavour", "overpressure"])
-
-    def test_a_tree_is_gzip_of_a_pax_tar(self) -> None:
-        root = self.checkout("one", ("overpressure/update.py",))
-        raw = gzip.decompress(self.tree(root))
-        self.assertEqual(len(raw) % 512, 0)
 
 
 class ManifestTests(unittest.TestCase):

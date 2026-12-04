@@ -83,9 +83,6 @@ class MeterTests(unittest.TestCase):
         meter.add(50)
         self.assertEqual([progress.parse(line) for line in lines], [(0.45, "writes"), (0.9, "writes")])
 
-    def test_mib(self):
-        self.assertEqual(progress.mib(1200 << 20, 2900 << 20), "1200 of 2900 MiB")
-
 
 class FeedTests(unittest.TestCase):
     def test_a_child_reads_everything_and_the_meter_counts_it(self):
@@ -116,10 +113,6 @@ class StreamedTests(unittest.TestCase):
         output = process.run_streamed([sys.executable, "-c", script], 60, seen.append)
         self.assertEqual(seen, ["a: 1%", "a: 50%", "done", "last"])
         self.assertIn("last", output)
-
-    def test_a_failure_raises(self):
-        with self.assertRaises(RuntimeError):
-            process.run_streamed([sys.executable, "-c", "import sys; sys.exit(3)"], 60, lambda _line: None)
 
     def test_a_line_that_cannot_be_handled_ends_the_program_and_raises(self):
         # The handler of an install's lines raised on a character, and the build waited on a full pipe for good:

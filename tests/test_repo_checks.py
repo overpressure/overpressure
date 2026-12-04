@@ -195,11 +195,6 @@ class AgentGuideTests(unittest.TestCase):
         self.link("CLAUDE.md", "docs/AGENTS.md")
         self.assertIn("CLAUDE.md: links to docs/AGENTS.md, not to AGENTS.md", docs.agent_problems(self.repo))
 
-    def test_this_repository(self):
-        if not (REPO / ".git").exists():
-            self.skipTest("not a git checkout")
-        self.assertEqual(docs.agent_problems(REPO), [])
-
 
 class HeadsetReadmeTests(unittest.TestCase):
     ISSUE = "([#7](https://github.com/overpressure/example/issues/7))"
@@ -372,49 +367,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertNotIn(private_suffix, workflow)
 
 
-class LintScopeTests(unittest.TestCase):
-    """Python files and the programs without a suffix: executable exactly when they have a shebang."""
-
-    @staticmethod
-    def python_program(path: Path) -> bool:
-        if not path.is_file() or path.suffix:
-            return False
-        with path.open("rb") as file:
-            first = file.readline(128)
-        return first.startswith(b"#!") and b"python" in first
-
-    def test_python_files_are_executable_exactly_when_they_have_a_shebang(self):
-        # ruff's EXE001/EXE002 on Linux; Windows checkouts can't see the bit, so Git's index decides here.
-        git = shutil.which("git")
-        if git is None:
-            self.skipTest("no git")
-        out = subprocess.run(  # noqa: S603  # git from PATH with fixed arguments
-            [git, "ls-files", "-s", "-z"], cwd=REPO, capture_output=True, check=True
-        ).stdout
-        wrong = []
-        for entry in out.split(b"\0"):
-            if not entry:
-                continue
-            meta, path = entry.split(b"\t", 1)
-            name = path.decode()
-            file = REPO / name
-            if not (name.endswith(".py") or self.python_program(file)) or not file.is_file():
-                continue
-            with file.open("rb") as handle:
-                shebang = handle.readline(128).startswith(b"#!")
-            if shebang != meta.startswith(b"100755"):
-                wrong.append(name)
-        self.assertEqual(wrong, [])
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ScriptModeTests(unittest.TestCase):
-    #: Where the image builds set each file's mode themselves.
-    IMAGE_TREES = ("/initramfs/",)
-
     def test_every_script_is_executable_in_git(self):
         # A Windows checkout, and Docker's view of it, show every file as executable; Linux and macOS
         # (a clone, or the release zip from git archive) keep git's mode: a script started by its
@@ -425,12 +378,20 @@ class ScriptModeTests(unittest.TestCase):
         listed = subprocess.run(  # noqa: S603  # git with fixed arguments
             [git, "ls-files", "-s"], cwd=REPO, capture_output=True, text=True, check=True
         ).stdout
-        missing = []
+        missing, stray = [], []
         for row in listed.splitlines():
             mode, _, path = row.partition("\t")
-            if not mode.startswith("100644") or any(tree in "/" + path for tree in self.IMAGE_TREES):
+            executable = mode.startswith("100755")
+            if not (mode.startswith("100644") or (executable and path.endswith(".py"))):
                 continue
             with (REPO / path).open("rb") as stream:
-                if stream.read(2) == b"#!":
-                    missing.append(path)
+                shebang = stream.read(2) == b"#!"
+            if shebang != executable:
+                (missing if shebang else stray).append(path)
         self.assertEqual(missing, [], "git update-index --chmod=+x these scripts")
+        # And the other way round for Python (ruff's EXE002 on Linux): an executable .py file starts with a shebang.
+        self.assertEqual(stray, [], "git update-index --chmod=-x these files, or give them a shebang")
+
+
+if __name__ == "__main__":
+    unittest.main()

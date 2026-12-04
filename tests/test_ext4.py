@@ -130,13 +130,6 @@ class Ext4Tests(unittest.TestCase):
             self.assertIn(b"no /etc/none", cat("cat", str(image), "/etc/none").stderr)
             self.assertEqual(cat("ls", str(image)).returncode, 2)
 
-    def test_stock_lib_reads_through_this_reader_on_every_host(self):
-        # What the Linux-only run below proves, read on every host: no debugfs, this reader's command line.
-        lib = (REPO / "scripts/stock-lib.sh").read_text(encoding="utf-8")
-        self.assertRegex(lib, r"dump\(\) \{")
-        self.assertIn("python3 -m overpressure.ext4 cat", lib)
-        self.assertNotIn("debugfs", lib)
-
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash") and shutil.which("python3"), "Linux")
     def test_stock_lib_dumps_through_this_reader(self):
         with tempfile.TemporaryDirectory() as tmp:

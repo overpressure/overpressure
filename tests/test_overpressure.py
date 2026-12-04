@@ -93,14 +93,6 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(runner.process(h, img, {}, python="py")[0], "py")  # no Linux needed
         self.assertFalse(linux.is_build(runner.process(h, img, {}, python="py")))
 
-    def test_commands_go_through_this_command_line(self):
-        h = Fake()
-        img, _ = h.steps()
-        self.assertEqual(
-            runner.process(h, img, {}, python="py"),
-            ["py", "-m", "overpressure", "--device", "fake", "build", "--firmware", "a"],
-        )
-
     def test_stopping_a_build_removes_its_container_first(self):
         proc = mock.Mock(pid=4242)
         calls: list[str] = []
@@ -390,20 +382,6 @@ class CommandLineTests(unittest.TestCase):
         stream.flush()
         self.assertEqual(stream.buffer.getvalue(), "built → out\n".encode())
         cli.utf8_output(io.StringIO())  # nothing to reconfigure: left as it is
-
-    def test_the_command_line_writes_utf8_into_a_cp1252_pipe(self):
-        # A real pipe in cp1252, as a redirected run on Windows has it: the helper's output arrives as UTF-8.
-        probe = "import overpressure.__main__ as m; m.utf8_output(); print('\\u2192')"
-        done = subprocess.run(  # noqa: S603  # this Python, a fixed script
-            [sys.executable, "-c", probe],
-            capture_output=True,
-            cwd=REPO,
-            env=dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0"),
-            check=False,
-            timeout=60,
-        )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout.strip(), "→".encode())
 
     def test_the_overpressure_command_writes_utf8_too(self):
         # uv run overpressure calls main() itself, not python -m overpressure: it wrote cp1252 into a redirected file

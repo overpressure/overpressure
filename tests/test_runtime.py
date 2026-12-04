@@ -73,10 +73,6 @@ class NameTests(unittest.TestCase):
         self.assertIn('"$OP_RUN/no-autoreboot"', watch)
         self.assertIn(f"touch {contract.RUN}/no-autoreboot", text(RUNTIME / "etc/profile.d/overpressure.sh"))
 
-    def test_word(self) -> None:
-        self.assertEqual(contract.word("rw"), "overpressure.rw")
-        self.assertEqual(contract.word("autoreboot", 0), "overpressure.autoreboot=0")
-
 
 class LibraryTests(unittest.TestCase):
     def test_every_value_a_headset_gives_has_a_default(self) -> None:

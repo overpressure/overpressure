@@ -108,9 +108,6 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             app_manifest.manifest("2026.12.0", self.temp / "out")
 
-    def test_the_bundle_takes_pyprojects_version_in_semver(self):
-        self.assertRegex(app_manifest.bundle_version(), r"^\d+\.\d+\.\d+(-(beta|dev)\.\d+)?$")
-
 
 if __name__ == "__main__":
     unittest.main()

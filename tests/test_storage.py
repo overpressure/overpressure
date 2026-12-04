@@ -19,6 +19,7 @@ class StoragePolicyTests(unittest.TestCase):
             "",
             "proc /proc proc rw 0 0",
             "/dev/root / ext4 ro 0 0",
+            "/dev/sda5 / ext4 rw 0 0",
             "rootfs / rootfs rw 0 0\n/dev/sda1 /mnt ext4 rw 0 0",
         ):
             with self.assertRaises(ValueError):
@@ -71,11 +72,6 @@ class StoragePolicyTests(unittest.TestCase):
                 storage.validate_storage(bad, "sda16")
         with self.assertRaises(ValueError):
             storage.validate_storage("BLOCK sda 1\nBLOCK sda16 0")  # not installed: all read-only
-
-    def test_storage_stays_protected_in_stage_two(self):
-        for value in ("rootfs / rootfs rw 0 0\n/dev/sda5 /mnt ext4 rw 0 0", "/dev/sda5 / ext4 rw 0 0"):
-            with self.assertRaises(ValueError):
-                storage.validate_mounts(value)
 
 
 if __name__ == "__main__":
