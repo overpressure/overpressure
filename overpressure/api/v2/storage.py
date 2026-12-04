@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the read-only storage policy (overpressure.storage)."""
+"""Plugin API 2: the read-only storage policy (overpressure.storage)."""
 
 import sys
 

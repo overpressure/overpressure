@@ -199,7 +199,7 @@
       <div class="what">
         <span class="name">Data folder</span>
         <span class="help"
-          >Your headset's backup, the downloaded headsets, what overpressure found out about your headset and
+          >Your headset's backup, the downloaded plugins, what overpressure found out about your headset and
           these settings.</span
         >
       </div>

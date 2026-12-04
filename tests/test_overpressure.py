@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""The headset interface, the registry, the step runner and the command line."""
+"""The plugin API, the registry, the step runner and the command line."""
 
 from __future__ import annotations
 

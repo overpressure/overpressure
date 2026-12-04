@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: ext4 images, read without mounting (overpressure.ext4)."""
+"""Plugin API 2: ext4 images, read without mounting (overpressure.ext4)."""
 
 import sys
 

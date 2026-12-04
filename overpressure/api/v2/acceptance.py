@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the acceptance runner's scaffolding (overpressure.acceptance)."""
+"""Plugin API 2: the acceptance runner's scaffolding (overpressure.acceptance)."""
 
 import sys
 

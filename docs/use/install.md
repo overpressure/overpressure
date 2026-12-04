@@ -53,13 +53,13 @@ administrator or with `sudo`: it refuses to start with those rights, and needs n
    before the app, a release's zip unpacked into a folder) in Downloads, on the desktop, in Documents and in your
    home folder. *Bring it over* takes the folder it found, *Choose its folder…* another one, *Start fresh* nothing.
    What comes over: your settings, your headset's backup, what overpressure recorded about the headset, the
-   installer's records and the headsets downloaded there. The backup moves, the rest is copied, nothing in the
+   installer's records and the headsets' plugins downloaded there. The backup moves, the rest is copied, nothing in the
    app's data is replaced, and the earlier folder gets a `MOVED.txt` that says where its backup went. *Start fresh*
    is remembered.
-3. **Choose your headset.** *+* lists the headsets there are. Choose yours and its version: the newest stable
-   release, the newest beta, or one release. The first time, **Download** fetches it. *Newest stable* never takes
-   a beta: a headset with betas only is downloaded as a beta, and one still in development only as a preview of a
-   branch, after a warning.
+3. **Choose your headset.** *+* lists the headsets there are. Choose yours and its plugin's version: the newest
+   stable release, the newest beta, or one release. The first time, **Download** fetches the plugin. *Newest stable*
+   never takes a beta: a plugin with betas only is downloaded as a beta, and one still in development only as a
+   preview of a branch, after a warning.
 
 The app updates itself when a newer release is out ([updating overpressure](app.md#updating-overpressure)).
 
@@ -71,7 +71,7 @@ offers what fits, the recommended one first:
 | Workflow | What it does |
 | --- | --- |
 | **Install** | backs the headset up, then puts the new system on it. Erases the headset |
-| **Upgrade** | installs a newer release and keeps your data |
+| **Upgrade** | installs the system of a newer plugin release and keeps your data |
 | **Restore to stock** | brings the headset's own system back from the backup |
 | **Check** (where the headset has one) | looks at the installed system and changes nothing |
 
@@ -120,7 +120,7 @@ wrong](troubleshooting.md)).
 
 ## Upgrading
 
-**Upgrade** puts a newer release's system on the headset and keeps your data. It builds the same system that was
+**Upgrade** puts the system of a newer plugin release on the headset and keeps your data. It builds the same system that was
 installed; to change to another one, install again.
 
 ## Back to the headset's own system

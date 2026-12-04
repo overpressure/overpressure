@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's USB network link on a Linux computer (overpressure.usblink)."""
+"""Plugin API 2: a headset's USB network link on a Linux computer (overpressure.usblink)."""
 
 import sys
 

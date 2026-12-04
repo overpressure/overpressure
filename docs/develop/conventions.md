@@ -8,7 +8,7 @@ around it and passes ruff and ty. Changes land by pull request, titled as conven
 
 ## Issues
 
-The backlog lives in the GitHub issues of the repository it concerns: a headset's in its own repository, the app's
+The backlog lives in the GitHub issues of the repository it concerns: a plugin's in its own repository, the app's
 and the generic tooling's in overpressure. Every new bug, gap (something unverified or unmeasured) or missing
 feature found during work gets an issue there when it is found; search the issues first so that nothing is filed
 twice. The project uses no milestones.
@@ -40,9 +40,9 @@ Keeping the issues current is part of the work, not a wrap-up step:
 
 `docs/` documents a repository in four parts by reader ([docs/README.md](../README.md)): `use/` for owners (plain
 words, no source paths or developer commands), `internals/` how it works, `develop/` for contributors, `reference/`
-to look facts up. Each folder's `README.md` lists its documents in reading order, in a table. A headset's documents
+to look facts up. Each folder's `README.md` lists its documents in reading order, in a table. A plugin's documents
 are in its own repository, in the same four parts, its overview in its `README.md`, which follows
-[the headset README template](../reference/headset-readme-template.md).
+[the plugins' README template](../reference/headset-readme-template.md).
 
 - **Facts, short, TL;DR first:** what the system is, how it works, how to build, run and verify it, verified
   results and open work.
@@ -65,13 +65,13 @@ are in its own repository, in the same four parts, its overview in its `README.m
   in `pyproject.toml`.
 - **Shell scripts** use `set -euo pipefail` and pass shellcheck. **C sources** carry SPDX headers (BSL-1.0 for
   Monado code).
-- **Generic or headset.** Code that only one headset uses lives in its repository; a format or a helper a second
-  headset needs moves into overpressure with its tests and joins the headset interface (`overpressure/api/`, a new
-  minor version: [the headset interface](adding-a-headset.md#the-headset-interface)).
+- **Generic or plugin.** Code that only one plugin uses lives in its repository; a format or a helper a second
+  plugin needs moves into overpressure with its tests and joins the plugin API (`overpressure/api/`, a new
+  minor version: [the plugin API](adding-a-headset.md#the-plugin-api)).
 - **Pinned sources.** Pin external sources by commit or hash. Keep patches as `.patch` files next to their recipe,
   and regenerate their `sha256sums` after any change.
 - **Tests.** New behaviour gets host tests (fakes for hardware, golden data for protocols).
-- **Line endings.** Every repository's `.gitattributes` checks text out with LF; a headset's `userspace/`,
+- **Line endings.** Every repository's `.gitattributes` checks text out with LF; a plugin's `userspace/`,
   `initramfs/` and scripts must stay LF (PKGBUILD checksums depend on it). Python on Windows writes CRLF unless
   told `newline="\n"`.
 
@@ -83,8 +83,8 @@ are in its own repository, in the same four parts, its overview in its `README.m
 - **Merging.** By rebase or squash once the required check `ci` passes and the code owners approved, in every
   repository of the organization ([GOVERNANCE.md](https://github.com/overpressure/.github/blob/main/GOVERNANCE.md)).
   overpressure/linux's layer branches merge with a merge commit, never rebased or force-pushed.
-- **A change both sides need** (overpressure and a headset) lands in overpressure first, keeping the headset
-  interface backwards compatible, then in the headset.
+- **A change both sides need** (overpressure and a plugin) lands in overpressure first, keeping the plugin API
+  backwards compatible, then in the plugin.
 - **Private data never enters a repository:** device identifiers, vendor files, Valve's packages, built
   userspace archives. `python scripts/check-private.py --history` checks a repository's history before a push
   (`--repo DIR` another repository's).

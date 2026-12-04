@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the building blocks of a headset's workflows (overpressure.roles)."""
+"""Plugin API 2: the building blocks of a headset's workflows (overpressure.roles)."""
 
 import sys
 

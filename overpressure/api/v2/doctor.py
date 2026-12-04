@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: dependency checks (overpressure.doctor)."""
+"""Plugin API 2: dependency checks (overpressure.doctor)."""
 
 import sys
 

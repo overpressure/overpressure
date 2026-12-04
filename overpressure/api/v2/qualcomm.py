@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: Qualcomm: SoC ID, EDL, partition maps, verified writes (overpressure.qualcomm)."""
+"""Plugin API 2: Qualcomm: SoC ID, EDL, partition maps, verified writes (overpressure.qualcomm)."""
 
 import sys
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's downloads before an install (overpressure.prefetch)."""
+"""Plugin API 2: a headset's downloads before an install (overpressure.prefetch)."""
 
 import sys
 

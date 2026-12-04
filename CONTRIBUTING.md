@@ -10,35 +10,35 @@ pull requests.
 ## A new headset
 
 overpressure is built for more than one headset: the app, the installer's engine, the build container and the formats
-Android-based headsets share are generic, and a headset is a repository of its own with its plan, images and
-drivers, dropped into `devices/`. [docs/develop/adding-a-headset.md](docs/develop/adding-a-headset.md) walks through it; open an
+Android-based headsets share are generic, and each headset's plugin is a repository of its own with its plan,
+images and drivers, dropped into `devices/`. [docs/develop/adding-a-headset.md](docs/develop/adding-a-headset.md) walks through it; open an
 issue early, so the generic parts can grow where your headset needs them.
 
 ## A bug
 
 Open an issue with the bug template in the repository it concerns: a headset's system, drivers or install
-steps in its own ([the PICO 4's](https://github.com/overpressure/phoenix/issues/new/choose)), the app, the
+steps in its plugin's ([the PICO 4 plugin's](https://github.com/overpressure/phoenix/issues/new/choose)), the app, the
 command line or the generic tooling here. Attach the headset's support bundle (the PICO 4's:
 `overpressure dev support-bundle`). Its identifiers are masked, and it is plain text: read it first.
 
 ## A change
 
 - A larger change starts with an issue or a word in the Development room, before the code: a new feature or
-  component, and any change to overpressure's recovery on the headset, the installer's writes or the headset interface.
+  component, and any change to overpressure's recovery on the headset, the installer's writes or the plugin API.
   A pull request that arrives without that and does not fit the project's direction is closed without a review.
   Fixes and small changes need no announcement.
 - Work on a branch and open a pull request against `main` of the repository you change (this one, or a
-  headset's such as [overpressure/phoenix](https://github.com/overpressure/phoenix)), titled as a conventional
+  plugin such as [overpressure/phoenix](https://github.com/overpressure/phoenix)), titled as a conventional
   commit; it is merged by rebase or squash, and `main` takes no direct pushes. CI has to pass: here the host
   tests on Linux with Python 3.12 (the app's) and 3.13 and on Windows and macOS with 3.12, the command line's
   Rust on all three, `make lint` (ruff and ty through uv:
   [docs/develop/setup.md](docs/develop/setup.md#lint-and-tests)), shellcheck, the link check, the private-data scan, and the tests
-  of each headset's `main` and of its oldest supported release against the change; a headset's CI runs its
+  of each plugin's `main` and of its oldest supported release against the change; a plugin's CI runs its
   own tests, lint and checks against this repository's `main`.
-- A change both need lands here first, keeping the headset interface backwards compatible
-  ([the rules](docs/develop/adding-a-headset.md#the-headset-interface)), then in the headset.
+- A change both need lands here first, keeping the plugin API backwards compatible
+  ([the rules](docs/develop/adding-a-headset.md#the-plugin-api)), then in the plugin.
 - [docs/develop/conventions.md](docs/develop/conventions.md) holds the project's rules, for people and agents alike:
-  issues, documents, code style, changes. [AGENTS.md](AGENTS.md) and each headset's say what a repository is and
+  issues, documents, code style, changes. [AGENTS.md](AGENTS.md) and each plugin's say what a repository is and
   how to work on it.
 - Use conventional commits (`feat:`, `fix:`, `docs:`); the changelog is generated from them.
 - New behaviour gets host tests, with fakes for hardware.
@@ -54,7 +54,7 @@ command line or the generic tooling here. Attach the headset's support bundle (t
 - Code copied from other projects without a license that allows it.
 
 `python scripts/check-private.py` looks for identifiers, vendor register tables and binary files (`--repo
-devices/<codename>` in a headset's repository).
+devices/<codename>` in a plugin's repository).
 
 ## Safety
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the pinned host tools (overpressure.tools)."""
+"""Plugin API 2: the pinned host tools (overpressure.tools)."""
 
 import sys
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: progress lines (overpressure.progress)."""
+"""Plugin API 2: progress lines (overpressure.progress)."""
 
 import sys
 

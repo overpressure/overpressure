@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: runs on the headset that record every step (overpressure.evidence)."""
+"""Plugin API 2: runs on the headset that record every step (overpressure.evidence)."""
 
 import sys
 

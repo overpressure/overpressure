@@ -221,7 +221,7 @@ jobs:
 
   # Each headset of the catalogue (overpressure/catalogue.py) dropped into devices/: this change must not break
   # its main, nor the oldest of its releases this overpressure still runs (backwards compatibility,
-  # docs/develop/adding-a-headset.md#the-headset-interface). Its own CI tests its changes against overpressure's main.
+  # docs/develop/adding-a-headset.md#the-plugin-api). Its own CI tests its changes against overpressure's main.
   headsets:
     needs: tree
     if: needs.tree.outputs.passed != 'true' || inputs.fresh
@@ -269,7 +269,7 @@ jobs:
           found=$(uv run python -m overpressure devices)
           echo "$found"
           if grep -q "was the last to run" <<< "$found"; then
-            echo "::notice::$HEADSET $REF is made for a retired headset interface: skipped until it moves to this one"
+            echo "::notice::$HEADSET $REF is made for a retired plugin API: skipped until it moves to this one"
             echo "retired=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi

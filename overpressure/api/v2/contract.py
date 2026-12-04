@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the headset runtime's contract on the PC's side (overpressure.contract)."""
+"""Plugin API 2: the headset runtime's contract on the PC's side (overpressure.contract)."""
 
 import sys
 

@@ -1,14 +1,14 @@
 # Steps and the build container
 
-**TL;DR.** A step is a command line: a command of the headset or a script in its folder, the same in Advanced mode
-and in a terminal. Steps that build a userspace or Valve's kernel need Linux and root, so they run in overpressure's
+**TL;DR.** A step is a command line: a command of the headset's plugin or a script in its folder, the same in
+Advanced mode and in a terminal. Steps that build a userspace or Valve's kernel need Linux and root, so they run in overpressure's
 build container on every host, one build at a time, from a pinned image. A RAM boot starts an image with
 `fastboot boot` and writes nothing.
 
 ## How a step runs
 
-A step is a command line: a command of the headset (`overpressure --device CODENAME ...`) or a script in the
-headset's folder. A step that works in Advanced mode works in a terminal, and the other way round. The process a
+A step is a command line: a command of the plugin (`overpressure --device CODENAME ...`) or a script in the
+plugin's folder. A step that works in Advanced mode works in a terminal, and the other way round. The process a
 step is on this host (a Linux-root step's in the build container), its display, running and stopping it are
 [overpressure/runner.py](../../overpressure/runner.py)'s; Advanced mode's model of the steps, their values and
 command lines is [overpressure/steps.py](../../overpressure/steps.py)'s.
@@ -61,9 +61,9 @@ The doctor's checks of the container (the engine, the image, its memory, the han
 `overpressure ram-boot [IMAGE]` boots an image from RAM with `fastboot boot`: nothing is written, and the next
 normal boot starts whatever the partitions hold, so it is the first contact with a new headset. The image must be
 an Android boot image; the headset is brought into fastboot if needed and must be the only device there; its
-bootloader must report unlocked; then `fastboot boot` and a bounded wait until the image answers. The headset says
-how each of these looks for it ([RAM boot for a headset](../develop/adding-a-headset.md#ram-boot)), and Advanced
-mode shows the step where it has one.
+bootloader must report unlocked; then `fastboot boot` and a bounded wait until the image answers. The plugin says
+how each of these looks for its headset ([RAM boot for a plugin](../develop/adding-a-headset.md#ram-boot)), and
+Advanced mode shows the step where it has one.
 
 A bootloader without `fastboot boot` ("unknown command" after the transfer) ends it as *refused* (exit status 3),
 apart from a failure (1): nothing was written and the headset stays in fastboot. It never falls back to flashing.

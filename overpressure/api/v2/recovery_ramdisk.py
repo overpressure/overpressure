@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: an Alpine recovery in a stock boot image (overpressure.recovery_ramdisk)."""
+"""Plugin API 2: an Alpine recovery in a stock boot image (overpressure.recovery_ramdisk)."""
 
 import sys
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: USB access on Linux and Windows, a headset's USB modes (overpressure.usbaccess)."""
+"""Plugin API 2: USB access on Linux and Windows, a headset's USB modes (overpressure.usbaccess)."""
 
 import sys
 

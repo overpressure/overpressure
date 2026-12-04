@@ -3,8 +3,8 @@
 **TL;DR.** The app says what state the headset is in and what to do next; starting the run again goes on where it
 stopped. `overpressure doctor` lists what this computer lacks, with a fix for each. *Save logs* writes one zip for
 a bug report, with your headset's serial numbers masked. Ask in the [Help
-room](https://matrix.to/#/#overpressure-help:matrix.org) of the project's Matrix space, and report a bug in its
-headset's issues with that zip attached. Your headset's own way out (which buttons to hold) is in its README.
+room](https://matrix.to/#/#overpressure-help:matrix.org) of the project's Matrix space, and report a bug in the
+issues of its headset's plugin with that zip attached. Your headset's own way out (which buttons to hold) is in its README.
 
 ## Starting again
 
@@ -17,7 +17,7 @@ cuts off a write to the headset: it finishes first.
 
 *Save logs* (on the headset's page and on every run's result) writes one zip:
 
-- which overpressure, which release of the headset and which system this computer runs;
+- which overpressure, which release of the headset's plugin and which system this computer runs;
 - what the installer recorded about the headset: each step's log and every workflow's state;
 - the headset's own files, such as its tools' logs.
 
@@ -29,8 +29,8 @@ text file. The zip is plain text: read it before you share it. In a terminal: `o
 ## Asking for help
 
 Questions and quick help: the [Help room](https://matrix.to/#/#overpressure-help:matrix.org) and your headset's
-room in the project's Matrix space. A bug goes to its headset's issues (the headset's README says how), with the
-logs attached; a bug in the app or the command line to
+room in the project's Matrix space. A bug goes to the issues of its headset's plugin (the plugin's README says
+how), with the logs attached; a bug in the app or the command line to
 [overpressure's issues](https://github.com/overpressure/overpressure/issues). A security problem is reported
 privately ([SECURITY.md](../../SECURITY.md)).
 
@@ -126,8 +126,8 @@ volume buttons and plug the USB cable in; the screen stays dark.
 
 ### "This overpressure cannot run it"
 
-A headset's release made for a newer overpressure is listed with that reason. Update overpressure, or choose
-another release of the headset; a release only an older overpressure runs names the last version that did.
+A plugin release made for a newer overpressure is listed with that reason. Update overpressure, or choose
+another release of the headset's plugin; a release only an older overpressure runs names the last version that did.
 
 ### macOS or Windows warns about the app
 

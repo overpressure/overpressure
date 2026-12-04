@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: SSH with the project's key (overpressure.ssh)."""
+"""Plugin API 2: SSH with the project's key (overpressure.ssh)."""
 
 import sys
 

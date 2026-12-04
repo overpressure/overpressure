@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Unlicense
-"""Write docs/reference/api.md, the headset interface's reference, from the code; --check fails when it is stale.
+"""Write docs/reference/api.md, the plugin API's reference, from the code; --check fails when it is stale.
 
     python scripts/api-reference.py            # write docs/reference/api.md
     python scripts/api-reference.py --check    # exit 1 if docs/reference/api.md differs from the code
@@ -147,7 +147,7 @@ def module_lines(name: str) -> tuple[str, list[str]]:
     """Return a module's summary (from its interface module) and its reference lines."""
     shim = ast.parse((API / f"{name}.py").read_text(encoding="utf-8"))
     summary = first_paragraph(shim)
-    summary = re.sub(r"^Headset interface 2: ", "", summary)
+    summary = re.sub(r"^Plugin API 2: ", "", summary)
     summary = re.sub(r" \(overpressure\.\w+\)", "", summary)
     path = REPO / "overpressure" / f"{name}.py"
     original = path.read_text(encoding="utf-8")
@@ -180,14 +180,14 @@ def reference() -> str:
     modules = {name: module_lines(name) for name in names}
     root = ast.parse((API / "__init__.py").read_text(encoding="utf-8"))
     out = [
-        "# Headset interface reference",
+        "# Plugin API reference",
         "",
-        f"**TL;DR.** Every name a headset may use in headset interface {version}, `overpressure.api.v2`: its",
+        f"**TL;DR.** Every name a headset may use in plugin API {version}, `overpressure.api.v2`: its",
         "modules, and in each its functions and classes with their signatures, dataclass fields and constants, each",
         "with the first paragraph of its documentation. A headset imports only these",
         "(`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).",
         "The rules (a minor only adds, a break makes a new major) are in",
-        "[the headset interface](../develop/adding-a-headset.md#the-headset-interface), what each minor added in",
+        "[the plugin API](../develop/adding-a-headset.md#the-plugin-api), what each minor added in",
         "[what a headset may use](../develop/adding-a-headset.md#what-a-headset-may-use): a headset made for an",
         "older minor uses only what that minor had. The source links lead to the code, which says more than its",
         "first paragraph.",

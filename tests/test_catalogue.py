@@ -113,7 +113,7 @@ class CatalogueTests(unittest.TestCase):
             self.add(version="0.9")
         main = "https://codeload.github.com/overpressure/phoenix/zip/refs/heads/main"
         self.github.files[main] = archive("2.0-dev", api="3.0")  # its zip says more than the tag's file did
-        with self.assertRaisesRegex(RuntimeError, "needs headset interface 3.0"):
+        with self.assertRaisesRegex(RuntimeError, "needs plugin API 3.0"):
             self.add(channel=catalogue.PREVIEW)
         self.assertEqual(self.version(), "1.0")
         self.assertEqual(sorted(p.name for p in (self.root / "devices").iterdir()), ["phoenix"])
@@ -125,7 +125,7 @@ class CatalogueTests(unittest.TestCase):
         found = catalogue.releases(catalogue.CATALOGUE["phoenix"], self.github.get)
         self.assertEqual([bool(r.problem) for r in found], [True, False, False])
         self.assertEqual(self.add().version, "1.1")  # the newest that runs here
-        with self.assertRaisesRegex(LookupError, r"release 2\.0: it needs headset interface 3.0"):
+        with self.assertRaisesRegex(LookupError, r"release 2\.0: it needs plugin API 3.0"):
             self.add(version="2.0")
         self.assertEqual(getattr(catalogue.oldest_supported(found), "tag", None), "v0.5")
         out = io.StringIO()

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: pacman's repositories on any host (overpressure.pacman)."""
+"""Plugin API 2: pacman's repositories on any host (overpressure.pacman)."""
 
 import sys
 

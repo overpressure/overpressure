@@ -8,13 +8,13 @@ newer).
 | To | Run |
 | --- | --- |
 | install, as an owner | the app: its installer for Windows, macOS or Linux from the [releases](https://github.com/overpressure/overpressure/releases) ([installing](../use/install.md)) |
-| download a headset's release into `devices/`, or its update | `overpressure headset add CODENAME [--channel beta\|preview \| --version V \| --branch NAME]`, `headset update CODENAME` |
+| download a headset's plugin release into `devices/`, or its update | `overpressure headset add CODENAME [--channel beta\|preview \| --version V \| --branch NAME]`, `headset update CODENAME` |
 | see what this computer lacks | `overpressure doctor` |
 | install, upgrade or restore in a terminal | `overpressure install`, `upgrade`, `restore` |
 | list, choose, export, import or delete the headset's backups | `overpressure backup list\|use NAME\|export FILE\|import FILE\|delete NAME` |
 | save the logs for a bug report | the app's *Save logs*, or `overpressure support-bundle FILE` |
 | run a build's Linux side | `overpressure container run -- CMD` |
-| list a headset's steps and commands | `overpressure steps`, `overpressure --help` |
+| list a plugin's steps and commands | `overpressure steps`, `overpressure --help` |
 | work on overpressure itself | a checkout: `uv run overpressure`, `uv run python -m unittest` ([setting up](../develop/setup.md)) |
 
 ## Starting it
@@ -36,38 +36,38 @@ overpressure [--device CODENAME] [--accept-disclaimer] COMMAND [ARGS...]
 
   --version            this overpressure: its version, channel and commit
   carry-over [FOLDER]  the settings, backup and installer records from the earlier overpressure folder
-  devices              the headsets in devices/, and those this version cannot run
+  devices              the plugins in devices/, and those this version cannot run
   headset list | releases CODENAME | add CODENAME [--channel stable|beta|preview | --version V | --branch NAME]
   headset update CODENAME
-                       the headsets there are, their releases, one downloaded into devices/ (a branch: a preview
-                       of it; one in development: branches only), its newer one
+                       the headsets there are, their plugins' releases, one downloaded into devices/ (a branch: a
+                       preview of it; one in development: branches only), its newer one
   serve --json [--demo]
                        the engine as a server for the app: requests, answers and events as JSON lines
-  steps                the headset's steps and their command lines
+  steps                the plugin's steps and their command lines
   run STEP [NAME=VALUE...]
                        a step with parameters, as the app's Advanced mode runs it
   ram-boot [IMAGE]     boot an image from RAM with fastboot boot, where the bootloader allows it
   install [--workflow KEY] [--json] [--plan] [--restart STAGE]
-                       the installer: the headset's stages in order, resumable
-  upgrade | restore    the installer's other workflows, where the headset has them
+                       the installer: the plugin's stages in order, resumable
+  upgrade | restore    the installer's other workflows, where the plugin has them
   backup list | use NAME | export FILE [--name NAME] | import FILE | delete NAME [--yes] | compact
                        the headset's backups: listed, one made the way back after it is checked,
                        one as a checked file and back, one deleted for good (never the way back)
   settle               each headset's files from the shared backup/ and assets/ into its own folders
                        (as overpressure starts; in a development checkout only so)
   support-bundle FILE  the logs for a bug report in one zip: the installer's records of the headset
-                       and its own files (Headset.support_files), the serial settings, what the headset
-                       names (Headset.support_masks) and the home folder masked
+                       and the plugin's own files (Headset.support_files), the serial settings, what the
+                       plugin names (Headset.support_masks) and the home folder masked
   doctor               what this computer has and lacks for the headset, with fixes
   tools [NAME...]      fetch the pinned host tools (platform-tools, edl-ng)
   container pull|run -- CMD|shell|binfmt
                        the build container
-  COMMAND [ARGS...]    a command of the headset
+  COMMAND [ARGS...]    a command of the plugin
 ```
 
-The headset is `--device`, else `OVERPRESSURE_DEVICE` (environment or `.env`), else the only one in
-`devices/`. Without arguments it lists the headset's commands; `COMMAND --help` shows a command's options. With
-the PICO 4:
+The plugin is `--device`, else `OVERPRESSURE_DEVICE` (environment or `.env`), else the only one in
+`devices/`. Without arguments it lists the plugin's commands; `COMMAND --help` shows a command's options. With
+the PICO 4 plugin:
 
 ```sh
 overpressure run recovery-ramdisk firmware=5.13.7-global-seko   # a step, as Advanced mode runs it
@@ -78,10 +78,10 @@ overpressure update check FILE --key PUBLIC.pem      # an update's signature and
 overpressure dev stage-update FILE [--request]       # staged on the installed system, as its updater does
 ```
 
-### Headsets
+### Plugins
 
 ```sh
-overpressure headset list                 # every headset, what devices/ holds of it, its update
+overpressure headset list                 # every headset's plugin, what devices/ holds of it, its update
 overpressure headset releases phoenix     # its published releases, newest first
 overpressure headset add phoenix          # its newest stable release (never a beta: none until one is out)
 overpressure headset add phoenix --channel beta      # the newest, betas included
@@ -91,7 +91,7 @@ overpressure headset add phoenix --version 2026.12.0b0  # a release by its versi
 overpressure headset update phoenix       # what its recorded channel offers now, when newer
 ```
 
-How a release is downloaded and checked: [headsets in devices/](../internals/downloads.md#headsets-in-devices).
+How a release is downloaded and checked: [plugins in devices/](../internals/downloads.md#plugins-in-devices).
 
 ### The installer and the backups
 
@@ -121,7 +121,7 @@ overpressure container pull           # the pinned build image, ghcr.io/overpres
 overpressure container run -- CMD      # CMD as root in the container (the image built first if missing)
 overpressure container shell           # an interactive shell there
 overpressure container binfmt          # register the aarch64 handler when the engine has none
-overpressure container run -- make test  # the host tests and every headset's shell tests, on Linux
+overpressure container run -- make test  # the host tests and every plugin's shell tests, on Linux
 ```
 
 What the container sees and how a build runs in it: [Linux-root steps](../internals/steps.md#linux-root-steps).
@@ -137,8 +137,8 @@ error: it never waits on a program blocked on a full pipe.
 
 A command that touches the headset shows the disclaimer and asks `y` or `n`
 ([overpressure/disclaimer.py](../../overpressure/disclaimer.py)): `install`, `upgrade`, `restore`, `ram-boot`,
-`run` of a step that touches it, and the headset's own commands marked so (`Command(headset=...)`; the PICO 4's
-`dev` except its two builds, `device` probe, check-unlocked, backup, stage, unlock and restore-abl, `hwtest`,
+`run` of a step that touches it, and the plugin's own commands marked so (`Command(headset=...)`; the PICO 4
+plugin's `dev` except its two builds, `device` probe, check-unlocked, backup, stage, unlock and restore-abl, `hwtest`,
 `cycle`). The builds, `--plan`, `--help`, `steps` and `backup` do not ask. `n` does nothing (exit status 1), no
 answer at the end of the input neither (2). `--accept-disclaimer`, anywhere on the command line, or
 `OVERPRESSURE_ACCEPT_DISCLAIMER=1` in the environment accepts it without asking, for unattended runs; the

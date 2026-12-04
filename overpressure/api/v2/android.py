@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: adb and fastboot, fail-closed, each command naming the serial (overpressure.android)."""
+"""Plugin API 2: adb and fastboot, fail-closed, each command naming the serial (overpressure.android)."""
 
 import sys
 

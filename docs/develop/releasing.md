@@ -1,12 +1,12 @@
 # Releasing
 
-**TL;DR.** overpressure and each headset are released apart, each from its own repository by a pushed,
+**TL;DR.** overpressure and each plugin are released apart, each from its own repository by a pushed,
 annotated tag that is the release's calendar version (`2026.12.0`, a beta `2026.12.0b3`): a GitHub release with
-its notes and, for overpressure, the app for each system; a headset's with its source zip and SHA-256; nothing
-uploaded by hand. An owner downloads overpressure's app; it downloads the headset's release
-([headsets in devices/](../internals/downloads.md#headsets-in-devices)). This page is overpressure's release and
-the [versions across the project](#versions-across-the-project); a headset's release is in its repository (the
-PICO 4's: [docs/develop/releasing.md](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
+its notes and, for overpressure, the app for each system; a plugin's with its source zip and SHA-256; nothing
+uploaded by hand. An owner downloads overpressure's app; it downloads the headset's plugin release
+([plugins in devices/](../internals/downloads.md#plugins-in-devices)). This page is overpressure's release and
+the [versions across the project](#versions-across-the-project); a plugin's release is in its repository
+(the PICO 4 plugin's: [docs/develop/releasing.md](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
 
 ## Versions
 
@@ -19,7 +19,7 @@ Calendar versions, as Home Assistant's ([overpressure/version.py](../../overpres
 | `main` between releases | the next one as a development version | `2026.12.0.dev0`, `2026.12.0b2.dev0` |
 | A preview (a download of `main`, a checkout) | that development version with its commit's time (UTC) as the development number | `2026.12.0.dev202612031154` |
 
-These strings are valid Python versions as they stand: `pyproject.toml`, a headset's `headset.json`, the tags, the
+These strings are valid Python versions as they stand: `pyproject.toml`, a plugin's `headset.json`, the tags, the
 logs and the command line use them (the machine spelling). The window, release titles, the README and Save logs…
 show them in the display spelling: *2026.12.0*, *2026.12.0 beta 3*, *2026.12.0 preview from 3 December 2026
 (4d8f977)*. `overpressure --version` gives both and the commit. A beta series keeps its name until its
@@ -29,21 +29,21 @@ development version a preview, anything else stable.
 The releases before the switch (`v1.0-beta` to `v1.0-beta.4`) keep their tags; they sort before every calendar
 version, so the catalogue and `headset update` take the calendar ones as newer.
 
-A headset's version is its own, in its `headset.json`; the image it builds reports both (the PICO 4's
-`/usr/share/pico4/version`). Which overpressure runs a headset release is its `api`, the headset interface
-(`MAJOR.MINOR`, [the headset interface](adding-a-headset.md#the-headset-interface)): a release keeps every headset
+A plugin's version is its own, in its `headset.json`; the system it builds reports both (the PICO 4's
+`/usr/share/pico4/version`). Which overpressure runs a plugin release is its `api`, the plugin API
+(`MAJOR.MINOR`, [the plugin API](adding-a-headset.md#the-plugin-api)): a release keeps every plugin
 release it ran before running; an addition to the interface raises its minor in `SUPPORTED`; a break adds a major
 and keeps the old one as adapters; only a major change of the interface retires one (`RETIRED`, with the last
-overpressure version that ran it). A headset release's notes name the oldest overpressure release that runs it.
+overpressure version that ran it). A plugin release's notes name the oldest overpressure release that runs it.
 
 ## Versions across the project
 
 | Kind | Repositories | Version | Consumed |
 | --- | --- | --- | --- |
-| Product | overpressure, each headset | `YYYY.M.PATCH[bN]`, the tag the version itself | downloaded by owners, by channel (stable, beta, preview) |
-| Component | [overpressure/packages](https://github.com/overpressure/packages), [overpressure/builder](https://github.com/overpressure/builder) | `YYYY.M.PATCH`, the next free patch of the month, tagged by its release workflow | pinned: a headset pins the packages by tag and commit, overpressure the build image by tag and digest |
-| Kernel | [overpressure/linux](https://github.com/overpressure/linux) | `<headset>/<kernel line>-N` (`phoenix/7.2-6`) | pinned by a headset by tag and commit |
-| Interface | overpressure's headset interface | `MAJOR.MINOR` (`api` in `headset.json`) | checked by the catalogue |
+| Product | overpressure, each plugin | `YYYY.M.PATCH[bN]`, the tag the version itself | downloaded by owners, by channel (stable, beta, preview) |
+| Component | [overpressure/packages](https://github.com/overpressure/packages), [overpressure/builder](https://github.com/overpressure/builder) | `YYYY.M.PATCH`, the next free patch of the month, tagged by its release workflow | pinned: a plugin pins the packages by tag and commit, overpressure the build image by tag and digest |
+| Kernel | [overpressure/linux](https://github.com/overpressure/linux) | `<headset>/<kernel line>-N` (`phoenix/7.2-6`) | pinned by a plugin by tag and commit |
+| Interface | overpressure's plugin API | `MAJOR.MINOR` (`api` in `headset.json`) | checked by the catalogue |
 | Unversioned | headset-template, brand, .github | none | by commit |
 
 A package's own version (`pkgver`, `pkgrel` in overpressure/packages) rises whenever its contents change, which
@@ -69,16 +69,16 @@ uvx git-cliff@2.14.2 --unreleased
 
 A pushed tag makes the release; nothing is uploaded by hand.
 
-1. **Ready.** Everything is on `main`, CI is green (each headset's `main` and its oldest supported release too,
+1. **Ready.** Everything is on `main`, CI is green (each plugin's `main` and its oldest supported release too,
    which the `headsets` job runs against it), and no issue the release depends on is open.
 2. **The version.** `python scripts/release.py bump beta` (or `stable`) writes the release's version into
    `pyproject.toml` and `uv.lock` and prints it: a new beta series takes this month and its first free patch, a
    running one its next `bN`, and `stable` the running series' release. That change goes to `main` by pull request,
    like every change.
-3. **The headsets.** Each supported headset has a published release (a beta at least; *Newest stable* never takes
-   a beta, so a headset with betas only is downloaded as a beta, and one without any release only as a preview of
-   a branch), and that release runs its checklist with this commit (the
-   PICO 4's: [its releasing page](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
+3. **The plugins.** Each supported headset's plugin has a published release (a beta at least; *Newest stable* never
+   takes a beta, so a plugin with betas only is downloaded as a beta, and one without any release only as a preview
+   of a branch), and that release runs its checklist with this commit (the
+   PICO 4 plugin's: [its releasing page](https://github.com/overpressure/phoenix/blob/main/docs/develop/releasing.md)).
 4. **The tag.** An annotated tag on that commit of `main`, named exactly as the version: its first line the
    release's title, the rest the release's own words, the checklist's results and what is known not to work.
    Then push it.
@@ -92,7 +92,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
    `YYYY.…`):
    - runs every check of [ci.yml](../../.github/workflows/ci.yml) on the tagged commit, the private-data scan over
      the whole history among them, unless the same tree passed already (on its pull request or on `main`): CI runs
-     once per content. The headsets' checks run again in any case, against each headset's `main` and oldest
+     once per content. The plugins' checks run again in any case, against each plugin's `main` and oldest
      supported release as they are now;
    - refuses a tag that is not annotated, not on `main`, not a calendar release, or another version than
      `pyproject.toml`'s (`python scripts/release.py check TAG`);
@@ -105,7 +105,7 @@ A pushed tag makes the release; nothing is uploaded by hand.
    - builds [the app](#the-app) for Windows, macOS and Linux and attaches it with its updater's manifest.
    - then submits the Windows installer to [winget](#winget) and the Linux .deb to [the AUR](#the-aur).
 
-   No headset, image, package or vendor file is attached: the installer downloads the headset's release, and
+   No plugin, image, package or vendor file is attached: the installer downloads the plugin's release, and
    everything is built from public downloads on the owner's computer or the headset.
 
 6. **The next version.** Right after the release, `python scripts/release.py bump next` writes the next

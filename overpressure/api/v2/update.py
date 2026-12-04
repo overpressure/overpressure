@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's update: its build tree, manifest and signature (overpressure.update)."""
+"""Plugin API 2: a headset's update: its build tree, manifest and signature (overpressure.update)."""
 
 import sys
 

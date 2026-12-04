@@ -3,7 +3,7 @@
 
 Each headset lives in its own repository (overpressure/<codename>, with its own releases) and is
 dropped into devices/<codename>/ (overpressure/catalogue.py): its sources, image recipes, scripts,
-tests and documents, and headset.json, which names the headset interface (API) it was made for; a
+tests and documents, and headset.json, which names the plugin API (API) it was made for; a
 headset made for another one is listed as refused, not loaded. Its Python tooling, the package
 devices/<codename>/tooling, exports HEADSET, an instance of a Headset subclass. The command line
 passes each of its commands on to the module that implements it, and the window shows its steps:
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from .update import Build
     from .usbaccess import UsbMode
 
-#: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this
+#: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this
 #: overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new
 #: major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 SUPPORTED: dict[int, int] = {2: 3}
@@ -513,9 +513,9 @@ def api_problem(value: object) -> str:
     """Return why this overpressure cannot run a headset made for interface VALUE, "" when it can."""
     version = api_version(value)
     if version is None:
-        return f"its headset interface {value!r} is no MAJOR.MINOR"
+        return f"its plugin API {value!r} is no MAJOR.MINOR"
     major, minor = version
-    needs = f"it needs headset interface {major}.{minor}"
+    needs = f"it needs plugin API {major}.{minor}"
     if major in RETIRED:
         return f"{needs}, which overpressure {RETIRED[major]} was the last to run: update the headset"
     if major not in SUPPORTED or minor > SUPPORTED[major]:

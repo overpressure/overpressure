@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: Android Verified Boot footers and vbmeta (overpressure.avb)."""
+"""Plugin API 2: Android Verified Boot footers and vbmeta (overpressure.avb)."""
 
 import sys
 

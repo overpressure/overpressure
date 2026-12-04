@@ -200,7 +200,7 @@ _SUPPORTED = re.compile(r"^SUPPORTED: dict\[int, int\] = (\{[^}]*\})", re.MULTIL
 
 
 def supported(headset_py: str) -> dict[int, int]:
-    """Return the headset interfaces an overpressure's headset.py runs (SUPPORTED: each major's newest minor)."""
+    """Return the plugin APIs an overpressure's headset.py runs (SUPPORTED: each major's newest minor)."""
     match = _SUPPORTED.search(headset_py)
     if match is None:
         return {}
@@ -216,7 +216,7 @@ def needs(api: str, tags: list[str], headset_py_at: Callable[[str], str], *, rel
     """
     major, _, minor = api.partition(".")
     if not (major.isdigit() and minor.isdigit()):
-        message = f"{api} is not a headset interface: MAJOR.MINOR"
+        message = f"{api} is not a plugin API version: MAJOR.MINOR"
         raise ValueError(message)
     own = release_version(release) if release else None
     calendar = own is not None and own.calendar
@@ -234,9 +234,9 @@ def needs_line(api: str, release: str) -> str:
     tags = git("-C", str(REPO), "tag", "-l").split()
     tag = needs(api, tags, lambda t: git("-C", str(REPO), "show", f"{t}:overpressure/headset.py"), release=release)
     if not tag:
-        message = f"no overpressure release runs headset interface {api} yet: release overpressure first"
+        message = f"no overpressure release runs plugin API {api} yet: release overpressure first"
         raise ValueError(message)
-    return f"Needs overpressure {version.display(tag)} or newer (headset interface {api})."
+    return f"Needs overpressure {version.display(tag)} or newer (plugin API {api})."
 
 
 def git(*args: str) -> str:
