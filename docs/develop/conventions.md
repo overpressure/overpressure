@@ -52,8 +52,9 @@ are in its own repository, in the same four parts, its overview in its `README.m
   `python scripts/check-docs.py` checks every link and anchor (`--repo DIR` another repository's), and that
   `CLAUDE.md` is a link to `AGENTS.md`.
 - **AGENTS.md** holds what a coding agent needs to start: what the repository is, its commands, its layout in
-  short, its hard rules and how changes land, with links into `docs/` for everything else. It follows
-  [agents.md](https://agents.md); `CLAUDE.md` is a symbolic link to it, so both are always the same.
+  short, its hard rules, the testing policy (the same in every repository with tests) and how changes land, with
+  links into `docs/` for everything else. It follows [agents.md](https://agents.md); `CLAUDE.md` is a symbolic
+  link to it, so both are always the same.
 
 ## Code
 
