@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Unlicense
 """A headset's update: its reproducible build tree, its manifest and its signature (overpressure/update.py)."""
 
+import contextlib
 import dataclasses
+import datetime as dt
 import gzip
 import hashlib
 import io
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from unittest import mock
 
-from overpressure import update
+from overpressure import update, updater
 
 if TYPE_CHECKING:
     from overpressure.headset import Headset
@@ -297,6 +299,65 @@ class SignatureTests(unittest.TestCase):
             types.SimpleNamespace(root=root, info=types.SimpleNamespace(name="Fake"), update_build=lambda: None),
         )
         self.assertEqual(update.main(none, ["make", str(out), "--key", str(self.key)]), 1)
+
+    def made_names(self, info: dict[str, str], *, checkout: dt.datetime | None = None) -> list[str]:
+        """Make the fake headset's update from headset.json @p info, a Git checkout of @p checkout's time; its names."""
+        root = self.tmp / "devices/fake"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "headset.json").write_text(json.dumps({"codename": "fake", **info}), encoding="utf-8")
+        shutil.rmtree(root / ".git", ignore_errors=True)
+        if checkout is not None:
+            (root / ".git").mkdir()
+        headset = cast(
+            "Headset",
+            types.SimpleNamespace(root=root, info=types.SimpleNamespace(name="Fake"), update_build=lambda: self.build),
+        )
+        out = self.tmp / "made"
+        shutil.rmtree(out, ignore_errors=True)
+        with (
+            mock.patch.object(update.version, "python_version", return_value="2026.12.1"),
+            mock.patch.object(update.version, "commit", return_value=COMMIT),
+            mock.patch.object(update.version, "checkout_time", return_value=checkout),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(update.main(headset, ["make", str(out), "--key", str(self.key)]), 0)
+        return sorted(path.name for path in out.iterdir())
+
+    def test_a_preview_s_update_is_named_by_its_commit_s_time_as_its_image(self) -> None:
+        when = dt.datetime(2026, 12, 3, 11, 54, tzinfo=dt.UTC)
+        self.assertEqual(
+            self.made_names({"version": "2026.12.1b2.dev0"}, checkout=when),
+            ["fake-2026.12.1b2.dev202612031154.update.tar"],
+        )
+        # A release's archive of main: the time git archive wrote into headset.json.
+        self.assertEqual(
+            self.made_names({"version": "2026.12.1b2.dev0", "date": str(int(when.timestamp()))}),
+            ["fake-2026.12.1b2.dev202612031154.update.tar"],
+        )
+
+    def test_a_release_s_update_keeps_its_plain_version(self) -> None:
+        when = dt.datetime(2026, 12, 3, 11, 54, tzinfo=dt.UTC)
+        self.assertEqual(self.made_names({"version": "2026.12.1b2"}, checkout=when), ["fake-2026.12.1b2.update.tar"])
+        self.assertEqual(
+            self.made_names({"version": "2026.12.1", "date": str(int(when.timestamp()))}), ["fake-2026.12.1.update.tar"]
+        )
+
+    def test_a_later_preview_s_update_is_offered_to_an_earlier_preview_and_not_back(self) -> None:
+        earlier = dt.datetime(2026, 12, 3, 11, 54, tzinfo=dt.UTC)
+        later = earlier + dt.timedelta(hours=5)
+        name = self.made_names({"version": "2026.12.1b2.dev0"}, checkout=later)[0]
+        version = name.removeprefix("fake-").removesuffix(".update.tar")
+        feed = [{"tag_name": version, "prerelease": True, "assets": [{"name": name, "browser_download_url": "u"}]}]
+        installed = update.version.preview_of("2026.12.1b2.dev0", earlier)  # as build-userspace.sh names the image
+        offer = updater.newest(feed, installed, "fake")
+        self.assertIsNotNone(offer)
+        assert offer is not None
+        self.assertEqual(offer.version, version)
+        self.assertIsNone(updater.newest(feed, version, "fake"))
+        backwards = self.made_names({"version": "2026.12.1b2.dev0"}, checkout=earlier)[0]
+        feed[0]["tag_name"] = backwards.removeprefix("fake-").removesuffix(".update.tar")
+        feed[0]["assets"][0]["name"] = backwards
+        self.assertIsNone(updater.newest(feed, update.version.preview_of("2026.12.1b2.dev0", later), "fake"))
 
 
 if __name__ == "__main__":

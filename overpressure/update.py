@@ -350,9 +350,18 @@ def check(folder: Path, public: Path, kernel: Mapping[str, Path] | None = None) 
 
 
 def _release(headset: Headset) -> tuple[str, str]:
-    """Return @p headset's codename and its release's version (headset.json)."""
+    """Return @p headset's codename and its release's version (headset.json), a preview's as its image names it.
+
+    A development version takes its commit's time as the development number, as build-userspace.sh names the image
+    (version.preview_of): from the headset's Git checkout, else the time a release's archive wrote into headset.json.
+    Otherwise the updater would find a preview's own image newer than an update made from a later commit.
+    """
     info = json.loads((headset.root / "headset.json").read_text(encoding="utf-8"))
-    return info["codename"], info["version"]
+    if (headset.root / ".git").exists():
+        when = version.checkout_time(headset.root)
+    else:
+        when = version.committed_at(str(info.get("date", "")))
+    return info["codename"], version.preview_of(info["version"], when)
 
 
 def _make(headset: Headset, out: Path, key: Path) -> int:

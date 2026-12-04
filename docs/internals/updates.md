@@ -57,7 +57,9 @@ python -m overpressure --device CODENAME update make OUT --key PRIVATE.pem
 ```
 
 which builds the tree from the headset's `Headset.update_build()` (interface 2.2), writes the manifest, signs it and
-packs the three files; the job attaches the result to the release. A headset without `overpressure.json` has no
+packs the three files; the job attaches the result to the release. A development version (a preview of `main`) is
+named as its image names itself, with its commit's time as the development number (`2026.12.0b2.dev202612031154`), so
+that a later commit's update is offered to an earlier preview. A headset without `overpressure.json` has no
 updates yet; one with it and without the key fails the job, its release already published.
 
 ## Staging one

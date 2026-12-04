@@ -234,7 +234,12 @@ def commit(root: Path = REPO) -> str:
 
 def commit_time(root: Path = REPO) -> dt.datetime | None:
     """Return the time of the commit this overpressure was made from, None when unknown."""
-    return committed_at(COMMITTED) or committed_at(_git(root, "log", "-1", "--format=%cI"))
+    return committed_at(COMMITTED) or checkout_time(root)
+
+
+def checkout_time(root: Path) -> dt.datetime | None:
+    """Return the time of the Git checkout @p root's last commit, None without one."""
+    return committed_at(_git(root, "log", "-1", "--format=%cI"))
 
 
 def current(root: Path = REPO) -> str:
