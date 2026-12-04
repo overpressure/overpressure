@@ -105,6 +105,7 @@ The gear's menu. Each setting is kept at once.
 | Your private key | where your private key file is (*Choose…*, *Remove*; a `.pub` file is refused). Only its location is kept: the file is never read or copied. With it the app reaches, upgrades and checks a headset another computer installed |
 | Wi-Fi | the network the installs set up on the headset (*Keep*, *Forget*). The password is never shown again: on Windows it is encrypted for your user, elsewhere the file is yours alone |
 | The data folder | where your data lives (*Open*) |
+| About | the version that runs (*Copy*, for a bug report), and *Check for updates*: a newer overpressure shows there with *Update*, also one you skipped |
 
 ### Your data
 
@@ -137,10 +138,12 @@ does.
 
 ## Updating overpressure
 
-On each start, once the disclaimer is accepted, the app looks for a newer overpressure. The top bar then shows an
-arrow, *overpressure 2026.12.0 is out*; the settings' *Check for updates* looks again and says when there is none.
-Its dialog shows the release's notes and *Update and restart*, which waits until nothing runs, downloads the update
-with its progress, checks it, installs it (on Windows without questions) and restarts. Your data stays where it is.
+On each start, once the disclaimer is accepted, the app looks for a newer overpressure and opens its dialog, and the
+top bar shows *App update available!* until it is installed. The dialog shows the release's notes and *Update and
+restart*, which waits until nothing runs, downloads the update with its progress, checks it, installs it (on Windows
+without questions) and restarts. Your data stays where it is. *Later* asks again on the next start; *Skip this
+version* stops the dialog and the top bar's badge for that version, until a newer one comes. Settings › About still
+shows a skipped version with *Update*, and its *Check for updates* (also in the gear's menu) looks again.
 Installed with apt or dnf, the app offers no update of its own: your package manager updates it with the rest of the
 system.
 

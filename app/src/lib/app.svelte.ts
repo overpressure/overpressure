@@ -52,6 +52,9 @@ export class AppState {
   appUpdate = $state<{ update: AppUpdate; installs: boolean } | null>(null);
   /** The update's dialog is open. */
   updateOpen = $state(false);
+  /** A look for a newer overpressure is under way; when the last one ended (null: none yet). */
+  appUpdateChecking = $state(false);
+  appUpdateChecked = $state<Date | null>(null);
   page = $state<Page>("loading");
   codename = $state("");
   /** The step Advanced mode opens at ("" for the checks). */
@@ -81,6 +84,10 @@ export class AppState {
   headset = $derived(this.headsets.find((h) => h.codename === this.codename));
   running = $derived(this.run !== null && this.run.finished === null);
   jobRunning = $derived(this.job !== null && this.jobs[this.job]?.code === null);
+  /** The newer overpressure is the one the owner skipped: no dialog or badge for it, only Settings' About. */
+  appUpdateSkipped = $derived(
+    this.appUpdate !== null && this.settings?.update_skipped === this.appUpdate.update.version,
+  );
 
   async start(): Promise<void> {
     try {
@@ -137,21 +144,41 @@ export class AppState {
     }
   }
 
-  /** Look for a newer overpressure; SAY: tell the owner when there is none (they asked). */
-  async checkAppUpdate(say = false): Promise<void> {
-    if (say) this.busy = "Checking for updates…";
+  /** Look for a newer overpressure. At the start (start) its dialog opens by itself, unless the owner skipped that
+   *  version or the first setup is under way; from the menu (menu) it opens whatever they skipped, and says when
+   *  there is none; Settings' About (about) shows what it found in place. */
+  async checkAppUpdate(from: "start" | "menu" | "about" = "start"): Promise<void> {
+    if (from === "menu") this.busy = "Checking for updates…";
+    this.appUpdateChecking = true;
     try {
       const found = await this.engine.request<{ update: AppUpdate | null; installs: boolean }>("app_update");
       this.appUpdate = found.update ? { update: found.update, installs: found.installs } : null;
     } catch {
       this.appUpdate = null; // offline: none known
     } finally {
-      if (say) this.busy = "";
+      if (from === "menu") this.busy = "";
+      this.appUpdateChecking = false;
+      this.appUpdateChecked = new Date();
     }
-    if (say) {
+    if (from === "menu") {
       if (this.appUpdate) this.updateOpen = true;
       else this.say("overpressure is up to date.");
+    } else if (from === "start" && this.appUpdate && !this.appUpdateSkipped) {
+      if (this.page !== "welcome" && this.page !== "setup" && !this.running) this.updateOpen = true;
     }
+  }
+
+  /** Skip the app update on offer: its dialog and the header's badge no longer show for it, until a newer one. */
+  async skipAppUpdate(): Promise<void> {
+    if (!this.appUpdate) return;
+    try {
+      await this.setSettings({ update_skipped: this.appUpdate.update.version });
+    } catch (error) {
+      this.fail(error, "The update was not skipped");
+      return;
+    }
+    this.updateOpen = false;
+    this.say("Skipped. Settings › About still offers it.");
   }
 
   async accept(everyStart: boolean): Promise<void> {

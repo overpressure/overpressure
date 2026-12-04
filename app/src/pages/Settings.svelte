@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- The owner's settings: what really is theirs to choose, nothing more. The appearance, whether the disclaimer
-     shows on every start, their own SSH key for the installed system, and where overpressure keeps its data.
+     shows on every start, their own SSH key for the installed system, and where overpressure keeps its data. About:
+     the version that runs, and a look for a newer one, which offers an update the owner skipped too.
      What overpressure finds out about a headset (its serials, where its backup is) is recorded, not set here.
      Each change is kept at once (settings.json in the data folder). -->
 <script lang="ts">
   import { untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
+  import Spinner from "../components/Spinner.svelte";
   import { app } from "../lib/app.svelte";
   import { pickPath } from "../lib/bridge";
   import type { Appearance, Settings } from "../lib/protocol";
@@ -62,6 +64,19 @@
       app.fail(error, "The folder did not open");
     }
   }
+
+  async function copyVersion(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(app.hello?.version ?? "");
+      app.say("Copied");
+    } catch (error) {
+      app.fail(error, "The version was not copied");
+    }
+  }
+
+  const checkedAt = $derived(
+    app.appUpdateChecked?.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) ?? "",
+  );
 
   const APPEARANCES: { value: Appearance; label: string }[] = [
     { value: "system", label: "System" },
@@ -193,6 +208,50 @@
         <div class="buttons">
           <button class="btn secondary" onclick={openFolder}><Icon name="file" size={14} /> Open</button>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="group" aria-labelledby="about">
+    <h2 id="about">About</h2>
+    <div class="row column">
+      <div class="what">
+        <span class="name">Version</span>
+        <span class="help">The overpressure that runs here: give it in a bug report.</span>
+      </div>
+      <div class="value">
+        <code>{app.hello?.version ?? "Unknown"}</code>
+        <div class="buttons">
+          <button class="btn secondary" onclick={copyVersion}><Icon name="copy" size={14} /> Copy</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="what">
+        <span class="name">Updates</span>
+        <span class="help" role="status">
+          {#if app.appUpdateChecking}
+            Looking for a newer overpressure…
+          {:else if app.appUpdate}
+            overpressure {app.appUpdate.update.words} is available{app.appUpdateSkipped
+              ? ". You skipped it: it no longer opens by itself."
+              : "."}
+          {:else if app.appUpdateChecked}
+            Up to date, or no connection: none newer found at {checkedAt}.
+          {:else}
+            Not checked yet.
+          {/if}
+        </span>
+      </div>
+      <div class="buttons">
+        {#if app.appUpdate && !app.appUpdateChecking}
+          <button class="btn primary" onclick={() => (app.updateOpen = true)}
+            ><Icon name="download" size={14} /> {app.appUpdate.installs ? "Update" : "Download"}</button
+          >
+        {/if}
+        <button class="btn secondary" disabled={app.appUpdateChecking} onclick={() => void app.checkAppUpdate("about")}
+          >{#if app.appUpdateChecking}<Spinner size={12} />{:else}<Icon name="refresh" size={14} />{/if} Check for updates</button
+        >
       </div>
     </div>
   </section>

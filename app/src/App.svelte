@@ -116,12 +116,11 @@
       </ol>
     </nav>
     <div class="actions">
-      {#if app.appUpdate}
+      {#if app.appUpdate && !app.appUpdateSkipped}
         <button
-          class="iconbtn tip-below update"
+          class="update-badge tip-below"
           data-tip="overpressure {app.appUpdate.update.words} is out"
-          aria-label="overpressure {app.appUpdate.update.words} is out"
-          onclick={() => (app.updateOpen = true)}><Icon name="up" /></button
+          onclick={() => (app.updateOpen = true)}><Icon name="up" size={14} />App update available!</button
         >
       {/if}
       <a
@@ -152,7 +151,7 @@
             {#if app.headset?.has_steps}
               <button role="menuitem" onclick={() => menu(() => app.openAdvanced())}>Advanced mode</button>
             {/if}
-            <button role="menuitem" onclick={() => menu(() => void app.checkAppUpdate(true))}>Check for updates</button>
+            <button role="menuitem" onclick={() => menu(() => void app.checkAppUpdate("menu"))}>Check for updates</button>
             <button role="menuitem" onclick={() => menu(() => (app.page = "welcome"))}>Show the welcome page</button>
           </div>
         {/if}
@@ -296,8 +295,22 @@
     align-items: center;
   }
 
-  .update {
-    color: var(--blue);
+  .update-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    padding: 5px 11px 5px 9px;
+    border-radius: 999px;
+    background: var(--update-bg);
+    color: var(--update-text);
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .update-badge:hover {
+    filter: brightness(1.08);
   }
 
   .menu-wrap {
