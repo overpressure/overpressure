@@ -531,6 +531,10 @@ mapfile -t preset_units < <(for name in "${preset_names[@]}"; do
     cat "$T"/usr/lib/systemd/system-preset/50-"$name"-*.preset 2>/dev/null || true  # a layer may have none
 done | sed -n 's/^enable[[:space:]]\+\([^[:space:]]\+\).*/\1/p' | sort -u)
 [[ ${#preset_units[@]} == 0 ]] || in_t systemctl preset "${preset_units[@]}"
+# networkd's wait for network-online.target, which networkd's preset brings along: networkd runs only the USB link,
+# not required for online (a cable may never come), so the wait had no link to wait for and ran into its 2-minute
+# timeout on every start. NetworkManager's own wait stays, as on SteamOS.
+in_t systemctl disable systemd-networkd-wait-online.service
 # Units that would wait for console input, erase the previous boot's evidence from pstore,
 # or manage boot partitions the system never touches; the flavour's (FLAVOUR_MASKS) and the headset's own
 # (HEADSET_MASKS): its kernel console's getty, say.
