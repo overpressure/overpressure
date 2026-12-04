@@ -97,7 +97,8 @@ Each step writes `/run/overpressure/update/status.json` for Overpressure Setting
 `available`, `downloading` with its part and bytes, `ready`, `installing`, `idle`, `failed` with the reason in one
 line), the installed release and the release on offer (version, title, the notes' first lines, size). A refusal exits
 1 with its reason. A step started while another runs is refused and writes nothing; the daily timer's check
-(`--scheduled`) leaves the status as it was when it fails (offline, say). `OVERPRESSURE_UPDATE_FEED` names another
+(`--scheduled`) leaves the status as it was when it fails, and exits 0 when the feed can't be reached (offline, say),
+so that being offline leaves no failed unit. `OVERPRESSURE_UPDATE_FEED` names another
 feed of the same form, for development.
 
 Its units are `overpressure-base`'s ([overpressure/packages](https://github.com/overpressure/packages)):

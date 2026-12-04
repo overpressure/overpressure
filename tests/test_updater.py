@@ -483,18 +483,32 @@ class StatusTests(UpdaterTestCase):
             self.assertEqual(updater.main(["status"], self.updater), 0)
         self.assertEqual(json.loads(out.getvalue())["state"], "failed")
 
-    def test_a_scheduled_check_that_fails_leaves_the_status_as_it_was(self):
+    def test_a_scheduled_check_offline_leaves_the_status_as_it_was_and_does_not_fail(self):
         self.feed_bytes()
         self.updater.check()
         before = self.status()
         self.web.files.clear()  # offline
-        with unittest.mock.patch("sys.stderr", io.StringIO()):
-            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
+        with unittest.mock.patch("sys.stderr", io.StringIO()) as err:
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 0)
+        self.assertIn("the releases could not be read", err.getvalue())
         self.assertEqual(self.status(), before)
         (self.paths.run / "status.json").unlink()
         with unittest.mock.patch("sys.stderr", io.StringIO()):
-            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 0)
         self.assertFalse((self.paths.run / "status.json").exists())
+
+    def test_a_check_by_hand_offline_fails_with_its_reason(self):
+        self.feed_bytes()
+        self.web.files.clear()  # offline
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(updater.main(["check"], self.updater), 1)
+        self.assertEqual(self.status()["state"], "failed")
+        self.assertIn("the releases could not be read", self.status()["reason"])
+
+    def test_a_scheduled_check_refused_otherwise_still_fails(self):
+        self.paths.release.unlink()
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
 
     @unittest.skipIf(sys.platform == "win32", "Linux's lock")
     def test_a_step_while_another_runs_is_refused_and_writes_nothing(self):
