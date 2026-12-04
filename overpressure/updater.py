@@ -75,6 +75,10 @@ class Refused(Exception):  # noqa: N818  # a refusal with its reason, not an err
     """A step this headset refuses, with the reason in one line the owner reads."""
 
 
+class Unreachable(Refused):
+    """The releases' feed can't be read: offline, say, or the server refused."""
+
+
 def version_key(text: str) -> Version | None:
     """Return the order of the release @p text (2026.12.0b1.dev202612011200 < 2026.12.0b1 < 2026.12.0), or None."""
     match = _VERSION.match(text)
@@ -324,7 +328,10 @@ class Updater:
         try:
             with self.opener(request) as response:
                 releases = json.loads(response.read())
-        except (OSError, ValueError) as error:
+        except OSError as error:
+            msg = f"the releases could not be read ({error})"
+            raise Unreachable(msg) from error
+        except ValueError as error:
             msg = f"the releases could not be read ({error})"
             raise Refused(msg) from error
         if not isinstance(releases, list):
@@ -573,6 +580,9 @@ def main(argv: Sequence[str] | None = None, updater: Updater | None = None) -> i
             step(updater, args.step, scheduled=args.scheduled)
     except Refused as refusal:
         print(f"overpressure-update: {refusal}", file=sys.stderr)
+        # The timer's check offline: nothing for the owner to do, so no failed unit (a degraded system) for it.
+        if args.scheduled and args.step == "check" and isinstance(refusal, Unreachable):
+            return 0
         return 1
     return 0
 
