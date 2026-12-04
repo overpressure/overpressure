@@ -236,6 +236,12 @@
     line-height: 1.5;
   }
 
+  /* A long link or name wraps rather than widening the notes past their panel. */
+  .notes-text > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .notes-text h4 {
     margin: 4px 0 0;
     font-size: 12.5px;
@@ -307,8 +313,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
     padding: 12px 20px;
     border-top: 1px solid var(--line);
+  }
+
+  .foot .btn {
+    white-space: nowrap;
   }
 
   .gap {
