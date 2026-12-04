@@ -206,6 +206,18 @@ class ServeTest(Base):
         self.assertEqual(localconfig.owner_settings(self.root)["appearance"], "dark")
         self.assertEqual(self.request("settings")["result"]["folder"], str(self.root))
 
+    def test_a_skipped_app_update_is_remembered_by_the_app_not_the_owners_settings(self):
+        self.assertEqual(self.request("settings")["result"]["update_skipped"], "")
+        found = self.request("set_settings", update_skipped="2026.12.1b3")["result"]
+        self.assertEqual(found["update_skipped"], "2026.12.1b3")
+        self.assertEqual(self.request("settings")["result"]["update_skipped"], "2026.12.1b3")
+        state = json.loads((self.root / serve.STATE).read_text(encoding="utf-8"))
+        self.assertEqual(state["update_skipped"], "2026.12.1b3")
+        self.assertNotIn("update_skipped", localconfig.owner_settings(self.root))
+        self.request("accept_disclaimer", every_start=False)  # what else the app remembers keeps it
+        self.assertEqual(self.request("settings")["result"]["update_skipped"], "2026.12.1b3")
+        self.assertEqual(self.request("set_settings", update_skipped="")["result"]["update_skipped"], "")
+
     def test_an_earlier_apps_appearance_still_counts(self):
         (self.root / "out").mkdir(exist_ok=True)
         (self.root / serve.STATE).write_text('{"appearance": "light", "disclaimer_seen": "1"}', encoding="utf-8")

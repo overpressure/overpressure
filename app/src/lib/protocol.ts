@@ -33,6 +33,8 @@ export interface Settings {
   appearance: Appearance;
   disclaimer_every_start: boolean;
   disclaimer_seen: string;
+  /** The app update the owner skipped: its dialog no longer opens by itself (Settings' About still offers it). */
+  update_skipped: string;
   /** The owner's own public key (.pub), enrolled on the installed system besides this computer's; "" for none. */
   ssh_public_key: string;
   /** Where the owner's own private key is (its location only, never the key): it reaches a headset another

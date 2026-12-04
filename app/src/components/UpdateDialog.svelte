@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Unlicense -->
 <!-- A newer overpressure: its notes, and Update and restart (the installed app replaces itself: the download is
      checked against the key it was built with, the engine ends, the app restarts) or, for overpressure from a
-     folder, its release's page. Not while a run or a job is under way. -->
+     folder, its release's page. Not while a run or a job is under way. Skip this version keeps it from opening by
+     itself and from the header's badge; Settings' About still offers it. -->
 <script lang="ts">
   import { app } from "../lib/app.svelte";
   import { installUpdate, restartApp } from "../lib/bridge";
@@ -85,6 +86,11 @@
     {#if failure}<p class="callout bad"><Icon name="alert" /> {failure}</p>{/if}
   </div>
   <div class="foot">
+    {#if !app.appUpdateSkipped}
+      <button class="btn ghost skip" disabled={working} onclick={() => void app.skipAppUpdate()}
+        >Skip this version</button
+      >
+    {/if}
     <button class="btn ghost" disabled={working} onclick={close}>Later</button>
     {#if installs && failure}
       <!-- Its install may have ended the engine: the version installed so far starts again with a new one. -->
@@ -172,6 +178,11 @@
     padding: 12px 20px;
     border-top: 1px solid var(--line);
   }
+
+  .skip {
+    margin-right: auto;
+  }
+
   .wait {
     display: flex;
     align-items: center;

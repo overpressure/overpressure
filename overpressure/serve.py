@@ -57,8 +57,9 @@ from .headset import INSTALL, Found, Headset, Registry, discover
 from .steps import DemoProcess, StepProcess, Steps, browse, demo_checks
 
 #: The protocol's major and minor version: a new request or field raises the minor, a change the major.
-PROTOCOL = (1, 0)
-#: What the app remembers (the version whose disclaimer was seen), beside the window's (out/window.json).
+PROTOCOL = (1, 1)
+#: What the app remembers (the version whose disclaimer was seen, the app update the owner skipped), beside the
+#: window's (out/window.json).
 STATE = "out/app.json"
 APPEARANCES = ("system", "light", "dark")
 #: The owner's settings the app's Settings page shows (localconfig.OWNER_FILE), with their defaults.
@@ -479,6 +480,7 @@ class Server:
             **found,
             "wifi_saved": bool(owner.get(WIFI_PASSWORD)),
             "disclaimer_seen": str(kept.get("disclaimer_seen", "")),
+            "update_skipped": str(kept.get("update_skipped", "")),
             "folder": str(self.root),
         }
 
@@ -487,7 +489,7 @@ class Server:
         localconfig.save_owner_settings({key: settings[key] for key in DEFAULTS}, self.root)
         path = self.root / STATE
         path.parent.mkdir(parents=True, exist_ok=True)
-        state = {"disclaimer_seen": settings["disclaimer_seen"]}
+        state = {key: settings[key] for key in ("disclaimer_seen", "update_skipped")}
         with path.open("w", encoding="utf-8", newline="\n") as stream:
             stream.write(json.dumps(state, indent=1) + "\n")
 
@@ -538,8 +540,10 @@ class Server:
             settings["ssh_private_key"] = key
         if "ssh_public_key_line" in message:
             settings["ssh_public_key"] = self.keep_key_line(str(message["ssh_public_key_line"] or ""))
-        if "wifi_ssid" in message:
-            settings["wifi_ssid"] = str(message["wifi_ssid"] or "").strip()
+        # Words as they are ("" for none): the Wi-Fi's name, the app update whose dialog no longer opens by itself.
+        settings.update(
+            {key: str(message[key] or "").strip() for key in ("wifi_ssid", "update_skipped") if key in message}
+        )
         if "wifi_password" in message:
             self.keep_wifi_password(str(message["wifi_password"] or ""))
             settings["wifi_saved"] = bool(message["wifi_password"])
