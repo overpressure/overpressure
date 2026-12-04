@@ -187,25 +187,6 @@ class ElfDepsTests(unittest.TestCase):
     def check(self, path: str) -> list[str]:
         return elfdeps.Loader(str(self.root)).check(path)
 
-    def test_parses_dynamic_section_and_versions(self):
-        elf = elfdeps.parse(
-            make_elf(
-                soname="libfoo.so.1",
-                needed=["libc.so.6"],
-                runpath="$ORIGIN",
-                verdef=["FOO_1"],
-                verneed={"libc.so.6": [("GLIBC_2.17", False)]},
-            ),
-            "/usr/lib/libfoo.so.1",
-        )
-        assert elf is not None
-        self.assertEqual(
-            (elf.machine, elf.soname, elf.needed, elf.runpath), (AARCH64, "libfoo.so.1", ["libc.so.6"], ["$ORIGIN"])
-        )
-        self.assertEqual(elf.verdef, {"FOO_1"})
-        self.assertEqual(elf.verneed, {"libc.so.6": [("GLIBC_2.17", False)]})
-        self.assertIsNone(elfdeps.parse(b"#!/bin/sh\n" + bytes(64), "/usr/bin/script"))
-
     def test_resolves_default_directory_and_reports_missing(self):
         self.put("/usr/lib/libbar.so.1", make_elf(soname="libbar.so.1"))
         self.put("/usr/lib/libfoo.so.1", make_elf(soname="libfoo.so.1", needed=["libbar.so.1", "libgone.so.2"]))

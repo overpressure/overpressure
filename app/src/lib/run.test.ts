@@ -27,24 +27,7 @@ function plan(): RunEvent {
 }
 
 describe("a run's state", () => {
-  it("shows a task of parts as one task: its fraction across them and what it does", () => {
-    const state = initial(RUN);
-    const parted = plan();
-    if (parted.event !== "plan") throw new Error("a plan");
-    parted.stages[1]!.tasks[0]!.parts = [
-      { title: "Send", estimate: "about 1 min", share: 0.25 },
-      { title: "Build", estimate: "about 3 min", share: 0.75 },
-    ];
-    apply(state, parted);
-    const task = state.stages[1]!.tasks[0]!;
-    apply(state, { run: RUN, event: "task", stage: "b", task: "b1", status: "running" });
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.125, text: "sending", part: 0, part_fraction: 0.5 });
-    expect([task.fraction, task.progress]).toEqual([0.125, "sending"]);
-    apply(state, { run: RUN, event: "progress", task: "b1", fraction: 0.25, text: "building", part: 1, part_fraction: null });
-    expect([task.fraction, task.progress]).toEqual([0.25, "building"]);
-  });
-
-  it("shows an instruction until the engine says it is done, and never after the end", () => {
+  it("shows an instruction until the engine says it is done, and neither it nor an ask after the end", () => {
     const state = initial(RUN);
     apply(state, plan());
     apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", title: "Plug it in again", text: "Unplug it." });
@@ -52,8 +35,11 @@ describe("a run's state", () => {
     apply(state, { run: RUN, event: "instruct", id: "replug", task: "a1", done: true });
     expect(state.instruct).toBeNull();
     apply(state, { run: RUN, event: "instruct", id: "edl", task: "a1", title: "EDL", text: "Hold both." });
+    apply(state, { run: RUN, event: "ask", id: "x", kind: "confirm", title: "T", text: "", accept: "Yes", decline: "No" });
     apply(state, { run: RUN, event: "finished", status: "stopped", task: "a1" });
     expect(state.instruct).toBeNull();
+    expect(state.ask).toBeNull();
+    expect(state.finished?.status).toBe("stopped");
   });
 
   it("takes the plan and starts at nothing done", () => {
@@ -104,23 +90,6 @@ describe("a run's state", () => {
     expect(state.started).toBe(at);
     expect(elapsed(247_000)).toBe("4:07");
     expect(elapsed(3_753_000)).toBe("1:02:33");
-  });
-
-  it("clears the ask when the run finishes", () => {
-    const state = initial(RUN);
-    apply(state, {
-      run: RUN,
-      event: "ask",
-      id: "x",
-      kind: "confirm",
-      title: "T",
-      text: "",
-      accept: "Yes",
-      decline: "No",
-    });
-    apply(state, { run: RUN, event: "finished", status: "stopped", task: null });
-    expect(state.ask).toBeNull();
-    expect(state.finished?.status).toBe("stopped");
   });
 });
 

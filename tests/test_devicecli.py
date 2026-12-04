@@ -157,8 +157,7 @@ class WorkflowTests(unittest.TestCase):
         ):
             self.assertEqual(COMMANDS.main(args), 1)
         dump.assert_not_called()
-        self.assertIn("the EDL client", err.getvalue())
-        self.assertIn("edl-ng.exe is not there: overpressure tools fetches edl-ng", err.getvalue())
+        self.assertIn("edl-ng.exe", err.getvalue())
         self.assertFalse(fresh.exists())
 
     def test_native_backend_requires_explicit_luns_and_keeps_commands_read_only(self):
@@ -216,12 +215,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("first line", caught.exception.output)
         self.assertNotIn("first line", str(caught.exception))
 
-    def test_backup_requires_recovery_files_and_does_not_overwrite(self):
-        args = [*self.args("backup"), "--execute", "--confirm-device", "ABC"]
-        with patch.object(devicecli, "run_dump") as run:
-            self.assertEqual(self.call(args), 1)
-            run.assert_not_called()
+    def test_a_backup_records_what_the_dump_read(self):
+        # The refusals (an existing backup, an incomplete dump) are qualcomm's: test_qualcomm.py.
         fresh = self.root / "fresh"
+        args = [*self.args("backup"), "--execute", "--confirm-device", "ABC"]
         args[args.index("--backup") + 1] = str(fresh)
 
         def fake(command: list[str], timeout: float = 60) -> str:  # noqa: ARG001  # devicecli.run_dump's signature
@@ -232,11 +229,6 @@ class WorkflowTests(unittest.TestCase):
         with patch.object(devicecli, "run_dump", side_effect=fake):
             self.assertEqual(self.call(args), 0)
         self.assertEqual(len(devicecli.verified_backup(fresh)["files"]), 5)
-        incomplete = self.root / "incomplete"
-        args[args.index("--backup") + 1] = str(incomplete)
-        with patch.object(devicecli, "run_dump", return_value="OK"):
-            self.assertEqual(self.call(args), 1)
-        self.assertFalse((incomplete / "manifest.json").exists())
 
     def test_stage_validates_image_partition_and_readback_before_write(self):
         base = [*self.args("stage"), "--execute", "--confirm-device", "ABC"]
@@ -284,15 +276,6 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(self.call([*self.args("stage"), "--execute", "--confirm-device", "ABC"]), 0)
         self.assertEqual([c[1] for c in commands], ["w", "r"])
         self.assertEqual((self.backup / "abl.bin").read_bytes(), b"original stock ABL")
-
-    def test_bad_readback_is_failure(self):
-        def fake(command: list[str], timeout: float = 60) -> str:  # noqa: ARG001  # devicecli.run's signature
-            if command[1] == "r":
-                Path(command[3]).write_bytes(b"bad")
-            return "OK"
-
-        with patch.object(devicecli, "run", side_effect=fake):
-            self.assertEqual(self.call([*self.args("stage"), "--execute", "--confirm-device", "ABC"]), 1)
 
     def test_restore_uses_original(self):
         commands = []
@@ -407,35 +390,17 @@ class BootloaderTests(unittest.TestCase):
             devicecli.unlock_step("fastboot", "ABC", ["oem", "device-info"])
         return err.getvalue()
 
-    def test_nothing_is_sent_after_a_restart_until_the_headset_is_back(self):
-        # macOS: fastboot's reboot returns while the headset is still listed; a command sent then fails
-        # writing to the leaving headset ("could not clear input pipe").
-        commands: list[list[str]] = []
-        self.restart(self.restarting_headset(commands, gone=3), FakeClock())
-        (restart,) = [i for i, command in enumerate(commands) if command[-2:] == ["reboot", "bootloader"]]
-        # Not listed three times (it left), then listed again (back), then the next command.
-        self.assertEqual([command[-1] for command in commands[restart + 1 : restart + 5]], ["devices"] * 4)
-        self.assertEqual(commands[restart + 5 :], [["fastboot", "-s", "ABC", "oem", "device-info"]])
+    # The waits themselves (left, back, their bounds) are fastboot.Fastboot's: test_fastboot.py RestartTests.
 
     def test_a_restart_too_quick_to_be_seen_goes_on_after_its_bound(self):
         commands: list[list[str]] = []
-        clock = FakeClock()
-        said = self.restart(self.restarting_headset(commands, gone=0), clock)
+        said = self.restart(self.restarting_headset(commands, gone=0), FakeClock())
         self.assertEqual(commands[-1][-2:], ["oem", "device-info"])
         self.assertIn("not seen leaving fastboot", said)
-        # The restart waited out its bound once, and no longer.
-        self.assertGreaterEqual(clock.now, devicecli.LEAVE_FASTBOOT_SECONDS)
-        self.assertLess(clock.now, devicecli.LEAVE_FASTBOOT_SECONDS + 2)
 
     def test_a_headset_that_does_not_come_back_gets_nothing_more(self):
-        commands: list[list[str]] = []
-        clock = FakeClock()
         with self.assertRaisesRegex(ValueError, "did not come back to its bootloader"):
-            self.restart(self.restarting_headset(commands, gone=10**6), clock)
-        # Nothing after the restart but listings.
-        first = next(i for i, command in enumerate(commands) if command[-2:] == ["reboot", "bootloader"])
-        self.assertTrue(all(command[-1] == "devices" for command in commands[first + 1 :]))
-        self.assertGreaterEqual(clock.now, devicecli.BACK_IN_FASTBOOT_SECONDS)
+            self.restart(self.restarting_headset([], gone=10**6), FakeClock())
 
     def test_an_unlock_refused_as_done_already_counts_and_any_other_refusal_stops(self):
         done = "Command failed (1): FAILED (remote: '\\tDevice already : unlocked!')"

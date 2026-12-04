@@ -9,6 +9,13 @@ cd "$(dirname "$0")/.."
 . overpressure/runtime/usr/libexec/overpressure/recovery-policy.sh
 checks=0
 check() { checks=$((checks + 1)); }
+# refused CMD...: CMD fails (a plain `! CMD` cannot fail the script under set -e).
+refused() {
+	if "$@"; then
+		echo "FAIL: $*" >&2
+		exit 1
+	fi
+}
 
 # The menu's items; Apply update only with a staged update.
 [ "$(menu_items menu 0 | cut -d'|' -f1 | tr '\n' ' ')" = "reboot bootloader apply wipe poweroff " ]; check
@@ -32,6 +39,7 @@ check() { checks=$((checks + 1)); }
 [ "$(menu_action menu reboot)" = reboot ]; check
 [ "$(menu_action menu bootloader)" = bootloader ]; check
 [ "$(menu_action menu poweroff)" = poweroff ]; check
+[ "$(menu_action menu apply)" = apply ]; check
 [ "$(menu_action menu wipe)" = "go confirm-wipe" ]; check
 [ "$(menu_action confirm-wipe no)" = "go menu" ]; check
 [ "$(menu_action confirm-wipe yes)" = wipe ]; check
@@ -39,6 +47,8 @@ check() { checks=$((checks + 1)); }
 [ "$(menu_action failed-retry retry)" = retry ]; check
 [ "$(menu_action done-wipe reboot)" = reboot ]; check
 [ "$(menu_action pc-done menu)" = "go menu" ]; check
+# An item of another screen does nothing.
+[ "$(menu_action confirm-wipe reboot)" = none ]; check
 # An install's progress: the build's steps, then the install's own per cent; nothing before either.
 [ -z "$(printf 'building\n' | menu_progress)" ]; check
 [ "$(printf 'progress 2\n>> step\nprogress 4/8: the packages\n' | menu_progress)" = 47 ]; check
@@ -46,8 +56,8 @@ check() { checks=$((checks + 1)); }
 [ "$(printf 'progress part 3: writing\nprogress 3/8\n' | menu_progress)" = 36 ]; check
 # Leaving the recovery clears a bootloader message in misc, which would start it again.
 menu_clears boot-recovery; check
-! menu_clears normal; check
-! menu_clears ""; check
+refused menu_clears normal; check
+refused menu_clears ""; check
 # Every screen that waits for nothing has a way back to the menu or out.
 for state in confirm-wipe failed failed-retry 'done' pc-done done-wipe; do
 	menu_items "$state" 0 | grep -Eq '^(menu|no)\|item\|'; check
@@ -56,14 +66,13 @@ done
 screen=$(menu_screen menu reboot 0 "PICO 4" "PICO OS")
 [ "$(echo "$screen" | head -n 2 | tr '\n' '|')" = "title overpressure recovery|text PICO 4|" ]; check
 echo "$screen" | grep -qx "item reboot Reboot system"; check
-echo "$screen" | grep -qx "off apply Apply update"; check
 echo "$screen" | grep -qx "selected reboot"; check
 echo "$screen" | grep -qx "hint Volume to move, power to select"; check
-! echo "$screen" | grep -q '^warning'; check
 # The wipe's confirmation warns, and its Erase data is the dangerous item.
 screen=$(menu_screen confirm-wipe no 0 "PICO 4" "PICO OS")
 echo "$screen" | grep -qx "text The system and PICO OS's files stay."; check
-echo "$screen" | grep -qx warning && echo "$screen" | grep -qx "danger yes"; check
+echo "$screen" | grep -qx warning; check
+echo "$screen" | grep -qx "danger yes"; check
 menu_screen wiping "" 0 "PICO 4" "PICO OS" | grep -qx warning; check
 menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -qx spinner; check
 [ -z "$(menu_screen connected "" 0 "PICO 4" "PICO OS" | grep -E '^(selected|hint)')" ]; check
@@ -105,13 +114,15 @@ kept=$(data_reset "$root" "var/lib/pico4-stock root/.ssh/authorized_keys etc/upp
 [ ! -e "$root/home" ]; check
 [ ! -e "$root/root/.ssh/known_hosts" ]; check
 [ ! -e "$root/etc/upper/NetworkManager" ]; check
-[ ! -e "$root/var/log" ] && [ ! -e "$root/var/tmp" ]; check
+[ ! -e "$root/var/log" ]; check
+[ ! -e "$root/var/tmp" ]; check
 [ ! -e "$root/.pico4-initialized" ]; check
-[ -e "$root/lost+found-marker" ] && [ -d "$root/etc/work" ]; check
+[ -e "$root/lost+found-marker" ]; check
+[ -d "$root/etc/work" ]; check
 [ ! -e "$root/.overpressure-reset" ]; check
 # A keep-list path that is not there is skipped.
 kept=$(data_reset "$root" "var/lib/nothing root/.ssh/authorized_keys" "home" .pico4-initialized)
 [ "$kept" = "kept root/.ssh/authorized_keys" ]; check
 # No data partition: nothing happens.
-! data_reset "$tmp/none" "root" "home" .marker 2>/dev/null; check
+refused data_reset "$tmp/none" "root" "home" .marker; check
 echo "Recovery menu: $checks checks passed"

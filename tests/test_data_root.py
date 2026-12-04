@@ -11,7 +11,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import overpressure
 from overpressure import BUNDLED, CODE, data_root, linux
 
 
@@ -50,11 +49,6 @@ class DataRootTests(unittest.TestCase):
         self.assertIn(f"{CODE / 'overpressure'}:/work/overpressure:ro", mounts)
         self.assertIn(f"{CODE / 'devices' / '__init__.py'}:/work/devices/__init__.py:ro", mounts)
         self.assertEqual(mounts[::2], ["-v"] * (len(mounts) // 2))
-
-    def test_this_checkout_is_its_own_data_root(self):
-        # The host tests run in a checkout: both roots are the repository, unless OVERPRESSURE_HOME names another.
-        if not os.environ.get("OVERPRESSURE_HOME"):
-            self.assertEqual(overpressure.REPO, CODE)
 
 
 class ElsewhereTests(unittest.TestCase):

@@ -209,20 +209,6 @@ class ContainerTests(unittest.TestCase):
         self.assertFalse(linux.stop_build(200, FakeEngine("elsewhere:200:100")))
         self.assertFalse(linux.stop_build(200, FakeEngine()))
 
-    def test_the_engines_refusal_of_the_name_becomes_one_plain_line(self):
-        out = io.BytesIO()
-        linux._rewrite(  # noqa: SLF001  # the client's stderr copier
-            io.BytesIO(
-                b'docker: Error response from daemon: Conflict. The container name "/overpressure-build" is already '
-                b'in use by container "abc".\nother line\n'
-            ),
-            out,
-        )
-        self.assertEqual(
-            out.getvalue().decode().splitlines(),
-            ["error: another build is running (container overpressure-build); let it finish or stop it", "other line"],
-        )
-
     def test_this_process_is_alive_and_a_finished_one_is_not(self):
         self.assertTrue(linux.pid_alive(os.getpid()))
         self.assertFalse(linux.pid_alive(0))

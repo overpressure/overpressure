@@ -132,10 +132,6 @@ class FakeClock:
         self.now += seconds
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ReleaseUsbTests(unittest.TestCase):
     def test_the_adb_server_is_stopped_except_on_windows(self):
         sent: list[list[str]] = []
@@ -150,3 +146,7 @@ class ReleaseUsbTests(unittest.TestCase):
             raise RuntimeError(msg)
 
         android.release_usb("adb", refused, platform="linux")
+
+
+if __name__ == "__main__":
+    unittest.main()

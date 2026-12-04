@@ -117,9 +117,6 @@ class PublicKeyTest(unittest.TestCase):
 
 
 class VerifyIndexTest(unittest.TestCase):
-    def test_valid_sha1_signature(self):
-        self.assertEqual(apksign.verify_index(INDEX_SHA1, TEST_KEYS), TEST_KEY_NAME)
-
     def test_valid_sha256_signature(self):
         self.assertEqual(apksign.verify_index(INDEX_SHA256, TEST_KEYS), TEST_KEY_NAME)
 

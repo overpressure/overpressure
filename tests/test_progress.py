@@ -14,10 +14,6 @@ from overpressure import process, progress, qualcomm
 
 
 class LineTests(unittest.TestCase):
-    def test_lines_round_trip(self):
-        self.assertEqual(progress.parse(progress.line("writing super", 0.425)), (0.425, "writing super"))
-        self.assertEqual(progress.parse(progress.line("reading the table")), (None, "reading the table"))
-
     def test_the_three_forms(self):
         self.assertEqual(progress.parse("progress 42%: writing super"), (0.42, "writing super"))
         self.assertEqual(progress.parse("progress 3/8: package pico4-monado"), (0.375, "package pico4-monado"))

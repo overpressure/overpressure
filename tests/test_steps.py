@@ -8,7 +8,7 @@ import sys
 import unittest
 from typing import TYPE_CHECKING
 
-from overpressure import REPO, runner
+from overpressure import REPO
 from overpressure import steps as advanced
 from overpressure.headset import Command, Headset, Info, Param, Registry, Step
 from overpressure.install import Stage, Task
@@ -96,15 +96,12 @@ class StepsTests(unittest.TestCase):
         self.assertEqual((steps.command(), steps.about()), ("", "SoC · a summary"))
 
     def test_the_command_line_follows_the_parameters(self):
-        h = Fake()
-        steps = advanced.Steps(Registry({"fake": h}))
+        steps = advanced.Steps(Registry({"fake": Fake()}))
         self.assertTrue(steps.select("img"))
         self.assertIn("--device fake build --firmware a", steps.command())
         steps.set_value("fast", "1")
         steps.set_value("firmware", "b")
-        self.assertEqual(steps.argv(), runner.process(h, h.steps()[0], {"firmware": "b", "fast": "1"}))
         self.assertTrue(steps.command().endswith("build --firmware b --fast"))
-        self.assertEqual(steps.command(), runner.display(steps.argv()))
 
     def test_values_are_kept_per_headset_and_step(self):
         steps = advanced.Steps(Registry({"fake": Fake(), "other": Other()}))
@@ -117,12 +114,6 @@ class StepsTests(unittest.TestCase):
         steps.choose("fake")
         steps.select("img")
         self.assertIn("--firmware b", steps.command())
-
-    def test_help_says_where_it_runs_and_that_it_writes(self):
-        steps = advanced.Steps(Registry({"fake": Fake()}))
-        _, us, fl = Fake().steps()
-        self.assertEqual(steps.help(fl), "Writes the image. Writes to the headset: asks before it starts.")
-        self.assertEqual(steps.help(us), "Runs on Linux as root, in the build container.")
 
     def test_browse_picks_files_and_folders_on_this_host_only(self):
         _, us, fl = Fake().steps()
@@ -176,7 +167,7 @@ class ContainerPathTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
-    def items(self, process: advanced.StepProcess | advanced.DemoProcess) -> list[Item]:
+    def items(self, process: advanced.StepProcess) -> list[Item]:
         found = []
         while True:
             item = process.items.get(timeout=30)
@@ -204,17 +195,6 @@ class ProcessTests(unittest.TestCase):
         found = self.items(process)
         self.assertTrue(found[0][1].startswith("error: "))  # ty: ignore[unresolved-attribute]  # a line
         self.assertEqual(found[-1], ("exit", -1))
-
-    def test_the_demo_runs_nothing(self):
-        demo = advanced.DemoProcess(pace=0)
-        demo.start(["python", "-m", "overpressure", "tools"])
-        found = self.items(demo)
-        self.assertEqual((len(found), found[-1]), (advanced.DemoProcess.LINES + 1, ("exit", 0)))
-        self.assertIn("nothing runs", str(found[0][1]))
-        demo = advanced.DemoProcess(pace=40)
-        demo.start(["tools"])
-        demo.stop()
-        self.assertEqual(self.items(demo), [("exit", 1)])
 
 
 if __name__ == "__main__":

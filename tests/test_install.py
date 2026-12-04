@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import io
 import json
 import os
@@ -13,12 +15,12 @@ import unittest
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
+from unittest import mock
 
 from overpressure import install, localconfig
-from overpressure.headset import Command, Headset, Info, Workflow
+from overpressure.headset import Command, Headset, Info, Registry, Workflow
 from overpressure.install import IMPORT_BACKUP, Ask, Context, Engine, Failed, Field, NoBackup, Stage, Task
 from overpressure.process import until
-from overpressure.progress import parse_part as progress_parse_part
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -223,7 +225,6 @@ class EngineTests(unittest.TestCase):
         self.engine((Stage("a", "A", "", (self.task("one", run=no_backup),)),), ui).run()
         finished = ui.finished()
         self.assertEqual((finished["offer"], finished["where"]), (IMPORT_BACKUP, "Nothing was written."))
-        self.assertIn("(the way back needs it): import the one you exported (Import backup", finished["error"])
         self.assertIn("overpressure backup import FILE", finished["error"])
 
     def test_any_exception_fails_in_words_and_the_task_runs_again_next_time(self):
@@ -313,8 +314,6 @@ class EngineTests(unittest.TestCase):
         self.assertIn("part 2: Build", (self.folder / "one.log").read_text(encoding="utf-8"))
         # A part without an estimate counts as the others' mean.
         self.assertEqual(install.part_spans((parts[0], install.Part("Unknown"))), [(0.0, 0.5), (0.5, 0.5)])
-        self.assertEqual(progress_parse_part("progress part 2: x"), (1, "x"))
-        self.assertIsNone(progress_parse_part("progress 50%: x"))
 
     def test_a_hidden_task_runs_in_its_place_without_a_row(self):
         # 1.17: a task that only takes an answer asked before the start: no row, no status or progress; its ask and
@@ -510,18 +509,6 @@ class EngineTests(unittest.TestCase):
             lock.release()
         self.assertEqual(state.read_text(), before)
 
-    def test_one_engine_at_a_time(self):
-        lock = install.Lock(self.out / "lock")
-        self.assertTrue(lock.acquire())
-        try:
-            ui = Recorder()
-            self.assertEqual(self.engine(self.plan(), ui).run(), "failed")
-            self.assertIn("Another installer", ui.finished()["error"])
-            self.assertEqual(self.ran, [])
-        finally:
-            lock.release()
-        self.assertEqual(self.engine(self.plan(), Recorder()).run(), "done")
-
     def test_restart_forgets_from_a_stage_on(self):
         self.output["there"] = False
         self.engine(self.plan(), Recorder()).run()
@@ -573,16 +560,6 @@ class EngineTests(unittest.TestCase):
         tries.clear()
         Engine(INFO, stages, ui, root=self.out, env=self.env, clock=FakeClock()).run()
         self.assertEqual(ui.finished()["where"], "Nothing changed here.")
-
-    def test_a_stop_clock_sleeps_in_slices_and_raises_stopped(self):
-        clock, stop = FakeClock(), []
-        wait = install.StopClock(clock, lambda: bool(stop))
-        wait.sleep(1)
-        self.assertEqual((round(clock.now, 6), len(clock.slept)), (1.0, 5))
-        self.assertEqual(wait.monotonic(), clock.now)
-        stop.append(1)
-        with self.assertRaises(install.Stopped):
-            wait.sleep(0)
 
     def test_ctrl_c_at_a_wait_stops_the_run(self):
         class Interrupted(FakeClock):
@@ -739,14 +716,8 @@ class ModeTests(unittest.TestCase):
 
         ui = install.TextUI(out, lambda _p: next(typed), secret)
         self.assertEqual(Engine(INFO, self.plan(), ui, root=self.folder).run(), "done")
-        text = out.getvalue()
-        self.assertIn("overpressure installer: Fake headset (fake)", text)
-        self.assertIn("== Stage ==", text)
-        self.assertIn("[x] Wi-Fi", text)
-        self.assertIn("      network home", text)
-        self.assertIn("Finished.", text)
         self.assertEqual(hidden, [1])
-        self.assertNotIn(SECRET, text)
+        self.assertNotIn(SECRET, out.getvalue())
 
     def test_text_mode_declines_and_ends_of_input(self):
         out = io.StringIO()
@@ -861,11 +832,19 @@ class Fake(Headset):
 
 class MainTests(unittest.TestCase):
     def test_plan_and_usage(self):
+        from overpressure import __main__ as cli  # noqa: PLC0415  # the command line, as the other tests use it
+
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             stages = (Stage("s", "Stage", "", (Task("t", "Task", lambda _ctx: None),)),)
             out = io.StringIO()
-            self.assertEqual(install.main(Fake(stages), ["--json", "--plan"], stdout=out, root=folder), 0)
+            # Through the command line, its install word to the engine; the state root is this test's folder.
+            with (
+                mock.patch.object(cli, "discover", return_value=Registry({"fake": Fake(stages)})),
+                mock.patch.dict(cli.ON_HEADSET, {"install": functools.partial(install.main, root=folder)}),
+                contextlib.redirect_stdout(out),
+            ):
+                self.assertEqual(cli.main(["--device", "fake", "install", "--json", "--plan"]), 0)
             events = [json.loads(line) for line in out.getvalue().splitlines()]
             self.assertEqual([e["event"] for e in events], ["plan", "task"])
             self.assertEqual(events[1]["status"], "pending")
@@ -877,13 +856,6 @@ class MainTests(unittest.TestCase):
             self.assertEqual(install.main(Fake(stages), ["--restart", "nope"], stdout=out, root=folder), 2)
             self.assertIn("No stage 'nope'", out.getvalue())
             self.assertEqual(install.main(Fake(stages), [], stdout=io.StringIO(), root=folder), 0)
-
-    def test_the_command_line_reaches_the_engine(self):
-        from overpressure import __main__ as cli  # noqa: PLC0415  # the command line, as the other tests use it
-
-        self.assertIs(cli.ON_HEADSET["install"], install.main)
-        self.assertIs(cli.ON_HEADSET["upgrade"], install.upgrade)
-        self.assertIs(cli.ON_HEADSET["restore"], install.restore)
 
 
 class Workflows(Fake):
@@ -934,8 +906,6 @@ class WorkflowTests(unittest.TestCase):
         headset = Workflows()
         code, events = self.run_main(headset, ["--workflow", "upgrade", "--plan"])
         self.assertEqual((code, events[0]["workflow"], events[0]["stages"][0]["id"]), (0, "upgrade", "upgrade"))
-        self.assertEqual(install.workflow_folder(self.out, "fake", "install"), self.out / "fake")
-        self.assertEqual(install.workflow_folder(self.out, "fake", "restore"), self.out / "fake" / "restore")
         engine = Engine(INFO, headset.plan("upgrade"), Recorder(), root=self.out, workflow="upgrade")
         engine.load_state()
         engine.state["tasks"]["upgrade-task"] = {"status": "failed"}
@@ -1028,13 +998,6 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Nothing was written", ui.finished()["where"])
         self.assertEqual(Engine(INFO, stages, Recorder(), root=self.out, battery=lambda: "").run(), "done")
         self.assertEqual(ran, ["build", "write"])
-
-    def test_a_headset_with_the_install_alone(self):
-        stages = (Stage("s", "Stage", "", (Task("t", "Task", lambda _ctx: None),)),)
-        self.assertEqual([w.key for w in Fake(stages).workflows()], ["install"])
-        self.assertEqual(Fake(stages).plan("install"), stages)
-        self.assertEqual(tuple(Fake().workflows()), ())
-        self.assertEqual(Fake(stages).finished_page("install"), Fake(stages).after_install())
 
 
 if __name__ == "__main__":

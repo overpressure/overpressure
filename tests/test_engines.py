@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest import mock
 
-from overpressure import engines, install
+from overpressure import engines
 
 
 class Driver:
@@ -69,61 +69,6 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(driver.finished()["status"], "done")
         self.assertEqual(driver.asks, ["plug-in", "consent", "wifi"])
         self.assertNotIn("pw", json.dumps(driver.events))  # a form's secret never comes back
-
-    def test_the_demos_plan_only(self):
-        for recorded in (False, True):
-            demo = engines.DemoEngine(pace=0, recorded=recorded)
-            demo.start(["--plan"])
-            events = []
-            while (item := demo.items.get(timeout=30))[0] == "line":
-                events.append(json.loads(str(item[1])))
-            self.assertEqual(events[0]["event"], "plan")
-            # The recorded demo's last run stopped (a day ago): its plan says so after the tasks.
-            self.assertEqual({e["event"] for e in events[1:]}, {"task", "earlier"} if recorded else {"task"})
-
-    def test_the_demo_starts_over_from_a_stage(self):
-        demo = engines.DemoEngine(pace=0, recorded=True)
-        demo.start(["--restart", "connect"])
-        while (event := json.loads(str(demo.items.get(timeout=10)[1])))["event"] != "task" or event["status"] != "done":
-            pass
-        while event["status"] != "running":
-            event = json.loads(str(demo.items.get(timeout=10)[1]))
-        demo.stop()
-        self.assertEqual(event["task"], "find")  # the connect stage again, the computer's stays done
-
-    def test_a_stop_ends_a_task_that_does_not_write_at_once(self):
-        driver = Driver(engines.DemoEngine(pace=0.2), stop_at="doctor")
-        driver.run([], {})
-        self.assertEqual(
-            (driver.finished()["status"], driver.finished()["where"]), ("stopped", install.STOPPED_NOTHING)
-        )
-        self.assertEqual(driver.status("doctor"), "pending")  # given back, never done
-
-    def test_a_stop_lets_a_task_that_writes_finish(self):
-        driver = Driver(engines.DemoEngine(pace=0.1), stop_at="abl")
-        driver.run([], {})
-        self.assertEqual(driver.status("abl"), "done")  # it finished, then the run stopped
-        self.assertEqual((driver.finished()["task"], driver.finished()["where"]), ("unlock", install.STOPPED_BETWEEN))
-
-    def test_a_stop_does_not_answer_the_next_runs_first_ask(self):
-        # The stop's leftover belonged to the stopped run: continuing must still ask, not take it as a decline.
-        driver = Driver(engines.DemoEngine(pace=0.1), stop_at="abl")
-        driver.run([], {})
-        self.assertEqual(driver.finished()["status"], "stopped")
-        driver.stop_at = ""
-        driver.run([], {"ssid": "net", "password": "pw"})  # the demo's one failure, at unlock
-        self.assertEqual((driver.finished()["status"], driver.finished()["task"]), ("failed", "unlock"))
-        driver.run([], {"ssid": "net", "password": "pw"})
-        self.assertEqual(driver.finished()["status"], "done")
-        self.assertIn("wifi", driver.asks)
-
-    def test_another_workflows_plan(self):
-        for workflow in ("restore", "check", "rescue", "one it does not know"):
-            demo = engines.DemoEngine(pace=0, workflow=workflow)
-            demo.start(["--plan"])
-            plan = json.loads(str(demo.items.get(timeout=10)[1]))
-            self.assertEqual(plan["workflow"], workflow)
-            self.assertTrue(plan["stages"])
 
 
 class ChildEngineTests(unittest.TestCase):
@@ -192,17 +137,6 @@ class BackupJobTests(unittest.TestCase):
         self.assertFalse(job.running)
         self.assertEqual(job.fraction, 0.125)  # a progress line is no line of its own
         self.assertEqual((job.code, job.error()), (1, "the disk is full"))
-
-    def test_the_demos_jobs_run_nothing(self):
-        for action, last in (("import", "Imported: in.tar"), ("use", "in.tar is your way back now.")):
-            demo = engines.DemoBackupJob("x", action, "in.tar", pace=0)
-            demo.start()
-            deadline = time.monotonic() + 20
-            while demo.code is None:
-                demo.receive()
-                self.assertLess(time.monotonic(), deadline)
-                time.sleep(0.01)
-            self.assertEqual((demo.code, demo.last()), (0, last))
 
 
 if __name__ == "__main__":

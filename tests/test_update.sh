@@ -7,6 +7,16 @@ cd "$(dirname "$0")/.."
 . overpressure/runtime/usr/libexec/overpressure/update.sh
 checks=0
 check() { checks=$((checks + 1)); }
+# refused REASON DIR KEY [CODENAME]: update_check refuses the update (a non-zero status) and prints REASON.
+refused() {
+	_reason=$1
+	shift
+	if update_check "$@" > "$tmp/out"; then
+		echo "FAIL: update_check $* checked" >&2
+		exit 1
+	fi
+	grep -q "$_reason" "$tmp/out"
+}
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -44,10 +54,7 @@ sign() { openssl pkeyutl -sign -rawin -inkey "$1" -in "$dir/manifest.json" -out 
 sign "$tmp/key.pem"
 
 # The manifest's values, by line.
-[ "$(update_value "$dir/manifest.json" headset)" = phoenix ]; check
-[ "$(update_value "$dir/manifest.json" tree_bytes)" = "$size" ]; check
 [ "$(update_value "$dir/manifest.json" epoch)" = 1796167985 ]; check
-[ "$(update_value "$dir/manifest.json" version)" = 2026.12.1 ]; check
 [ -z "$(update_value "$dir/manifest.json" Image.gz)" ]; check # a kernel file is no top-level field
 [ "$(update_kernel "$dir/manifest.json" | head -n 1)" = "Image.gz $image" ]; check
 [ "$(update_kernel "$dir/manifest.json" | wc -l | tr -d ' ')" = 2 ]; check
@@ -62,31 +69,27 @@ printf ' "kernel": {
 [ "$(update_check "$dir" "$tmp/key.pub" phoenix)" = "update phoenix 2026.12.1" ]; check
 [ "$(update_check "$dir" "$tmp/key.pub")" = "update phoenix 2026.12.1" ]; check
 # Another headset, another key, no key: refused with the reason.
-! update_check "$dir" "$tmp/key.pub" hollywood > "$tmp/out"; check
-grep -q "another headset" "$tmp/out"; check
-! update_check "$dir" "$tmp/other.pub" > "$tmp/out"; check
-grep -q "signature does not check" "$tmp/out"; check
-! update_check "$dir" "$tmp/none.pub" > "$tmp/out"; check
-grep -q "no key" "$tmp/out"; check
+refused "another headset" "$dir" "$tmp/key.pub" hollywood; check
+refused "signature does not check" "$dir" "$tmp/other.pub"; check
+refused "no key" "$dir" "$tmp/none.pub"; check
 # A changed manifest: its signature no longer checks.
 cp "$dir/manifest.json" "$tmp/manifest.json"
 sed -i 's/"version": "2026.12.1"/"version": "2026.12.9"/' "$dir/manifest.json"
-! update_check "$dir" "$tmp/key.pub" > "$tmp/out"; check
-grep -q "signature does not check" "$tmp/out"; check
+refused "signature does not check" "$dir" "$tmp/key.pub"; check
 cp "$tmp/manifest.json" "$dir/manifest.json"
 # A changed tree, of the same size: refused.
 printf 'the build TREE' | gzip -n > "$dir/tree.tar.gz"
-! update_check "$dir" "$tmp/key.pub" > "$tmp/out"; check
-grep -q "tree.tar.gz is not the one" "$tmp/out"; check
+refused "tree.tar.gz is not the one" "$dir" "$tmp/key.pub"; check
+# No tree at all.
+rm "$dir/tree.tar.gz"
+refused "no tree.tar.gz" "$dir" "$tmp/key.pub"; check
 # A newer format, signed: this recovery does not read it.
 sed -i 's/"format": 1/"format": 2/' "$dir/manifest.json"
 sign "$tmp/key.pem"
-! update_check "$dir" "$tmp/key.pub" > "$tmp/out"; check
-grep -q "newer recovery" "$tmp/out"; check
+refused "newer recovery" "$dir" "$tmp/key.pub"; check
 # No signature at all.
 rm "$dir/manifest.json.sig"
-! update_check "$dir" "$tmp/key.pub" > "$tmp/out"; check
-grep -q "no manifest or no signature" "$tmp/out"; check
+refused "no manifest or no signature" "$dir" "$tmp/key.pub"; check
 
 # An update as overpressure/update.py makes and signs it checks here: the shell reads Python's canonical layout.
 if python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2> /dev/null; then

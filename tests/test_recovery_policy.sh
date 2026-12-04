@@ -17,10 +17,9 @@ cd "$(dirname "$0")/.."
 [ -n "$(recovery_reason 660 210 660 1 1 1)" ]
 # The dev loop's host contact renews the maximum runtime; without it the hour counts from boot.
 [ -z "$(recovery_reason 3700 600 3600 1 1 1 200)" ]
-[ -n "$(recovery_reason 3800 600 3600 1 1 1 200)" ]
 [ "$(recovery_reason 3800 600 3600 1 1 1 200)" = "maximum runtime: no host contact for 3600s" ]
 [ "$(recovery_reason 3600 600 3600 1 1 1 0)" = "hardware test exceeded 3600s" ]
 [ "$(recovery_reason 3600 600 3600 1 1 1)" = "hardware test exceeded 3600s" ]
 # Contact never cancels the connection deadline of an unauthenticated run.
 [ -n "$(recovery_reason 600 600 3600 1 1 0 590)" ]
-echo 'Recovery policy: 14 checks passed'
+echo 'Recovery policy: all checks passed'

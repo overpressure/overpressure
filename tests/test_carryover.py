@@ -47,7 +47,8 @@ class CarryOverTests(unittest.TestCase):
         self.assertEqual(carryover.previous(self.new), self.old)
         key = self.new / "out" / "dev" / "id_ed25519"
         brought = carryover.carry(self.old, self.new, headset_files=lambda: [key], say=lambda _text: None)
-        self.assertEqual(len(brought), 5, brought)
+        for words in ("the headset phoenix (devices/phoenix)", "the installer's records (out/install)", "the backup"):
+            self.assertTrue(any(line.startswith(words) for line in brought), (words, brought))
         self.assertFalse((self.new / ".env").exists())  # its .env migrated: the records keep what it named
         self.assertEqual(localconfig.records(self.new), {"PICO4_BACKUP": "backup/stock"})
         self.assertTrue((self.new / "backup" / "stock" / "manifest.json").is_file())
@@ -199,8 +200,8 @@ class AppDataTests(unittest.TestCase):
     def test_one_unpacked_a_folder_deeper_is_found_too(self):
         deeper = folder(self.home / "Desktop" / "VR tools", "overpressure-2026.10.0")
         (deeper / ".env").write_text("x=1\n", encoding="utf-8")
-        found = carryover.previous(self.data, carryover.portable_places(self.home))
-        self.assertIn(found, {self.old, deeper})  # the one used last of the two
+        (self.old / "backup").rename(self.old.parent / "moved-away")  # the one in Downloads holds no data now
+        self.assertEqual(carryover.previous(self.data, carryover.portable_places(self.home)), deeper)
 
     def test_the_home_folder_is_searched_one_level_and_hidden_folders_not_at_all(self):
         (self.old / "backup").rename(self.old.parent / "moved-away")  # only the folders below hold data

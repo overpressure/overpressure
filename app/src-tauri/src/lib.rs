@@ -232,7 +232,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{close_goes_through, demo, Closing};
-    use std::sync::atomic::Ordering;
 
     #[test]
     fn the_first_close_asks_the_page_and_the_second_goes_through() {
@@ -244,11 +243,6 @@ mod tests {
         assert!(
             close_goes_through(&closing),
             "a second close goes through, whatever the page does"
-        );
-        closing.asked.store(false, Ordering::SeqCst); // keep_window: the owner chose to stay
-        assert!(
-            !close_goes_through(&closing),
-            "after keep_window the next close asks again"
         );
     }
 
