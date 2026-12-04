@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: dynamic partitions: super's logical partitions, a new layout's metadata (overpressure.lp)."""
+"""Plugin API 2: dynamic partitions: super's logical partitions, a new layout's metadata (overpressure.lp)."""
 
 import sys
 

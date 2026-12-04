@@ -1,17 +1,17 @@
-# Headsets, downloads and updates
+# Plugins, downloads and updates
 
-**TL;DR.** overpressure holds no headset: each is its own repository with its own releases, downloaded into
-`devices/<codename>/`, checked against its published SHA-256 and its `headset.json`, and refused when it was made
-for a headset interface this overpressure cannot run. Every download goes through one module that verifies TLS with
+**TL;DR.** overpressure holds no headset's plugin: each is its own repository with its own releases, downloaded
+into `devices/<codename>/`, checked against its published SHA-256 and its `headset.json`, and refused when it was
+made for a plugin API version this overpressure cannot run. Every download goes through one module that verifies TLS with
 the system's own verifier, tries a short outage again and says why a failure failed. The app updates itself from
 overpressure's own releases, each update file checked against the key the app was built with.
 
-## Headsets in devices/
+## Plugins in devices/
 
-overpressure holds no headset. Each is its own repository (`overpressure/<codename>`) with its own releases,
+overpressure holds no headset's plugin. Each is its own repository (`overpressure/<codename>`) with its own releases,
 dropped into the ignored `devices/<codename>/`; [overpressure/catalogue.py](../../overpressure/catalogue.py)
-lists the headsets there are. `overpressure headset add` downloads one by channel, version or branch
-([the commands](../reference/command-line.md#headsets)); the app's *+* does the same.
+lists the headsets there are and their plugins. `overpressure headset add` downloads one by channel, version or branch
+([the commands](../reference/command-line.md#plugins)); the app's *+* does the same.
 
 - **A release** is the tag's source zip, checked against its published SHA-256 (a preview of a branch has none),
   unpacked into a new folder and checked against its `headset.json` before it replaces what was there.
@@ -19,21 +19,21 @@ lists the headsets there are. `overpressure headset add` downloads one by channe
   too) and its zip's SHA-256, or that it was asked for by version (pinned).
 - **Updates.** `headset update` and the headset page follow the recorded channel: a newer release on it (for a
   preview, another commit of its branch) is an update; a pinned release has none.
-- **A development checkout**, a Git clone of the headset's repository in its folder, is never replaced: Git updates
+- **A development checkout**, a Git clone of the plugin's repository in its folder, is never replaced: Git updates
   it.
-- **The headset interface.** `headset.json` names the interface the release was made for (`api`, `MAJOR.MINOR`,
-  [the headset interface](../develop/adding-a-headset.md#the-headset-interface)). `headset releases` marks each
+- **The plugin API.** `headset.json` names the interface the release was made for (`api`, `MAJOR.MINOR`,
+  [the plugin API](../develop/adding-a-headset.md#the-plugin-api)). `headset releases` marks each
   release this overpressure cannot run, with the reason, and the channels take the newest that runs. The registry
-  loads only a headset this overpressure runs; `overpressure devices` lists the others as refused, with the reason
+  loads only a plugin this overpressure runs; `overpressure devices` lists the others as refused, with the reason
   (update overpressure, use an older one, or download another release).
 
-The headsets are downloaded into the data root and found only there: they name their files relative to it
+The plugins are downloaded into the data root and found only there: they name their files relative to it
 ([two roots](architecture.md#two-roots)).
 
 ## Downloads
 
-Every download of overpressure and its headsets (the host tools, the headsets' releases, Alpine's packages, the
-stock OTA, a headset's kernel and packages) goes through [overpressure/web.py](../../overpressure/web.py):
+Every download of overpressure and its plugins (the host tools, the plugins' releases, Alpine's packages, the
+stock OTA, a plugin's kernel and packages) goes through [overpressure/web.py](../../overpressure/web.py):
 
 - **TLS** is verified by the system's own verifier through truststore, as pip does: CryptoAPI on Windows, the
   Security framework on macOS, OpenSSL with the system's roots on Linux. Python's own verifier on Windows trusts
@@ -53,7 +53,7 @@ stock OTA, a headset's kernel and packages) goes through [overpressure/web.py](.
 - **Mirrors**: a catalog build may list `mirrors`, the same archive on the vendor's other hosts. `ota.fastest`
   reads 4 MB from the archive's middle on each, for at most 15 s, leaves out a host that answers with another size
   or not at all, and takes the fastest; what comes from it is checked as from any other (each member's CRC-32, and
-  pins where a headset has them). A host is fast for an archive its edge has cached: PICO's US host gave 16 to
+  pins where a plugin has them). A host is fast for an archive its edge has cached: PICO's US host gave 16 to
   22 MB/s for one, under 1 MB/s for one it had not served.
 
 The pinned host tools come the same way, each archive checked by its SHA-256

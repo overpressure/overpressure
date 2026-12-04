@@ -16,12 +16,12 @@ describe("short words", () => {
     expect(shortVersion("")).toBe("—");
   });
 
-  it("says how a support that cannot run here gets going", () => {
-    expect(refusedTip("release 2026.11.0b1: it needs headset interface 1.5", "2026.12.0b0")).toBe(
-      "This release of its support doesn't run in this overpressure: open it and update to 2026.12.0b0",
+  it("says how a plugin that cannot run here gets going", () => {
+    expect(refusedTip("release 2026.11.0b1: it needs plugin API 1.5", "2026.12.0b0")).toBe(
+      "This release of its plugin doesn't run in this overpressure: open it and update to 2026.12.0b0",
     );
-    expect(refusedTip("release 2027.1.0: it needs headset interface 3.0", "")).toBe(
-      "Doesn't run in this overpressure: release 2027.1.0: it needs headset interface 3.0",
+    expect(refusedTip("release 2027.1.0: it needs plugin API 3.0", "")).toBe(
+      "Doesn't run in this overpressure: release 2027.1.0: it needs plugin API 3.0",
     );
   });
 

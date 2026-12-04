@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: Android A/B OTA payloads (overpressure.payload)."""
+"""Plugin API 2: Android A/B OTA payloads (overpressure.payload)."""
 
 import sys
 

@@ -106,9 +106,9 @@
 
   function updateNow(): void {
     jobWords = {
-      title: `Updating the ${headset.name}'s support`,
-      text: `overpressure downloads the ${headset.name}'s support ${update} onto this computer. Your headset does not change.`,
-      done: `This computer has the ${headset.name}'s support ${update} now. Your headset follows when you upgrade it.`,
+      title: `Updating the ${headset.name} plugin`,
+      text: `overpressure downloads the ${headset.name} plugin ${update} onto this computer. Your headset does not change.`,
+      done: `This computer has the ${headset.name} plugin ${update} now. Your headset follows when you upgrade it.`,
     };
     void startJob("download", "download", { channel: headset.channel || "stable", version: "", branch: headset.branch });
   }
@@ -127,7 +127,7 @@
     <div class="name">
       <h2 class="title">{headset.name}</h2>
       {#if headset.checkout}<Badge icon="branch" tone="info" tip="Development checkout: updated with git, never replaced" />{/if}
-      {#if headset.pinned}<Badge icon="pin" tip="Kept at this release: updates leave it" />{/if}
+      {#if headset.pinned}<Badge icon="pin" tip="Plugin kept at this release: updates leave it" />{/if}
     </div>
     <p class="facts muted">
       <span data-tip={headset.soc || undefined}>{shortSoc(headset.soc)}</span>
@@ -143,7 +143,7 @@
     {#if update}
       <button
         class="btn update"
-        data-tip="Download the support for {update}: the headset follows when you upgrade it"
+        data-tip="Download plugin {update}: the headset follows when you upgrade it"
         disabled={busy}
         onclick={updateNow}><Icon name="up" /> Update to {update}</button
       >

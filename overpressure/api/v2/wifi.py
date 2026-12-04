@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: the owner's Wi-Fi for a headset's installed system (overpressure.wifi)."""
+"""Plugin API 2: the owner's Wi-Fi for a headset's installed system (overpressure.wifi)."""
 
 import sys
 

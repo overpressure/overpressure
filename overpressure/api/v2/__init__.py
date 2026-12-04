@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use.
+"""Plugin API 2 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use.
 
     from overpressure.api.v2 import REPO, qualcomm
     from overpressure.api.v2.headset import Headset, Step

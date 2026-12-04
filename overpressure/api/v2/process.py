@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: bounded waits and running tools (overpressure.process)."""
+"""Plugin API 2: bounded waits and running tools (overpressure.process)."""
 
 import sys
 

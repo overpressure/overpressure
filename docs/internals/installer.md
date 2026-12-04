@@ -1,7 +1,7 @@
 # The installer's engine
 
-**TL;DR.** The installer is one engine for every headset: a headset gives it a plan, stages of tasks built on its
-commands and steps, and the engine runs them in order, records what is done, goes on after a failure where it
+**TL;DR.** The installer is one engine for every headset: a headset's plugin gives it a plan, stages of tasks
+built on its commands and steps, and the engine runs them in order, records what is done, goes on after a failure where it
 stopped, and talks to the app (or a terminal) in events. It is standard library only. A task that writes to the
 headset is never cut off, secrets never leave the engine's memory, and only one engine runs at a time. The
 headset's backup is checked before and after every move: exported as one file, imported, or chosen among several.
@@ -9,21 +9,21 @@ headset's backup is checked before and after every move: exported as one file, i
 | | |
 | --- | --- |
 | The engine | [overpressure/install.py](../../overpressure/install.py) |
-| A headset's plan | `Headset.install_plan()`, from the headset's own module (the PICO 4's `tooling/installer/install.py`) on the shared building blocks of [overpressure/roles.py](../../overpressure/roles.py) |
+| A plugin's plan | `Headset.install_plan()`, from the plugin's own module (the PICO 4 plugin's `tooling/installer/install.py`) on the shared building blocks of [overpressure/roles.py](../../overpressure/roles.py) |
 | Its commands | `overpressure install`, `upgrade`, `restore`, `backup` ([the command line](../reference/command-line.md#the-installer-and-the-backups)) |
 | Its events | [the engine's protocol](../reference/engine-protocol.md#events) |
 
 ## Plans and workflows
 
-A headset's plan comes from `Headset.install_plan()`: stages, each a list of tasks built on its commands and
-steps. A headset without one has no installer (exit status 2).
+A plugin's plan comes from `Headset.install_plan()`: stages, each a list of tasks built on its commands and
+steps. A plugin without one has no installer (exit status 2).
 
-- **Workflows.** A headset may give more than the install (`Headset.workflows()`, each a `Workflow`: key, title,
+- **Workflows.** A plugin may give more than the install (`Headset.workflows()`, each a `Workflow`: key, title,
   summary, whether it erases the headset) with their plans (`Headset.plan(key)`); `install --workflow KEY` runs
   one. `upgrade` is `install --workflow upgrade` (a new system, the data kept), `restore` is
   `install --workflow restore` (back to the headset's own system). Before a run, `Headset.workflow_problem(key)`
   may refuse it (exit status 2).
-- **Flavours.** The install asks which system the headset gets when the headset offers more than one
+- **Flavours.** The install asks which system the headset gets when its plugin offers more than one
   ([flavours](../develop/adding-a-headset.md#flavours)): SteamOS by default, later overpressure OS. An upgrade
   builds the one installed; another one means installing again.
 - **Questions before the start.** The app asks what a workflow needs before it starts (`Headset.questions`) and
@@ -43,11 +43,11 @@ Tasks run in order; the first failure ends the run.
   `"completed": {"release": ..., "at": UTC}` in its own. A workflow that changes the headset records its last run
   in `"last"`: `running` with its start while it runs (still there: it was cut off), then the `finished` event's
   fields with when it ended.
-- **Another release.** The state records the headset's tooling (`"release"`: its tag and zip, or the development
-  checkout); progress another release made starts over, the choices kept, so a changed plan never resumes in the
+- **Another release.** The state records the plugin (`"release"`: its tag and zip, or the development
+  checkout); progress another plugin release made starts over, the choices kept, so a changed plan never resumes in the
   middle, and each task's done check skips what is there already.
-- **What the headset runs.** `install.installed_release` reads it: the release of its last finished install or
-  upgrade (none after a restore).
+- **What the headset runs.** `install.installed_release` reads it: the plugin release of its last finished install
+  or upgrade (none after a restore).
 
 ## Running tasks
 
@@ -119,7 +119,7 @@ computer in with none of its keys gets Restore alone.
 The restore writes through overpressure's recovery, as for any other headset. The owner's key gets
 into the installed system, which the restore restarts there; without one it asks *How should the restore reach the
 headset?* (`roles.reach_ask`): with the owner's key, whose location goes into Settings, or by hand, where the
-headset names its way into the recovery with its buttons (`Roles.RECOVERY_BY_HAND`; the PICO 4: volume up held
+plugin names the headset's way into the recovery with its buttons (`Roles.RECOVERY_BY_HAND`; the PICO 4: volume up held
 while it is switched on), and the restore goes on at the recovery's first login. A headset without that way in
 goes into EDL mode by hand, and its whole backup goes back over EDL. The restore needs the headset's backup either
 way: imported from the computer that made it ([backups](#backups)).

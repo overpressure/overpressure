@@ -39,7 +39,7 @@
 <div class="cards">
   {#each shown as h (h.codename)}
     <div class="cell">
-      <!-- A support that cannot run here opens only to its update: its page offers nothing else. -->
+      <!-- A plugin that cannot run here opens only to its update: its page offers nothing else. -->
       <button
         class="tile"
         onclick={() => app.open(h.codename)}
@@ -54,7 +54,7 @@
       </button>
       <span class="badges">
         {#if h.refused}<Badge icon="alert" tone="bad" tip={refusedTip(h.refused, app.updates[h.codename] ?? "")} />
-        {:else if app.updates[h.codename]}<Badge icon="up" tone="warn" tip={`Update available: ${app.updates[h.codename]}`} />{/if}
+        {:else if app.updates[h.codename]}<Badge icon="up" tone="warn" tip={`Plugin update available: ${app.updates[h.codename]}`} />{/if}
       </span>
     </div>
   {/each}

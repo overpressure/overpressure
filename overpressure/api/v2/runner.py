@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a step's command line (overpressure.runner)."""
+"""Plugin API 2: a step's command line (overpressure.runner)."""
 
 import sys
 

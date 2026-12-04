@@ -1,6 +1,6 @@
 # The app
 
-**TL;DR.** The overpressure app is how you use overpressure: it downloads your headset's release, looks at the
+**TL;DR.** The overpressure app is how you use overpressure: it downloads your headset's plugin, looks at the
 headset when you plug it in, offers what fits (install, upgrade, restore, check), runs it with one button and
 shows how far it is, keeps your headset's backups and saves the logs for a bug report. Your data lives in a folder
 of its own that an update or an uninstall never touches. The app updates itself when a newer release is out.
@@ -20,16 +20,16 @@ start the app then offers to bring over an earlier overpressure folder ([first s
 
 ## Headsets
 
-The headsets on this computer as tiles with their pictures, a newer release marked, and a search once there are
-several. *+* adds one from the list of headsets with its version: the newest stable, the newest beta or one release.
-Folded away under *Developer options*, *A branch* takes the newest commit of one of its repository's branches,
-`main` first (a preview of its development state, untested). A headset in development has only branches, after a
-warning.
+The headsets on this computer as tiles with their pictures, a newer plugin release marked, and a search once there
+are several. *+* adds one from the list of headsets with its plugin's version: the newest stable, the newest beta or
+one release. Folded away under *Developer options*, *A branch* takes the newest commit of one of its plugin
+repository's branches, `main` first (a preview of its development state, untested). A headset in development has
+only branches, after a warning.
 
 ## A headset's page
 
-A compact header shows the headset's picture, one line of facts, *Update to …* when there is a newer release, and
-*Change version*.
+A compact header shows the headset's picture, one line of facts with its plugin's version, *Update to …* when there
+is a newer plugin release, and *Change version*.
 
 **The look.** A headset that can look at itself asks to be plugged in first. The look changes nothing: it shows
 what runs on the headset (*Connected:* and the headset's name, with a dot while it is there and a spinner while it
@@ -121,7 +121,7 @@ an uninstall never reaches:
 ## Dialogs and waits
 
 What must not be left half-way runs in a dialog that cannot be closed while it runs (no close button, Escape does
-nothing), with its bar and, at the end, how it ended and *Close*: a headset's update or another version, *Save
+nothing), with its bar and, at the end, how it ended and *Close*: a plugin's update or another version, *Save
 logs*, the backups' export, import and check, *Import backup…* after a failed run, and bringing an earlier
 overpressure's data over. An error or a warning is a dialog closed with *OK*: a workflow that cannot start now,
 something that did not work. A short confirmation (*copied*) shows in the status bar.
@@ -147,7 +147,7 @@ shows a skipped version with *Update*, and its *Check for updates* (also in the 
 Installed with apt or dnf, the app offers no update of its own: your package manager updates it with the rest of the
 system.
 
-overpressure comes in three channels, as each headset does:
+overpressure comes in three channels, as each headset's plugin does:
 
 | Channel | Version | Where |
 | --- | --- | --- |
@@ -157,14 +157,14 @@ overpressure comes in three channels, as each headset does:
 
 A stable app takes stable releases only; a beta takes betas too, and a stable release once it is the newest.
 
-## Updating a headset's release
+## Updating a headset's plugin
 
-A headset's release follows the channel you downloaded it from: *Update to …* on its page offers a newer release
-on it (for a branch, its newer commit). *Change version* takes another release of it. A
+A headset's plugin follows the channel you downloaded it from: *Update to …* on its page offers a newer release
+on it (for a branch, its newer commit). *Change version* takes another release of its plugin. A
 release chosen by its version stays as it is: it gets no updates. A release this overpressure cannot run is listed
 with the reason, and the channels take the newest that runs.
 
-This updates the app's copy of the release. The headset's installed system gets it with *Upgrade*, or, on a headset
+This updates the app's copy of the plugin. The headset's installed system gets it with *Upgrade*, or, on a headset
 whose system has the updater, by itself over its own network: the PICO 4 in Overpressure Settings → Updates
 ([the PICO 4's updates](https://github.com/overpressure/phoenix/blob/main/docs/use/using.md#updates)).
 

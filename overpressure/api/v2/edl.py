@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a Qualcomm Android headset's adb and EDL steps (overpressure.edl)."""
+"""Plugin API 2: a Qualcomm Android headset's adb and EDL steps (overpressure.edl)."""
 
 import sys
 

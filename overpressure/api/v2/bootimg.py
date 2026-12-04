@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: Android boot images (overpressure.bootimg)."""
+"""Plugin API 2: Android boot images (overpressure.bootimg)."""
 
 import sys
 

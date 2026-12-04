@@ -56,7 +56,7 @@ jobs:
         run: |
           api=$(python3 -c 'import json; print(json.load(open("headset.json"))["api"])')
           headset=$(python3 -c 'import json; print(json.load(open("headset.json"))["name"])')
-          title=$(python3 .overpressure/scripts/release.py notes "$GITHUB_REF_NAME" --title "$headset" --api "$api")
+          title=$(python3 .overpressure/scripts/release.py notes "$GITHUB_REF_NAME" --title "$headset plugin" --api "$api")
           echo "title=$title" >> "$GITHUB_OUTPUT"
           cat notes.md
       # The tag's own words are published as they are: nothing private in them (the history scan reads commits).

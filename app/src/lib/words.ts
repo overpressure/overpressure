@@ -41,10 +41,10 @@ export function runTitle(workflow: string): string {
 }
 
 /**
- * Why a headset's support cannot run in this overpressure, for its tile's badge. With UPDATE (a newer release that
- * runs here) the way out is the headset's own update, which its page offers; without, what overpressure said.
+ * Why a headset's plugin cannot run in this overpressure, for its tile's badge. With UPDATE (a newer release that
+ * runs here) the way out is the plugin's own update, which its page offers; without, what overpressure said.
  */
 export function refusedTip(refused: string, update: string): string {
-  if (update) return `This release of its support doesn't run in this overpressure: open it and update to ${update}`;
+  if (update) return `This release of its plugin doesn't run in this overpressure: open it and update to ${update}`;
   return `Doesn't run in this overpressure: ${refused}`;
 }

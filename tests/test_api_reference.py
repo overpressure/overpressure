@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""docs/reference/api.md, the headset interface's reference, against the code it is written from (api-reference.py)."""
+"""docs/reference/api.md, the plugin API's reference, against the code it is written from (api-reference.py)."""
 
 import importlib.util
 import unittest
@@ -38,7 +38,7 @@ class ApiReferenceTests(unittest.TestCase):
                 self.assertIn(f"`overpressure.api.v2.{module.stem}`:", text)
 
     def test_it_names_the_newest_interface(self):
-        self.assertIn(f"headset interface {headset.API}, ", self.text)
+        self.assertIn(f"plugin API {headset.API}, ", self.text)
 
     def test_a_signature_keeps_its_words_without_its_comments(self):
         text = self.text

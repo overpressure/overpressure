@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: Windows' USB network link (overpressure.windows_ncm)."""
+"""Plugin API 2: Windows' USB network link (overpressure.windows_ncm)."""
 
 import sys
 

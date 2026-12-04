@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a kernel image's version and configuration (overpressure.kernelinfo)."""
+"""Plugin API 2: a kernel image's version and configuration (overpressure.kernelinfo)."""
 
 import sys
 

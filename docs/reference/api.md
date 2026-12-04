@@ -1,11 +1,11 @@
-# Headset interface reference
+# Plugin API reference
 
-**TL;DR.** Every name a headset may use in headset interface 2.3, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in plugin API 2.3, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
 The rules (a minor only adds, a break makes a new major) are in
-[the headset interface](../develop/adding-a-headset.md#the-headset-interface), what each minor added in
+[the plugin API](../develop/adding-a-headset.md#the-plugin-api), what each minor added in
 [what a headset may use](../develop/adding-a-headset.md#what-a-headset-may-use): a headset made for an
 older minor uses only what that minor had. The source links lead to the code, which says more than its
 first paragraph.
@@ -16,7 +16,7 @@ first paragraph.
 
 | Module | What it is |
 | --- | --- |
-| [`overpressure.api.v2`](#overpressureapiv2) | Headset interface 2 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use. |
+| [`overpressure.api.v2`](#overpressureapiv2) | Plugin API 2 (overpressure.headset.SUPPORTED names its newest minor): what a headset may use. |
 | [`acceptance`](#acceptance) | the acceptance runner's scaffolding |
 | [`android`](#android) | adb and fastboot, fail-closed, each command naming the serial |
 | [`assets`](#assets) | a headset's assets out of its stock folder |
@@ -595,7 +595,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 3}`: The headset interface, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-headset-interface): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 3}`: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.

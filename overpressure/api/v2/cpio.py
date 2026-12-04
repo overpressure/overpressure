@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: cpio archives (ramdisks) (overpressure.cpio)."""
+"""Plugin API 2: cpio archives (ramdisks) (overpressure.cpio)."""
 
 import sys
 

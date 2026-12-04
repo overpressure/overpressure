@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's own systems and USB modes, the executor's side (overpressure.recovery)."""
+"""Plugin API 2: a headset's own systems and USB modes, the executor's side (overpressure.recovery)."""
 
 import sys
 

@@ -2,7 +2,7 @@
 
 **TL;DR.** A development checkout runs overpressure with [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer,
 from the repository root: `uv sync`, then `uv run overpressure` and `uv run python -m unittest`. `make lint` runs
-ruff and ty as CI does; Windows has a few traps of its own. A headset is worked on as a Git clone in `devices/<codename>/`. The app runs from the
+ruff and ty as CI does; Windows has a few traps of its own. A headset's plugin is worked on as a Git clone in `devices/<codename>/`. The app runs from the
 checkout with `pnpm tauri dev`, on its demo engine unless asked otherwise; `pnpm bundle` builds its installer with
 the bundled engine.
 
@@ -14,13 +14,13 @@ Working on it uses [uv](https://docs.astral.sh/uv/), [ruff](https://docs.astral.
 
 ```sh
 uv sync                        # .venv with the tool (editable) and its packages, ruff and ty
-uv run overpressure headset list  # the headsets there are, and which release devices/ holds
+uv run overpressure headset list  # the plugins there are, and which release devices/ holds
 uv run overpressure headset add phoenix  # its newest stable release, never a beta (--channel beta|preview, --version V, --branch NAME)
 uv run overpressure headset update phoenix  # what its channel offers now, when newer
-uv run overpressure devices       # the headsets in devices/, and those this version cannot run
+uv run overpressure devices       # the plugins in devices/, and those this version cannot run
 uv run overpressure doctor        # what this computer lacks, with fixes
 uv run overpressure install       # the installer in a terminal; also upgrade, restore
-uv run overpressure steps         # the headset's steps and the command lines they run
+uv run overpressure steps         # the plugin's steps and the command lines they run
 ```
 
 Every command is in [the command line](../reference/command-line.md). A checkout is its own data root: its
@@ -31,8 +31,8 @@ Every command is in [the command line](../reference/command-line.md). A checkout
 ## Lint and tests
 
 ```sh
-uv run python -m unittest      # the host tests, and each downloaded headset's, in seconds
-make lint                      # as CI, and the headsets in devices/: ruff format --check, ruff check, ty check
+uv run python -m unittest      # the host tests, and each downloaded plugin's, in seconds
+make lint                      # as CI, and the plugins in devices/: ruff format --check, ruff check, ty check
 make format                    # ruff format, ruff check --fix
 ```
 
@@ -42,22 +42,22 @@ The target is Python 3.12, the app's. Tests need no docstrings or return annotat
 outside the tests. Any other exception is a `# noqa: RULE` with its reason. The headsets' own programs are packages
 in overpressure/packages, whose builds run their tests.
 
-`overpressure container run -- make test` runs the host tests and every headset's shell tests on Linux, in the
+`overpressure container run -- make test` runs the host tests and every plugin's shell tests on Linux, in the
 build container, on any host ([Linux-root steps](../internals/steps.md#linux-root-steps)).
 
-## A headset's folder
+## A plugin's folder
 
-A headset is a repository of its own. Its development checkout is a Git clone in its folder, which
+A headset's plugin is a repository of its own. Its development checkout is a Git clone in its folder, which
 `headset add` never replaces:
 
 ```sh
 git clone https://github.com/overpressure/phoenix devices/phoenix
 ```
 
-A headset's folder is outside this repository's Git, and `ruff`/`ty` skip it when run on `.`; name it
+A plugin's folder is outside this repository's Git, and `ruff`/`ty` skip it when run on `.`; name it
 (`uv run ruff check devices/phoenix`, `uv run ty check devices/phoenix`) and run its tests with
 `uv run python -m unittest discover -t . -s devices/phoenix/tests`. `uv run python -m unittest` from the root runs
-them too. A new headset: [adding a headset](adding-a-headset.md).
+them too. A new headset's plugin: [adding a headset](adding-a-headset.md).
 
 ## On Windows
 

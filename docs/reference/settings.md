@@ -12,8 +12,8 @@ host tools.
 Nothing about where things are is the owner's to set: each headset keeps its private files in its own folders,
 its backups in `backup/<codename>/` (the PICO 4's way back in `backup/phoenix/stock`) and its unlock files in
 `assets/<codename>/`, so that a PICO 4 and a Quest 2 share one computer; the tools are the fetched or shipped
-ones. A headset declares its folders with `Settings.CODENAME`; one without keeps the shared `backup/` and
-`assets/`. A release that kept its files there before moves them into its own folders, once, as overpressure
+ones. A plugin declares its headset's folders with `Settings.CODENAME`; one without keeps the shared `backup/` and
+`assets/`. A plugin release that kept its files there before moves them into its own folders, once, as overpressure
 starts (`Headset.settle_files`, `localconfig.take_over`): each a rename on the same disk, nothing copied, deleted
 or replaced, the records that name a moved place updated; a file that cannot move now (in use) is found where it
 is. A development checkout's files stay where they are until `overpressure settle`, since its tests run the
@@ -54,7 +54,7 @@ folder, or a checkout's own root.
 | `backup/` | each headset's backups, in `backup/<codename>/` |
 | `assets/` | each headset's unlock files, in `assets/<codename>/` |
 | `cache/` | downloads and the host tools (`cache/tools`) |
-| `devices/` | the headsets' releases |
+| `devices/` | the plugins' releases |
 
 ## Environment variables
 
@@ -75,7 +75,7 @@ folder, or a checkout's own root.
 | `OVERPRESSURE_BUILD_JOBS` | a package build's parallel jobs for meson in the container, beside `MAKEFLAGS` and `CMAKE_BUILD_PARALLEL_LEVEL` ([parallel jobs](../internals/steps.md#linux-root-steps)) |
 | `GITHUB_ACTIONS` | `true`: administrator rights are not refused (GitHub's Windows runners always have them) |
 
-A headset's own keys (`PICO4_ADB_SERIAL` and the like) are listed with their comments in its `env.example`.
+A plugin's own keys (`PICO4_ADB_SERIAL` and the like) are listed with their comments in its `env.example`.
 
 ## Dependencies
 
@@ -102,7 +102,7 @@ mode's *Check dependencies* does, and only it asks the build container, which ma
 share a folder.
 
 The builds' checks are the build container's ([Linux-root steps](../internals/steps.md#linux-root-steps)), for
-builds on this computer: optional, never missing, since a headset can build its own system (the PICO 4's
+builds on this computer: optional, never missing, since a headset can build its own system (the PICO 4 plugin's
 installer does, and skips them):
 
 | Check | Fix when it is not there |

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's development loop on the command line (overpressure.devcli)."""
+"""Plugin API 2: a headset's development loop on the command line (overpressure.devcli)."""
 
 import sys
 

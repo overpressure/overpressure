@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: verified backups, their archives, and the window's words for them (overpressure.backup)."""
+"""Plugin API 2: verified backups, their archives, and the window's words for them (overpressure.backup)."""
 
 import sys
 

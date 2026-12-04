@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's assets out of its stock folder (overpressure.assets)."""
+"""Plugin API 2: a headset's assets out of its stock folder (overpressure.assets)."""
 
 import sys
 

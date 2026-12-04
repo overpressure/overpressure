@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: FAT images, read without mounting (overpressure.fat)."""
+"""Plugin API 2: FAT images, read without mounting (overpressure.fat)."""
 
 import sys
 

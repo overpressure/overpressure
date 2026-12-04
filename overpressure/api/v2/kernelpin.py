@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's pin of overpressure/linux and its contracts (overpressure.kernelpin)."""
+"""Plugin API 2: a headset's pin of overpressure/linux and its contracts (overpressure.kernelpin)."""
 
 import sys
 

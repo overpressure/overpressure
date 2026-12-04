@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a headset's settings in .env (overpressure.localconfig)."""
+"""Plugin API 2: a headset's settings in .env (overpressure.localconfig)."""
 
 import sys
 

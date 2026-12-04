@@ -1,6 +1,6 @@
 <!--
-  The README of a headset's repository. Every headset's README follows this template, so that they all look and
-  read the same. It is written for owners, not developers: plain words, no file paths or commands outside
+  The README of a headset's plugin repository. Every plugin's README follows this template, so that they all look
+  and read the same. It is written for owners, not developers: plain words, no file paths or commands outside
   "Install" and "For developers", and every "doesn't work" links its issue.
 
   Replace each {{...}}. Keep every section and every row of "What works" in this order; a row that does not

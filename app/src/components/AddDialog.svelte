@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Unlicense -->
-<!-- Add a headset: the catalogue, then its version: the newest stable, the newest beta or one release; under
+<!-- Add a headset: the catalogue, then its plugin's version: the newest stable, the newest beta or one release; under
      Developer options (folded away) a branch's newest commit, main first: a preview, untested. Then the download. A
      headset in development has only branches, with a warning. With CODENAME it opens at that headset's version
      (Change version). -->
@@ -98,7 +98,7 @@
       setTimeout(() => {
         close();
         app.open(done);
-        app.say(`Downloaded the ${chosen?.name ?? done}'s support.`);
+        app.say(`Downloaded the ${chosen?.name ?? done} plugin.`);
       }, 600);
     }
   });
@@ -128,7 +128,7 @@
   onclose={onclose}
 >
   <div class="title">
-    <h2 id="add-title">{downloading ? "Downloading…" : chosen ? "Choose a version" : "Add a headset"}</h2>
+    <h2 id="add-title">{downloading ? "Downloading…" : chosen ? "Choose a plugin version" : "Add a headset"}</h2>
     {#if !downloading}<button class="iconbtn" aria-label="Close" onclick={close}><Icon name="close" /></button>{/if}
   </div>
 
@@ -168,7 +168,7 @@
       {:else if failure}
         <p class="callout bad">{failure}</p>
       {:else if !found}
-        <p class="muted wait" role="status"><Spinner />Looking for its releases…</p>
+        <p class="muted wait" role="status"><Spinner />Looking for its plugin's releases…</p>
       {:else if found.development}
         <div class="callout">
           <Icon name="alert" size={20} />
@@ -188,7 +188,7 @@
         {#if job}<JobStatus {job} />{/if}
       {:else}
         <fieldset class="channels" disabled={job !== null && job.code === null}>
-          <legend class="sr-only">Version</legend>
+          <legend class="sr-only">Plugin version</legend>
           <label class="channel" class:none={!newestStable}>
             <input type="radio" bind:group={channel} value="stable" disabled={!newestStable} />
             <span

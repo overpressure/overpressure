@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a Qualcomm Android headset's device commands (overpressure.devicecli)."""
+"""Plugin API 2: a Qualcomm Android headset's device commands (overpressure.devicecli)."""
 
 import sys
 

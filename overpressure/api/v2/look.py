@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: a look at a headset on USB without changing it (overpressure.look)."""
+"""Plugin API 2: a look at a headset on USB without changing it (overpressure.look)."""
 
 import sys
 

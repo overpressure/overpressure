@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: HTTPS downloads (overpressure.web)."""
+"""Plugin API 2: HTTPS downloads (overpressure.web)."""
 
 import sys
 

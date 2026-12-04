@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: flashing through fastboot, the RAM boot (overpressure.fastboot)."""
+"""Plugin API 2: flashing through fastboot, the RAM boot (overpressure.fastboot)."""
 
 import sys
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Unlicense
-"""Headset interface 2: this computer's power, and the headset's battery before writes (overpressure.power)."""
+"""Plugin API 2: this computer's power, and the headset's battery before writes (overpressure.power)."""
 
 import sys
 

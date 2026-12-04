@@ -38,10 +38,10 @@ library runs on it, Windows games through Proton and FEX, Android games through 
 Steam Link. One installer has the system built from public downloads and puts it on the headset (the PICO 4
 builds its own, through your computer's connection); the way back to the headset's own system is one click away.
 
-Each headset is its own repository with its own releases, dropped into `devices/` of one shared tool: the
-installer downloads the one you choose. The PICO 4 is the first; more are welcome
+Each headset has its plugin, a repository of its own with its own releases, dropped into `devices/` of one shared
+app: the app downloads the one you choose. The PICO 4 is the first; more are welcome
 ([adding a headset](docs/develop/adding-a-headset.md), starting from
-[the headset template](https://github.com/overpressure/headset-template)).
+[the plugin template](https://github.com/overpressure/headset-template)).
 
 > [!WARNING]
 > A beta for owners who accept the risk. It replaces the headset's system, erases its data and ends what is left of
@@ -73,15 +73,15 @@ checks them and says what to install. The disk space and time the install takes 
    executable). The app brings its own Python; nothing else is installed on the computer.
 2. Start overpressure. On its first start it offers to bring over what an earlier overpressure folder holds: your
    settings, your headset's backup and what the installer knows. It updates itself when a newer release is out.
-3. Accept the disclaimer and choose your headset. The first time, **Download** fetches its newest stable
+3. Accept the disclaimer and choose your headset. The first time, **Download** fetches its plugin's newest stable
    release (or a beta, a preview of its development state, an older release) into `devices/`.
 4. Choose what to do: **Install**, **Upgrade** or **Restore to stock**. Each is a few stages with one button
    each, and goes on where it stopped when started again.
 
 Step by step: [installing](docs/use/install.md). Stuck, or not sure? [When something goes
 wrong](docs/use/troubleshooting.md), or ask in the [Help room](https://matrix.to/#/#overpressure-help:matrix.org)
-of the project's Matrix space. A bug goes to its headset's issues (the headset's README says how), with the logs the
-app saves (*Save logs*).
+of the project's Matrix space. A bug goes to the issues of its headset's plugin (the plugin's README says how), with
+the logs the app saves (*Save logs*).
 
 ## Documents
 
@@ -92,7 +92,7 @@ All of them, every headset's too, as one site with search: [docs.overpressure.or
 | [Use](docs/use/README.md) | owners | [installing](docs/use/install.md), [the app](docs/use/app.md), [when something goes wrong](docs/use/troubleshooting.md) |
 | [Internals](docs/internals/README.md) | how it works | [how overpressure fits together](docs/internals/architecture.md) |
 | [Develop](docs/develop/README.md) | contributors | [setting up](docs/develop/setup.md), [adding a headset](docs/develop/adding-a-headset.md), [releasing](docs/develop/releasing.md) |
-| [Reference](docs/reference/README.md) | looking a fact up | [the command line](docs/reference/command-line.md), [settings](docs/reference/settings.md), [the headset interface](docs/reference/api.md) |
+| [Reference](docs/reference/README.md) | looking a fact up | [the command line](docs/reference/command-line.md), [settings](docs/reference/settings.md), [the plugin API](docs/reference/api.md) |
 
 ## For developers
 
@@ -101,8 +101,8 @@ development checkout runs it with [uv](https://docs.astral.sh/uv/) and Python 3.
 root (`uv run overpressure doctor`, `uv run python -m unittest`); the app runs from it with
 `cd app && pnpm install && pnpm tauri dev` on its demo engine ([setting up](docs/develop/setup.md)).
 `overpressure/` is the generic tool: the installer's engine, the build container, the formats Android-based headsets
-share. `devices/<codename>/` holds one headset each, downloaded or a Git clone of its repository: its plan, images
-and drivers. A new headset is a repository of its own and an entry in the catalogue
+share. `devices/<codename>/` holds one headset's plugin each, downloaded or a Git clone of its repository: its plan,
+images and drivers. A new headset is a plugin repository of its own and an entry in the catalogue
 ([adding a headset](docs/develop/adding-a-headset.md)). Device data, vendor files and builds stay in the ignored
 `backup/`, `assets/`, `cache/`, `out/`, `settings.json` and `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SECURITY.md](SECURITY.md).
