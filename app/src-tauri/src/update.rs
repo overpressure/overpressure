@@ -60,14 +60,21 @@ fn managed() -> Result<(), String> {
     }
 }
 
-/// The manifest's URL, when it is one of overpressure's own releases' files.
+/// The manifest's URL, when it is one of overpressure's own releases' files. The parsed URL is checked, as it is
+/// fetched: in the raw string a %2e%2e is no `..`, parsed it leaves the releases' path.
 fn manifest_url(manifest: &str) -> Result<Url, String> {
-    if !manifest.starts_with(RELEASES) || manifest.contains("..") {
-        return Err(format!(
-            "not a manifest of overpressure's releases: {manifest}"
-        ));
+    let refused = || format!("not a manifest of overpressure's releases: {manifest}");
+    let releases = Url::parse(RELEASES).expect("RELEASES is a URL");
+    let url = Url::parse(manifest).map_err(|_| refused())?;
+    if url.scheme() != releases.scheme()
+        || url.host_str() != releases.host_str()
+        || url.port() != releases.port()
+        || !url.path().starts_with(releases.path())
+        || url.path().contains("..")
+    {
+        return Err(refused());
     }
-    Url::parse(manifest).map_err(|e| e.to_string())
+    Ok(url)
 }
 
 /// Download the release @p manifest names, version @p version (semver, as the engine named it), check its
@@ -126,6 +133,15 @@ mod tests {
         );
         assert!(manifest_url(
             "https://github.com/overpressure/overpressure/releases/download/../../x/y.json"
+        )
+        .is_err());
+        // %2e%2e is a `..` once parsed: it leaves the releases for another repository's.
+        assert!(manifest_url(
+            "https://github.com/overpressure/overpressure/releases/download/%2e%2e/%2e%2e/%2e%2e/%2e%2e/someone/else/releases/download/1/x.json"
+        )
+        .is_err());
+        assert!(manifest_url(
+            "https://example.com/overpressure/overpressure/releases/download/2026.12.0/overpressure-app.json"
         )
         .is_err());
     }
