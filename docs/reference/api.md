@@ -926,15 +926,15 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `files: dict[str, str]`: name -> SHA-256
   - `url(self, name: str) -> str`: Return the download URL of the release's file @p name.
   - `source_url(self, path: str) -> str`: Return the URL of the pinned commit's file @p path (the tree as it is, no history).
-- `pin_path(headset: Path) -> Path`: Return the headset's kernel pin: its kernel.json, or an older headset's kernel/release.json.
+- `pin_path(headset: Path) -> Path`: Return the headset's kernel pin, its kernel.json.
 - `release(path: Path) -> Release`: Return the pin in @p path: a kernel.json (its build values aside), or a packages.json (no image, no files).
 - `sha256(path: Path) -> str`: Return @p path's SHA-256 (empty for an empty file, which no pin names).
 - `mismatches(folder: Path, pin: Release, *, built: bool = False) -> list[str]`: Return the files in @p folder that are missing or differ from the pin, as messages.
 - `current(folder: Path, pin: Release) -> bool`: Tell whether @p folder holds the pinned kernel's files.
 - `fetch(folder: Path, pin: Release, *, log: Log = print, opener: Opener | None = None) -> list[str]`: Download the pinned release's files into @p folder, each checked by hash; return their names.
 - `STEP = "overpressure/build/build-kernel-step.sh"`: overpressure's kernel build step (build/build-kernel-step.sh HEADSET WORKDIR), as the build container runs it.
-- `build_argv(step: str, work: str, *, headset: str = "") -> list[str]`: Return the command line that runs the kernel build @p step (a script) here, in the build container.
-- `build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str = "") -> int`: Build the pinned commit with @p step in the image the release was built with; return its exit status.
+- `build_argv(step: str, work: str, *, headset: str) -> list[str]`: Return the command line that runs the kernel build @p step (a script) here, in the build container.
+- `build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str) -> int`: Build the pinned commit with @p step in the image the release was built with; return its exit status.
 - class `Contract` (@dataclass(frozen=True)): A name or path the headset uses and the kernel must provide.
   - `name: str`
   - `kernel: tuple[tuple[str, str], ...]`

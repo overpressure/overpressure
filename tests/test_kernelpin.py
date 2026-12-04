@@ -51,26 +51,13 @@ class PinTests(unittest.TestCase):
 
     def test_a_kernel_pin_and_a_packages_pin_read_alike(self):
         with tempfile.TemporaryDirectory() as tmp:
-            kernel, packages = Path(tmp) / "release.json", Path(tmp) / "packages.json"
-            kernel.write_text(
-                json.dumps({"repository": "r", "tag": "t", "commit": "c", "image": "i", "files": {"a": "d"}})
-            )
+            kernel, packages = Path(tmp) / "kernel.json", Path(tmp) / "packages.json"
+            # A kernel pin's build values are build-kernel.sh's: the pin reads without them.
+            pin = {"repository": "r", "tag": "t", "commit": "c", "image": "i", "files": {"a": "d"}, "build": {}}
+            kernel.write_text(json.dumps(pin))
             packages.write_text(json.dumps({"repository": "p", "tag": "2026.11.27", "commit": "e"}))
             self.assertEqual(kernelpin.release(kernel), kernelpin.Release("r", "t", "c", "i", {"a": "d"}))
             self.assertEqual(kernelpin.release(packages), kernelpin.Release("p", "2026.11.27", "e", "", {}))
-
-    def test_the_pin_is_the_headsets_kernel_json_or_an_older_headsets_release_json(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            headset = Path(tmp)
-            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel.json")  # neither: the new name
-            (headset / "kernel").mkdir()
-            (headset / "kernel" / "release.json").write_text("{}")
-            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel" / "release.json")  # before 1.16
-            pin = {"repository": "r", "tag": "t", "commit": "c", "image": "i", "files": {}, "build": {"dtb": "x"}}
-            (headset / "kernel.json").write_text(json.dumps(pin))
-            self.assertEqual(kernelpin.pin_path(headset), headset / "kernel.json")
-            # Its build values are build-kernel.sh's: the pin reads as before.
-            self.assertEqual(kernelpin.release(kernelpin.pin_path(headset)), kernelpin.Release("r", "t", "c", "i", {}))
 
 
 class FetchTests(unittest.TestCase):
@@ -127,16 +114,11 @@ class BuildTests(unittest.TestCase):
 
         pin = pin_of({})
         container = ["-m", "overpressure", "container", "run", "--", "bash"]
-        # overpressure's step takes the headset's folder first; an older headset's own script only the work folder.
-        for step, headset, words in (
-            (kernelpin.STEP, "devices/x", [kernelpin.STEP, "devices/x", "/build/kernel"]),
-            ("devices/x/scripts/build-kernel-step.sh", "", ["devices/x/scripts/build-kernel-step.sh", "/build/kernel"]),
-        ):
-            with self.subTest(step=step):
-                self.assertEqual(kernelpin.build(step, "/build/kernel", pin, call, headset=headset), 0)
-                argv, env, cwd = calls[-1]
-                self.assertEqual(argv[1:], container + words)
-                self.assertEqual((env[IMAGE_OVERRIDE], cwd), (pin.image, REPO))
+        # overpressure's step takes the headset's folder first, then the work folder.
+        self.assertEqual(kernelpin.build(kernelpin.STEP, "/build/kernel", pin, call, headset="devices/x"), 0)
+        [(argv, env, cwd)] = calls
+        self.assertEqual(argv[1:], [*container, kernelpin.STEP, "devices/x", "/build/kernel"])
+        self.assertEqual((env[IMAGE_OVERRIDE], cwd), (pin.image, REPO))
 
 
 class ContractTests(unittest.TestCase):

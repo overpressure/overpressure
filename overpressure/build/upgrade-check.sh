@@ -47,9 +47,8 @@ fi
 echo >> "$summary"
 if [ -f "$out/userspace/packages.lock" ]; then
 	# The lock of the overpressure/packages commit the build took (the headset's userspace/packages.json): SteamOS's,
-	# the flavour the build takes by default (an older commit's headsets/CODENAME).
+	# the flavour the build takes by default.
 	lock=$work/userspace/project/packages/headsets/$codename/steamos/packages.lock
-	[ -f "$lock" ] || lock=$work/userspace/project/packages/headsets/$codename/packages.lock
 	python3 "$here/upstream.py" lock-diff "$lock" "$out/userspace/packages.lock" >> "$summary"
 fi
 

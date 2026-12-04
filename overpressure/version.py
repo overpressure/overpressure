@@ -141,17 +141,6 @@ def display(text: str) -> str:
     return text if found is None else found.display()
 
 
-def tag_spelling(text: str) -> str:
-    """Return a version as its release is tagged, without the old v: 2026.12.0b3; the old 1.0b2 is 1.0-beta.2."""
-    found = parse(text)
-    if found is None:
-        return text
-    if found.calendar:
-        return found.machine()
-    beta = "" if found.beta is None else "-beta" + (f".{found.beta}" if found.beta != 1 else "")
-    return f"{found.base}{beta}"
-
-
 def stamp(when: dt.datetime) -> int:
     """Return a commit's time as a preview's development number: YYYYMMDDHHMM in UTC."""
     return int(when.astimezone(dt.UTC).strftime("%Y%m%d%H%M"))

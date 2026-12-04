@@ -62,8 +62,6 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(version.display("v1.0-beta"), "1.0 beta")  # the old first beta
         self.assertEqual(version.display("1.0b5"), "1.0 beta 5")
         self.assertEqual(version.display("main"), "main")
-        self.assertEqual(version.tag_spelling("2026.12.0b3"), "2026.12.0b3")
-        self.assertEqual(version.tag_spelling("1.0b2"), "1.0-beta.2")
 
     def test_a_preview_is_named_by_its_commits_time(self):
         self.assertEqual(version.preview_of("2026.12.0.dev0", WHEN), "2026.12.0.dev202612031154")  # in UTC

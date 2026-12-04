@@ -509,18 +509,14 @@ class Roles[S: DeviceSettings]:
     def free_edl(self, ctx: Context, settings: S) -> None:
         """Free the EDL device's loader, restart into the stock system and enter EDL mode afresh; nothing is written.
 
-        What the loader still sends is read first, then it restarts normally (qualcomm.unstick, overpressure 1.12;
-        before, the restart alone): a restart into a fresh EDL session is left undone after a session. A device
-        that takes no restart (no loader runs: its greeting has passed) needs the power button.
+        What the loader still sends is read first, then it restarts normally (qualcomm.unstick): a restart into a
+        fresh EDL session is left undone after a session. A device that takes no restart (no loader runs: its
+        greeting has passed) needs the power button.
         """
-        program, loader = settings.edl_program(), settings.path("loader")
-        unstick = getattr(qualcomm, "unstick", None)
         try:
-            if unstick is None:
-                ctx.output(qualcomm.reboot_argv(program, loader), 60)
-            else:
-                read = {"read": self.stale_reader} if self.stale_reader is not None else {}
-                unstick(program, loader, ctx.output, ctx.clock, **read)
+            qualcomm.unstick(
+                settings.edl_program(), settings.path("loader"), ctx.output, ctx.clock, read=self.stale_reader
+            )
         except RuntimeError as exc:
             raise Failed(qualcomm.NO_ANSWER, self.STALE_EDL_WHERE) from exc
         qualcomm.drain_until_gone(ctx.clock, reader=self.usb_reader)  # Linux: read its last message

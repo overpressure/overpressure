@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Unlicense
 """A headset's pinned release of overpressure/linux, Valve's kernel with the project's layers.
 
-A headset on Valve's kernel pins one of overpressure/linux's tags in its kernel.json (before 1.16:
-kernel/release.json, which still counts): the repository, the tag, its commit, the build image it was built with
-and every file's SHA-256, and under "build" the values its kernel is built with (build/build-kernel.sh). The
-installer downloads those files from the tag's release and checks each (fetch, current); `kernel build` builds the
-same commit in the same image on this computer instead (build) and checks the result against the same hashes, how
-an owner verifies a release (mismatches with built: Image.gz differs, BUILD_DIFFERS).
+A headset on Valve's kernel pins one of overpressure/linux's tags in its kernel.json: the repository, the tag, its
+commit, the build image it was built with and every file's SHA-256, and under "build" the values its kernel is built
+with (build/build-kernel.sh). The installer downloads those files from the tag's release and checks each (fetch,
+current); `kernel build` builds the same commit in the same image on this computer instead (build) and checks the
+result against the same hashes, how an owner verifies a release (mismatches with built: Image.gz differs,
+BUILD_DIFFERS).
 
 The contracts are what no build checks: a name or a path one side uses and the other provides (a firmware file, a
 V4L2 control, a sysfs name). Each side is a list of (file, pattern): the kernel's side reads the pinned commit's
@@ -63,13 +63,8 @@ class Release:
 
 
 def pin_path(headset: Path) -> Path:
-    """Return the headset's kernel pin: its kernel.json, or an older headset's kernel/release.json."""
-    path = headset / "kernel.json"
-    return (
-        path
-        if path.is_file() or not (headset / "kernel" / "release.json").is_file()
-        else headset / "kernel" / "release.json"
-    )
+    """Return the headset's kernel pin, its kernel.json."""
+    return headset / "kernel.json"
 
 
 def release(path: Path) -> Release:
@@ -128,11 +123,10 @@ def fetch(folder: Path, pin: Release, *, log: Log = print, opener: Opener | None
 STEP = "overpressure/build/build-kernel-step.sh"
 
 
-def build_argv(step: str, work: str, *, headset: str = "") -> list[str]:
+def build_argv(step: str, work: str, *, headset: str) -> list[str]:
     """Return the command line that runs the kernel build @p step (a script) here, in the build container.
 
-    With @p headset (the headset's folder in the repository), @p step is overpressure's STEP, which takes
-    the folder first; an older headset names its own script, which takes only @p work.
+    @p step is overpressure's STEP, which takes @p headset (the headset's folder in the repository), then @p work.
     """
     return [
         sys.executable,
@@ -143,12 +137,12 @@ def build_argv(step: str, work: str, *, headset: str = "") -> list[str]:
         "--",
         "bash",
         step,
-        *([headset] if headset else []),
+        headset,
         work,
     ]
 
 
-def build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str = "") -> int:
+def build(step: str, work: str, pin: Release, call: Callable[..., int] = subprocess.call, *, headset: str) -> int:
     """Build the pinned commit with @p step in the image the release was built with; return its exit status."""
     env = dict(os.environ, **{IMAGE_OVERRIDE: pin.image})
     return call(build_argv(step, work, headset=headset), env=env, cwd=REPO)

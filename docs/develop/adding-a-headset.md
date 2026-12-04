@@ -107,8 +107,7 @@ A plugin whose system runs on Valve's kernel and Holo builds with overpressure's
 `headset_files`, `headset_system`, `headset_session`), its `userspace/build-on-headset-hook.sh` what runs beside the
 build on the headset (`before_build`, `after_build`; an older plugin's `scripts/build-on-headset-hook.sh` counts too),
 and its `kernel.json` pins its release of overpressure/linux and, under `build`, gives its device tree, config
-fragment and host name, which `build-kernel.sh` builds the kernel with (an older plugin's `kernel/build-tree.sh`,
-which sets them and sources `build-kernel-tree.sh`, counts too). Its downloads are data in its folder, so it fetches them from an update's
+fragment and host name, which `build-kernel.sh` builds the kernel with. Its downloads are data in its folder, so it fetches them from an update's
 tree alone: `userspace/packages.json` pins the packages release, `userspace/build-host.json` the build host, and
 `userspace/prefetch.json` (`{"extra": [{"path": ..., "from": ...}]}`) names the extra files its build takes from its
 pinned commit (`overpressure.prefetch.for_headset`). Its system takes the
@@ -150,7 +149,7 @@ PICO 4's (`phoenix`) is the model for every setting; `<codename>` is the headset
 
 | When | What |
 | --- | --- |
-| Its first packages | its image definition in `headsets/<codename>/` (the `.gitkeep`s go), its codename in packages.yml's `HEADSETS`, its packages' name prefix in the layout tests |
+| Its first packages | its image definition in `headsets/<codename>/<flavour>/` (the `.gitkeep`s go), its codename in packages.yml's `HEADSETS`, its packages' name prefix in the layout tests |
 | Its `kernel.json` with its build values | its branch in overpressure/linux builds. Its first build starts by itself from the ccache of another headset on its SoC's layer, as long as it compiles in the same paths and with the same compiler as theirs (`build-kernel.sh` does); the build's ccache statistics show how much the two configurations share |
 | Its first release | its entry in `overpressure/catalogue.py` and its codename in the `headsets` job of [ci.yml](../../.github/workflows/ci.yml), whose checks become required; the profile names it among the supported headsets |
 
@@ -406,7 +405,7 @@ Each flavour has three parts:
   hooks `flavour_base`, `flavour_image`, `flavour_files`, `flavour_identity`, `flavour_state`, `flavour_system` and
   `flavour_session`, each at its point of `build-userspace.sh`.
 - **overpressure/packages'**, `headsets/CODENAME/KEY/`: the image's definition for that flavour (`layers`,
-  `pacman.conf`, `packages.txt`, `packages.lock`). An older release's `headsets/CODENAME/` is SteamOS's.
+  `pacman.conf`, `packages.txt`, `packages.lock`).
 - **the plugin's own**, `userspace/flavours/KEY.sh`, when it needs one: sourced after `userspace/build.sh`, it
   adds to its settings and defines its hooks anew for that flavour (the PICO 4's SteamVR controller remapping
   and Steam Link's layer).
