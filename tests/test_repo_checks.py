@@ -72,12 +72,23 @@ class PrivateDataTests(unittest.TestCase):
             console.flush()
         self.assertIn(b"packages/a" + bytes([92]) + b"uf03ab.bin: binary", console.buffer.getvalue())
 
-    def test_the_projects_own_addresses_pass(self):
-        for data in (b"172.16.42.1", b"192.168.137.1 is Windows' shared internet", b"version 1.0.30.0", b"C:/Users/x"):
-            self.assertEqual(self.kinds("docs/a.md", data), [])
-
-    def test_fake_identifiers_in_tests_pass(self):
-        self.assertEqual(self.kinds("devices/phoenix/tests/test_a.py", b"aa:bb:cc:dd:ee:ff 76561198000000001"), [])
+    def test_what_passes(self):
+        font = b"wOF2\0\1\0\0"
+        for path, data in (
+            # The project's own addresses.
+            ("docs/a.md", b"172.16.42.1"),
+            ("docs/a.md", b"192.168.137.1 is Windows' shared internet"),
+            ("docs/a.md", b"version 1.0.30.0"),
+            ("docs/a.md", b"C:/Users/x"),
+            # Fake identifiers in tests, its own binaries, images and web fonts.
+            ("devices/phoenix/tests/test_a.py", b"aa:bb:cc:dd:ee:ff 76561198000000001"),
+            ("devices/phoenix/prebuilt/aarch64/pico4-reboot", b"\x7fELF\0\0"),
+            ("docs/logo/a.png", font),
+            ("page/assets/a.jpg", font),
+            ("page/assets/fonts/inter.woff2", font),
+        ):
+            with self.subTest(path=path, data=data):
+                self.assertEqual(private.findings(path, data), [])
 
     def test_a_local_value_is_found_and_not_shown(self):
         (line,) = private.findings("docs/a.md", b"serial HEADSET-ONE", [b"HEADSET-ONE"])
@@ -98,14 +109,6 @@ class PrivateDataTests(unittest.TestCase):
         self.assertIn("register pairs", private.findings("devices/phoenix/kernel/src/a.c", table)[0])
         self.assertEqual(private.findings("devices/phoenix/kernel/src/a.c", b"{ 0x3c7e, 0x02 }, " * 3), [])
         self.assertIn("binary file", private.findings("devices/phoenix/a.bin", b"\0\1\2")[0])
-
-    def test_its_own_binaries_pass(self):
-        self.assertEqual(private.findings("devices/phoenix/prebuilt/aarch64/pico4-reboot", b"\x7fELF\0\0"), [])
-
-    def test_images_and_web_fonts_pass(self):
-        for name in ("docs/logo/a.png", "page/assets/a.jpg", "page/assets/fonts/inter.woff2"):
-            with self.subTest(name):
-                self.assertEqual(private.findings(name, b"wOF2\0\1\0\0"), [])
 
     def test_the_tree_is_clean(self):
         found = [line for name, data in private.tracked() for line in private.findings(name, data)]

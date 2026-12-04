@@ -48,7 +48,7 @@
     headset: app.headset?.name ?? "",
     stages: ready.stages.map((s) => ({
       ...s,
-      tasks: s.tasks.map((t) => ({ ...t, fraction: null, progress: "", part: 0, partFraction: null })),
+      tasks: s.tasks.map((t) => ({ ...t, fraction: null, progress: "" })),
     })),
     notes: [],
     ask: null,

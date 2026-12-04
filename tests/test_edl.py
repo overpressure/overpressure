@@ -137,39 +137,37 @@ class EdlTests(unittest.TestCase):
                     names.append(name)
         return names
 
-    def test_a_loader_left_running_enters_edl_afresh_through_the_stock_system_to_identify_it(self):
-        # The Firehose loader of an earlier session still runs; edl-ng's session then names no serial. Its restart
-        # into a fresh EDL session is left undone after a session: it restarts normally, and adb takes it back.
-        self.edl = 1
-        self.edl_outputs = [FIREHOSE]
-        self.make().identify()
-        self.assertEqual(self.steps(), ["identify", "edl-reset", "stock", "leave", "adb-edl", "identify"])
-        fresh = next(w for w in self.calls if "reset" in w)
-        self.assertEqual(fresh[fresh.index("--mode") + 1], "Reset")
-
-    def test_a_session_that_broke_mid_transfer_is_drained_and_restarted_before_anything_is_written(self):
-        # An earlier session's readback broke: its loader still sends the rest, and edl-ng's next session meets
-        # those bytes as answers ("hexadecimal value 0x00") and its writes time out.
-        self.edl = 1
-        self.edl_broken = [
+    def test_a_stuck_session_is_drained_restarted_and_entered_afresh_through_the_stock_system(self):
+        # Its restart into a fresh EDL session is left undone after a session: it restarts normally (Reset), what
+        # the loader still sends is read first, and adb takes it back to EDL mode.
+        cases = (
+            # The Firehose loader of an earlier session still runs; edl-ng's session then names no serial.
+            ("loader left running", [FIREHOSE], [], []),
+            # An earlier session's readback broke: its loader still sends the rest, and edl-ng's next session
+            # meets those bytes as answers ("hexadecimal value 0x00") and its writes time out.
             (
-                "[ERROR] Exception: '.', hexadecimal value 0x00, is an invalid character.\n"
-                "[ERROR] Error accessing LUN 2: QUD write to \\\\.\\COM8 timed out.\n"
-            )
-        ]
-        self.leftovers = [3693]
-        self.make().identify()
-        self.assertEqual(self.steps(), ["identify", "edl-reset", "stock", "leave", "adb-edl", "identify"])
-        texts = self.texts()
-        self.assertLess(texts.index("read-leftovers"), next(i for i, t in enumerate(texts) if "--mode Reset" in t))
-
-    def test_a_session_that_finds_no_mode_after_a_cut_off_read_is_freed_too(self):
-        # On Windows a read cut off in the middle leaves edl-ng no mode to find: the loader still sends the rest.
-        self.edl = 1
-        self.edl_broken = [NO_MODE]
-        self.leftovers = [4645470]
-        self.make().identify()
-        self.assertEqual(self.steps(), ["identify", "edl-reset", "stock", "leave", "adb-edl", "identify"])
+                "broke mid-transfer",
+                [],
+                [
+                    (
+                        "[ERROR] Exception: '.', hexadecimal value 0x00, is an invalid character.\n"
+                        "[ERROR] Error accessing LUN 2: QUD write to \\\\.\\COM8 timed out.\n"
+                    )
+                ],
+                [3693],
+            ),
+            # On Windows a read cut off in the middle leaves edl-ng no mode to find: the loader still sends the rest.
+            ("no mode after a cut-off read", [], [NO_MODE], [4645470]),
+        )
+        for name, outputs, broken, leftovers in cases:
+            with self.subTest(name):
+                self.calls, self.edl = [], 1
+                self.edl_outputs, self.edl_broken, self.leftovers = outputs, broken, leftovers
+                self.make().identify()
+                self.assertEqual(self.steps(), ["identify", "edl-reset", "stock", "leave", "adb-edl", "identify"])
+                texts = self.texts()
+                restart = next(i for i, t in enumerate(texts) if "--mode Reset" in t)
+                self.assertLess(texts.index("read-leftovers"), restart)
 
     def test_a_first_session_too_early_runs_again_before_anything_is_freed(self):
         # Windows, right after the headset appeared: the serial port busy, the handshake getting EndImageTx; the
@@ -273,9 +271,7 @@ class EdlTests(unittest.TestCase):
     def test_a_headset_that_stays_off_after_the_reset_needs_a_hard_reset_and_nothing_is_retried(self):
         self.edl = 1
         self.booted = False  # nothing answers adb after the reset
-        with self.assertRaisesRegex(
-            RuntimeError, r"Maker OS did not come up after the EDL reset \(no ADB or EDL device\): hard reset needed"
-        ):
+        with self.assertRaisesRegex(RuntimeError, r"(?s)Maker OS.*no ADB or EDL device.*hard reset"):
             self.make().reset_to_stock("reset-final")
         self.assertEqual(self.steps().count("edl-reset"), 1)
         headset = self.make()
@@ -293,6 +289,13 @@ class EdlTests(unittest.TestCase):
         self.edl = 1
         self.make().enter_edl()
         self.assertEqual(self.calls, [])
+
+    def test_an_empty_adb_list_counts_only_after_a_few_seconds(self):
+        # A new adb server (the fastboot check stopped the last one) lists no device in its first moments.
+        answers = iter(["List of devices attached\n", "List of devices attached\nABC\tdevice\n"])
+        headset = edl.QualcommHeadset(localconfig.DeviceSettings(), Path(), lambda *_a, **_k: next(answers), self.clock)
+        self.assertEqual(headset.adb_devices(), ["ABC"])
+        self.assertEqual(self.clock.now, 1)
 
     def test_a_stale_edl_session_fails_in_plain_words(self):
         def stale(argv: Sequence[object], _timeout: float = 60, *, log: Path | None = None, **_kwargs: object) -> str:

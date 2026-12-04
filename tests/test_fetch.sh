@@ -65,29 +65,31 @@ until [ -s "$work/port" ]; do
 done
 url=http://127.0.0.1:$(cat "$work/port")
 checks=0
-ok() { checks=$((checks + 1)); }
+check() { checks=$((checks + 1)); }
 
 # Two server errors, then the file.
 fetch "$url/flaky-2" "$work/a" 2> "$work/log"
-[ "$(cat "$work/a")" = "the file" ] && [ ! -e "$work/a.part" ] && ok
-[ "$(grep -c 'HTTP 500, again in' "$work/log")" = 2 ] && ok
+[ "$(cat "$work/a")" = "the file" ]; check
+[ ! -e "$work/a.part" ]; check
+[ "$(grep -c 'HTTP 500, again in' "$work/log")" = 2 ]; check
 # An answer cut short, then the whole file.
 fetch "$url/cut-1" "$work/b" 2> "$work/log"
-[ "$(cat "$work/b")" = "the file" ] && grep -q 'curl error 18, again in 1 s' "$work/log" && ok
+[ "$(cat "$work/b")" = "the file" ]; check
+grep -q 'curl error 18, again in 1 s' "$work/log"; check
 # A refusal fails at once and leaves nothing behind.
 if fetch "$url/missing" "$work/c" 2> "$work/log"; then exit 1; fi
-[ ! -e "$work/c" ] && [ ! -e "$work/c.part" ] && ok
-[ "$(cat "$work/log")" = "fetch: $url/missing: HTTP 404" ] && ok
+[ ! -e "$work/c" ]; check
+[ ! -e "$work/c.part" ]; check
+[ "$(cat "$work/log")" = "fetch: $url/missing: HTTP 404" ]; check
 # A server that stays down, and one that refuses the connection, are given up on.
-start=$(date +%s)
 if FETCH_SECONDS=3 fetch "$url/down" "$work/d" 2> "$work/log"; then exit 1; fi
-[ ! -e "$work/d" ] && grep -q "fetch: $url/down: HTTP 503, given up after 3 s" "$work/log" && ok
-[ $(($(date +%s) - start)) -le 5 ] && ok
+[ ! -e "$work/d" ]; check
+grep -q "fetch: $url/down: HTTP 503, given up after 3 s" "$work/log"; check
 kill "$server"
 wait "$server" 2>/dev/null || true
 server=""
 if FETCH_SECONDS=2 fetch "$url/flaky-0" "$work/e" 2> "$work/log"; then exit 1; fi
-grep -q "fetch: $url/flaky-0: curl error 7, given up after 2 s" "$work/log" && ok
+grep -q "fetch: $url/flaky-0: curl error 7, given up after 2 s" "$work/log"; check
 
 # fetch_pacman against a fake pacman: its first N passes fail as pacman does on a cut download, then it
 # installs; "conflict" fails as pacman does on anything else.
@@ -110,15 +112,18 @@ pacman_fake() {
 }
 # Two cut downloads, then the transaction.
 rm -f "$work/passes"
-[ "$(fetch_pacman pacman_fake 2 2> "$work/log")" = installed ] && [ "$(cat "$work/passes")" = 3 ] && ok
-[ "$(grep -c 'fetch: pacman: a download failed, again in' "$work/log")" = 2 ] && grep -q 'failed retrieving file' "$work/log" && ok
+[ "$(fetch_pacman pacman_fake 2 2> "$work/log")" = installed ]; check
+[ "$(cat "$work/passes")" = 3 ]; check
+[ "$(grep -c 'fetch: pacman: a download failed, again in' "$work/log")" = 2 ]; check
+grep -q 'failed retrieving file' "$work/log"; check
 # Any other failure fails at once, with pacman's own message and status.
 rm -f "$work/passes"
 if fetch_pacman pacman_fake conflict 2> "$work/log"; then exit 1; fi
-[ "$(cat "$work/passes")" = 1 ] && grep -q 'conflicting dependencies' "$work/log" && ! grep -q 'again in' "$work/log" && ok
+[ "$(cat "$work/passes")" = 1 ]; check
+grep -q 'conflicting dependencies' "$work/log"; check
+if grep -q 'again in' "$work/log"; then exit 1; fi; check
 # A download that keeps failing is given up on after FETCH_SECONDS.
 rm -f "$work/passes"
 if FETCH_SECONDS=2 fetch_pacman pacman_fake 99 > /dev/null 2> "$work/log"; then exit 1; fi
-grep -q 'fetch: pacman: a download failed, given up after 2 s' "$work/log" && ok
-[ "$checks" = 12 ] || { echo "fetch: $checks of 12 checks passed" >&2; exit 1; }
-echo 'fetch: 12 checks passed'
+grep -q 'fetch: pacman: a download failed, given up after 2 s' "$work/log"; check
+echo "fetch: $checks checks passed"

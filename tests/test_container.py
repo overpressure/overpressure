@@ -75,10 +75,6 @@ class LinkedFolderTests(unittest.TestCase):
         self.assertEqual(mounts, ["-v", f"{other / 'cache' / 'stock'}:/work/cache/stock"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class WorktreeGitTests(unittest.TestCase):
     def test_a_worktrees_repository_is_bound_for_the_scripts_that_ask_git(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,3 +103,7 @@ class WorktreeGitTests(unittest.TestCase):
             argv = linux.run_argv(["true"], tool="docker")
         self.assertIn("OVERPRESSURE_GIT_DIR=/git/worktrees/w", argv)
         self.assertEqual(argv[argv.index("C:/r/.git:/git") - 1], "-v")
+
+
+if __name__ == "__main__":
+    unittest.main()

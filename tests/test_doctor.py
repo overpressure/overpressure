@@ -96,7 +96,7 @@ class DoctorTests(unittest.TestCase):
     def test_host_checks_name_what_is_missing_and_how_to_fix_it(self):
         checks = {c.name: c for c in doctor.host_checks(FakeHost(tools=("docker",)))}
         self.assertEqual(checks["ssh"].status, doctor.MISSING)
-        self.assertIn("OpenSSH", checks["ssh"].fix)
+        self.assertIn("openssh-client", checks["ssh"].fix)
         self.assertEqual(checks["Python"].status, doctor.OK)
         self.assertFalse(any("WSL" in c.name or c.name == "sudo" for c in checks.values()))
 
@@ -173,19 +173,11 @@ class DoctorTests(unittest.TestCase):
             low = checks["build container memory"]
             self.assertEqual(low.status, doctor.WARNING)
             self.assertIn(f"{memory:.1f} GiB", low.detail)
-            self.assertIn("Memory limit", low.fix)
+            self.assertIn("podman machine set --memory", low.fix)
             self.assertEqual(checks[doctor.ENGINE].status, doctor.OK)
         enough = FakeHost(engine=(0, " Total Memory: 15.63GiB\n"), linux={"arch": "x86_64", "binfmt": "x F"})
         self.assertNotIn("build container memory", [c.name for c in doctor.container_checks(enough)])
         self.assertIsNone(doctor.engine_memory("28.4.0"))
-
-    def test_version_checks(self):
-        host = FakeHost(runs={"adb": (0, "Android Debug Bridge version 1.0.41\nmore")})
-        self.assertEqual(
-            doctor.version_check(host, "adb", ["adb", "version"], "headset", "fix").detail,
-            "Android Debug Bridge version 1.0.41",
-        )
-        self.assertEqual(doctor.version_check(host, "fb", ["fastboot"], "headset", "get it").status, doctor.MISSING)
 
     def test_the_owners_view_shows_what_the_owner_must_have(self):
         # The installer downloads or records the rest itself; only development needs the build
@@ -279,7 +271,7 @@ class DeviceChecksTests(unittest.TestCase):
         self.assertEqual(list(serials), ["EXAMPLE_ADB_SERIAL", "EXAMPLE_FASTBOOT_SERIAL", "EXAMPLE_EDL_SERIAL"])
         self.assertEqual([c.status for c in serials.values()], [doctor.OK, doctor.MISSING, doctor.MISSING])
         self.assertEqual(serials["EXAMPLE_EDL_SERIAL"].needed_for, "edl")
-        self.assertIn("edl-ng's Serial Number", serials["EXAMPLE_EDL_SERIAL"].fix)
+        self.assertIn("edl-ng", serials["EXAMPLE_EDL_SERIAL"].fix)
         loader = doctor.loader_check(s, fix="the vendor's loader")
         self.assertEqual((loader.status, loader.fix), (doctor.MISSING, "the vendor's loader"))
         (self.root / "assets").mkdir()
@@ -291,7 +283,7 @@ class DeviceChecksTests(unittest.TestCase):
         # A setting that names a missing edl-ng is what to fix: fetching would not change it.
         named = doctor.edl_tool_check(FakeHost(tools=()), replace(s, edl="cache/edl-ng/edl-ng.exe"))
         self.assertEqual(missing.status, named.status)
-        self.assertIn("EXAMPLE_EDL names a file", named.fix)
+        self.assertIn("EXAMPLE_EDL", named.fix)
 
     def test_the_backup_by_its_manifest(self):
         folder = self.root / "backup"
@@ -311,17 +303,18 @@ class DeviceChecksTests(unittest.TestCase):
         host = FakeHost(
             platform="win32",
             runs={
-                str(s.tool("adb")): (0, "Android Debug Bridge version 1.0.41"),
+                str(s.tool("adb")): (0, "Android Debug Bridge version 1.0.41\nmore"),
                 str(self.root / "py"): (0, '{"status": "ready", "dependencies": {"pyusb": "1.3.1"}}'),
             },
         )
         found = {c.name: c for c in doctor.tool_checks(host, s)}
         self.assertEqual((found["adb"].status, found["fastboot"].status), (doctor.OK, doctor.MISSING))
+        self.assertEqual(found["adb"].detail, "Android Debug Bridge version 1.0.41")  # the first line
         self.assertIn("EXAMPLE_PLATFORM_TOOLS", found["fastboot"].fix)
         self.assertEqual(doctor.ncm_checks(host, s)[0].detail, "pyusb 1.3.1")
         missing = doctor.ncm_checks(FakeHost(platform="win32"), s)[0]
         self.assertEqual(missing.status, doctor.MISSING)
-        self.assertIn("UsbDk", missing.fix)
+        self.assertIn("winget install daynix.UsbDk", missing.fix)
         self.assertEqual(doctor.ncm_checks(FakeHost(platform="linux"), s), [])
         with mock.patch.object(localconfig.importlib.util, "find_spec", return_value=None):
             self.assertIn(

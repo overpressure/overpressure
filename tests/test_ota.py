@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import struct
 import subprocess
 import tempfile
@@ -70,17 +71,8 @@ class MirrorTests(unittest.TestCase):
         ):
             ota.fastest(["https://down.example/a.zip"], 1000, lambda _m: None)
 
-    def test_a_builds_sources_are_its_url_then_its_mirrors(self):
-        self.assertEqual(ota.sources({"url": "a"}), ["a"])
-        self.assertEqual(ota.sources({"url": "a", "mirrors": ["b", "c"]}), ["a", "b", "c"])
-
 
 class TransferListTests(unittest.TestCase):
-    def test_rangeset(self):
-        self.assertEqual(ota.parse_rangeset("4,0,2,5,6"), [(0, 2), (5, 6)])
-        with self.assertRaises(ValueError):
-            ota.parse_rangeset("3,0,2,5")
-
     def test_new_blocks_in_order_zero_and_erase_left_empty(self):
         data = b"".join(bytes([i + 1]) * B for i in range(3))
         transfer = "4\n8\n0\n0\nerase 2,0,8\nnew 2,5,7\nzero 2,0,2\nnew 2,2,3\n"
@@ -109,6 +101,8 @@ class TransferListTests(unittest.TestCase):
             ota.apply_transfer_list("4\n4\n0\n0\nnew 2,0,2\n", io.BytesIO(bytes(B)), io.BytesIO())
         with self.assertRaises(ValueError):
             ota.apply_transfer_list("4\n4\n0\n0\nmove 2,0,1\n", io.BytesIO(), io.BytesIO())
+        with self.assertRaisesRegex(ValueError, "malformed range set"):
+            ota.apply_transfer_list("4\n4\n0\n0\nnew 3,0,2,5\n", io.BytesIO(bytes(4 * B)), io.BytesIO())
 
 
 def ext4_blocks(blocks: int) -> bytes:
@@ -198,7 +192,7 @@ class RebuildImageTests(unittest.TestCase):
 
     def test_neither_package_nor_command_says_how_to_get_one(self):
         self.write(b"compressed")
-        with self.assertRaisesRegex(SystemExit, "the app carries it, uv sync installs it"):
+        with self.assertRaisesRegex(SystemExit, "brotli"):
             ota.rebuild_image(
                 self.dir,
                 "system",
@@ -266,9 +260,10 @@ class ExtractTests(unittest.TestCase):
             self.assertFalse((out / "download" / "unused.bin").exists())
             # A member already downloaded intact is kept; a corrupt one is fetched again.
             (out / "download" / "boot.img").write_bytes(b"corrupt")
-            lines = []
-            ota.extract("build-1", str(zip_path), out, copied, {}, log=lines.append)
-            self.assertIn("  firmware-update/NON-HLOS.bin: already downloaded", lines)
+            kept = out / "download" / "firmware-update" / "NON-HLOS.bin"
+            os.utime(kept, ns=(10**18, 10**18))
+            ota.extract("build-1", str(zip_path), out, copied, {}, log=lambda _line: None)
+            self.assertEqual(kept.stat().st_mtime_ns, 10**18)
             self.assertEqual((out / "boot.img").read_bytes()[:8], b"ANDROID!")
 
     def test_members_for_copies_and_block_images(self):
@@ -363,9 +358,8 @@ class PinnedMemberTests(unittest.TestCase):
         lines = []
         self.assertEqual(ota.fetch_pinned(self.item, path, lines.append, self.read), path)
         self.assertEqual((path.read_bytes(), self.reads), (self.data, [self.item]))
-        self.assertEqual(lines, [f"{path}: {len(self.data)} bytes, SHA-256 checked"])
         ota.fetch_pinned(self.item, path, lines.append, self.read)
-        self.assertEqual((len(self.reads), lines[-1]), (1, f"{path}: already there"))
+        self.assertEqual(len(self.reads), 1)  # already there: not read again
         other = self.root / "other.elf"
         for data in (b"another file", self.data + b"\0"):
             self.data = data

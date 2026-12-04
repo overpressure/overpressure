@@ -21,14 +21,11 @@ class StoragePolicyTests(unittest.TestCase):
             "/dev/root / ext4 ro 0 0",
             "/dev/sda5 / ext4 rw 0 0",
             "rootfs / rootfs rw 0 0\n/dev/sda1 /mnt ext4 rw 0 0",
+            # The recovery's root is RAM, not zram.
+            "/dev/zram0 / ext4 rw,noatime,discard 0 0\ntmpfs /run tmpfs rw 0 0",
         ):
             with self.assertRaises(ValueError):
                 storage.validate_mounts(value)
-
-    def test_recovery_root_is_ram_and_a_zram_root_is_not_accepted(self):
-        storage.validate_mounts("rootfs / rootfs rw 0 0\ntmpfs /run tmpfs rw 0 0")
-        with self.assertRaises(ValueError):
-            storage.validate_mounts("/dev/zram0 / ext4 rw,noatime,discard 0 0\ntmpfs /run tmpfs rw 0 0")
 
     def test_installed_system_writes_only_its_data_partition(self):
         mounts = (

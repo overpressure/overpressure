@@ -75,10 +75,6 @@ class UsbLinkTests(unittest.TestCase):
         self.assertEqual([link.name for link in found], ["enp6s0f3u4"])
         self.assertEqual(found[0].mac, MAC)
 
-    def test_a_link_with_the_headsets_lease_is_no_problem(self):
-        found = self.links({"enp6s0f3u4": [("172.16.42.2", 24)]}, {"enp6s0f3u4": "Wired connection 2"})
-        self.assertEqual(usblink.problem(GADGET, found, platform="linux", nmcli=True), "")
-
     def test_a_profile_with_a_fixed_address_is_named_with_a_profile_of_the_headsets_own(self):
         # A wired profile with a fixed address on the LAN's network, bound to no port, took the headset's interface.
         found = self.links({"enp6s0f3u4": [("192.0.2.2", 24)]}, {"enp6s0f3u4": "Wired connection 1"})

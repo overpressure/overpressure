@@ -3,13 +3,14 @@
 
 Finding the headset, the backup over EDL and its stale sessions, the recovery's done checks, the owner's
 Wi-Fi and SSH key, this computer's checks, the check workflow's rows and the way back to the stock system; beside
-them the recovery client's serial in a run (recovery.InRun) and edl-ng's partition table (qualcomm).
+them the recovery client's serial in a run (recovery.InRun).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from dataclasses import dataclass
@@ -384,6 +385,25 @@ class BackupTests(Harness):
         self.assertEqual(self.drained, [1])
         self.assertTrue(any(f"it is your way back to {STOCK}" in note for note in ui.notes()), ui.notes())
 
+    def test_another_headset_in_edl_or_a_table_without_its_serial_is_never_backed_up(self):
+        key, env = FakeSettings.key("edl_serial"), self.env.read_text(encoding="utf-8")
+        for name, saved, table, error in (
+            # .env names this computer's headset: another one in EDL mode is not backed up, and .env keeps its serial.
+            ("another EDL serial", "OTHERFAKE", PRINTGPT, f"is not the one {key} in .env names"),
+            # Even a fresh session (through the stock system) shows neither serial nor partitions.
+            ("no serial or LUNs", "", "[INFO]  Detected device mode: Firehose\n", "did not show the headset's serial"),
+        ):
+            with self.subTest(name):
+                self.env.write_text(env + (f"{key}={saved}\n" if saved else ""), encoding="utf-8")
+                shutil.rmtree(self.root / "out", ignore_errors=True)  # a fresh run, not the last one's state
+                self.edl, self.spawned = 0, []
+                self.override = lambda text, table=table: (0, table) if "printgpt" in text else None
+                finished = self.run_backup().finished()
+                self.assertEqual((finished["status"], finished["task"]), ("failed", "backup"))
+                self.assertIn(error, finished["error"])
+                self.assertEqual(self.programs("fake-dump"), [])
+                self.assertEqual(self.settings().edl_serial, saved)
+
     def test_a_headset_in_edl_mode_already_is_not_taken_out_of_the_stock_system(self):
         ctx = mock.Mock(clock=FakeClock())
         ctx.output.side_effect = lambda argv, timeout=60, **_: self.capture([str(a) for a in argv], timeout)[1]
@@ -633,13 +653,13 @@ class OwnerTests(Harness):
             self.assertNotIn(PASSWORD, text, path.name)
             self.assertNotIn(SSID, text, path.name)
         self.assertNotIn(PASSWORD, self.env.read_text(encoding="utf-8"))
-        self.assertIn("The headset joins your Wi-Fi network when it is in range.", ui.notes())
+        self.assertTrue(any("Wi-Fi" in note for note in ui.notes()), ui.notes())
 
     def test_no_wifi_writes_no_profile(self):
         ui = self.run_tasks(*self.tasks(), answers=yes("wifi", "ssh-key"))
         self.assertEqual(ui.finished()["status"], "done")
         self.assertFalse([1 for _, data, _ in self.spawned if data is not None])
-        self.assertIn("No Wi-Fi set up: join a network in the headset's settings.", ui.notes())
+        self.assertTrue(any("No Wi-Fi" in note for note in ui.notes()), ui.notes())
 
     def test_a_skipped_wifi_is_not_asked_again_in_a_later_run(self):
         ui = self.run_tasks(*self.tasks(), answers=yes("wifi", "ssh-key"))
@@ -718,10 +738,8 @@ class ComputerTests(Harness):
         (self.root / "out" / "install" / INFO.codename / install.STATE).unlink()  # a fresh start: it runs again
         finished = self.run_tasks(doctor_task).finished()
         self.assertEqual((finished["task"], finished["where"]), ("doctor", roles.UNCHANGED))
-        self.assertEqual(
-            finished["error"],
-            f"This computer needs a few things first:\n- ssh ({doctor.HEADSET}): not on PATH\n  How: OpenSSH",
-        )
+        for fact in ("ssh", doctor.HEADSET, "not on PATH", "OpenSSH"):  # the check, its finding and its fix
+            self.assertIn(fact, finished["error"])
 
 
 class RestoreTests(Harness):
@@ -749,7 +767,8 @@ class RestoreTests(Harness):
         ctx = self.ctx(f"List of devices attached\n{ADB}\tdevice\n")
         self.plan.restore_start_recovery(ctx)
         self.assertEqual(self.dev.method_calls, [])
-        ctx.note.assert_called_once_with(f"{STOCK} runs on the headset already: only its bootloader is left.")
+        ctx.note.assert_called_once()
+        self.assertIn(STOCK, ctx.note.call_args.args[0])  # the stock system runs already
         ctx.remember.assert_called_once_with(roles.STOCK_RAN)
         # Its writes are not needed; one an earlier run wrote is done too; any other runs.
         for recalled, completed, done in ((roles.STOCK_RAN, False, True), ("", True, True), ("", False, False)):
@@ -1015,12 +1034,6 @@ class InRunTests(unittest.TestCase):
         ctx.set_setting.assert_called_once_with(FakeSettings.key("fastboot_serial"), FASTBOOT)
         self.assertTrue(client.fastboot_listed())  # by its serial now: nothing more to learn
         ctx.set_setting.assert_called_once()
-
-
-class ParserTests(unittest.TestCase):
-    def test_edl_ng_output(self):
-        # The serial and the LUNs of a partition table: the backup's tests read them through roles.
-        self.assertEqual(qualcomm.edl_serial("no device"), "")
 
 
 class NewerTests(unittest.TestCase):

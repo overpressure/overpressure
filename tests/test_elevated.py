@@ -37,15 +37,13 @@ class ElevatedTests(unittest.TestCase):
         ):
             return elevated.elevated()
 
-    def test_root_is_refused(self) -> None:
-        self.assertTrue(self.posix(0))
-
-    def test_an_ordinary_user_runs(self) -> None:
-        self.assertFalse(self.posix(1000))
-
-    def test_root_in_the_build_container_runs(self) -> None:
-        self.marker.touch()
-        self.assertFalse(self.posix(0))
+    def test_root_is_refused_outside_the_build_container(self) -> None:
+        for euid, in_container, refused in ((0, False, True), (1000, False, False), (0, True, False)):
+            with self.subTest(euid=euid, in_container=in_container):
+                self.marker.unlink(missing_ok=True)
+                if in_container:
+                    self.marker.touch()
+                self.assertEqual(self.posix(euid), refused)
 
     def windows(self, admin: int) -> bool:
         windll = SimpleNamespace(shell32=SimpleNamespace(IsUserAnAdmin=lambda: admin))

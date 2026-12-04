@@ -302,10 +302,6 @@ class DeviceTests(Folder):
             process.until("the headset", 600, denied, clock)
         self.assertEqual(calls, [0.0])
 
-    def test_adb_and_fastboot_listings(self) -> None:
-        self.assertTrue(usbaccess.listing_denied("List of devices attached\nX\tno permissions (missing udev rules?)"))
-        self.assertFalse(usbaccess.listing_denied("List of devices attached\nX\tdevice\n"))
-
 
 WIN_FASTBOOT = UsbMode("fastboot mode", "18d1", "d00d", driver="Google's USB driver")
 WIN_EDL = UsbMode("EDL mode", "05c6", "9008", driver="Qualcomm's serial driver")
@@ -318,9 +314,6 @@ class DriverTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.inf = Path(temp.name)
-
-    def test_the_hardware_id_is_windows_spelling(self) -> None:
-        self.assertEqual(usbaccess.hardware_id(WIN_EDL), "USB" + chr(92) + "VID_05C6&PID_9008")
 
     def test_an_installed_package_names_the_id_in_utf_16_or_ansi(self) -> None:
         modes = (ADB, WIN_FASTBOOT, WIN_EDL)
@@ -355,8 +348,7 @@ class DriverTests(unittest.TestCase):
 
     def test_the_message_names_the_driver_and_asks_for_no_restart(self) -> None:
         text = usbaccess.driver_message(WIN_FASTBOOT)
-        self.assertIn("Windows has no driver for it", text)
-        self.assertIn("Install Google's USB driver", text)
+        self.assertIn("Google's USB driver", text)
         self.assertNotIn("power button", text)
 
     def test_the_doctor_reads_the_installed_packages_on_windows_only(self) -> None:

@@ -133,7 +133,7 @@ pub fn from_the_app() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::{arguments, beside, command};
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::fs;
     use std::path::Path;
 
@@ -180,5 +180,16 @@ mod tests {
         );
         let args: Vec<_> = command.get_args().collect();
         assert_eq!(args, ["-m", "overpressure", "doctor"]);
+        // Nothing of the computer's own Python: no user site-packages, PYTHONPATH and PYTHONHOME removed.
+        let mut envs: Vec<_> = command.get_envs().collect();
+        envs.sort();
+        assert_eq!(
+            envs,
+            [
+                (OsStr::new("PYTHONHOME"), None),
+                (OsStr::new("PYTHONNOUSERSITE"), Some(OsStr::new("1"))),
+                (OsStr::new("PYTHONPATH"), None),
+            ]
+        );
     }
 }

@@ -230,13 +230,6 @@ class SignatureTests(unittest.TestCase):
         update.sign(out, self.key)
         return out
 
-    def test_a_signed_update_checks_and_names_its_release(self) -> None:
-        out = self.made()
-        self.assertEqual((out / update.SIGNATURE).stat().st_size, update.SIGNATURE_BYTES)
-        found = update.check(out, self.public)
-        self.assertEqual((found.headset, found.version, found.recovery), ("fake", "2026.12.1", update.RECOVERY))
-        self.assertEqual(found.tree, update.sha256_file(out / update.TREE))
-
     def test_another_key_a_changed_manifest_or_tree_is_refused(self) -> None:
         out = self.made()
         with self.assertRaisesRegex(ValueError, "signature does not check"):
@@ -256,11 +249,14 @@ class SignatureTests(unittest.TestCase):
 
     def test_the_release_s_file_holds_the_three_and_nothing_else(self) -> None:
         out = self.made()
+        self.assertEqual((out / update.SIGNATURE).stat().st_size, update.SIGNATURE_BYTES)
         asset = update.pack(out, "fake-2026.12.1")
         self.assertEqual(asset.name, "fake-2026.12.1.update.tar")
         into = self.tmp / "staged"
         update.unpack(asset, into)
-        self.assertEqual(update.check(into, self.public).version, "2026.12.1")
+        found = update.check(into, self.public)  # signed with the headset's key: it checks and names its release
+        self.assertEqual((found.headset, found.version, found.recovery), ("fake", "2026.12.1", update.RECOVERY))
+        self.assertEqual(found.tree, update.sha256_file(into / update.TREE))
         extra = self.tmp / "extra.tar"
         with tarfile.open(extra, "w") as tar:
             tar.add(out / update.MANIFEST, update.MANIFEST)

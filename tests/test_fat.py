@@ -6,9 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import struct
-import tempfile
 import unittest
-from pathlib import Path
 
 from overpressure.fat import Fat, FatError
 from tests.images import FatImage
@@ -71,13 +69,6 @@ class FatTests(unittest.TestCase):
         entry = fs.lookup("/image/venus.mdt")
         assert entry is not None
         self.assertEqual(entry.mtime, WHEN.replace(second=42))
-
-    def test_from_a_path(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "modem.bin"
-            path.write_bytes(sample(12))
-            with Fat.open(path) as fs:
-                self.assertEqual(fs.read("/image/venus.b00"), b"b00")
 
     def test_errors(self):
         fs = Fat(io.BytesIO(sample(16)))

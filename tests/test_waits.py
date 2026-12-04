@@ -47,20 +47,12 @@ class ReplugTests(unittest.TestCase):
         self.assertIn("fastboot mode", ask.text)
         self.assertIn("goes on by itself", ask.text)
         ctx.ask.assert_not_called()  # nothing to answer: the run goes on once the headset is there
-        # A stop ends the wait (the clock raises Stopped); an error waiting does not cure ends it at once.
+        # A stop ends the wait (the clock raises Stopped). An error waiting does not cure ends it at once:
+        # test_usbaccess.py, test_until_ends_at_once_on_a_missing_rule.
         clock.now = 0.0
         ctx.instruct_until.side_effect = install.Stopped("stopped")
         with self.assertRaises(install.Stopped):
             install.replug_until(ctx, "fastboot mode", 10, probe)
-        ctx.instruct_until.reset_mock()
-
-        def refused() -> str:
-            msg = "no access"
-            raise usbaccess.NoAccessError(msg)
-
-        with self.assertRaises(usbaccess.NoAccessError):
-            install.replug_until(ctx, "fastboot mode", 10, refused)
-        ctx.instruct_until.assert_not_called()
 
     def test_a_link_without_the_headsets_address_shows_its_fix_not_a_replug(self):
         clock = FakeClock()

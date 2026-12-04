@@ -531,19 +531,15 @@ class FlashRunTests(unittest.TestCase):
         self.assertIn("kernel", self.runner.result["error"])
         self.assertFalse(self.runner.moved)
 
-    def test_live_partition_size_mismatch_never_flashes(self):
-        self.scenario = "size"
-        self.assertEqual(self.execute(), 1)
-        self.assertIn("size", self.runner.result["error"])
-        self.assertFalse(any("flash" in cmd for cmd in self.calls))
-        self.assertEqual(self.runner.result["recovery"], "verified")
-
-    def test_slotted_partition_never_flashes(self):
-        self.scenario = "slotted"
-        self.assertEqual(self.execute(), 1)
-        self.assertIn("non-slotted", self.runner.result["error"])
-        self.assertFalse(any("flash" in cmd for cmd in self.calls))
-        self.assertEqual(self.runner.result["recovery"], "verified")
+    def test_a_live_partition_of_another_size_or_slotted_never_flashes(self):
+        for scenario, error in (("size", "size"), ("slotted", "non-slotted")):
+            with self.subTest(scenario):
+                self.setUp()  # a fresh run and headset for each
+                self.scenario = scenario
+                self.assertEqual(self.execute(), 1)
+                self.assertIn(error, self.runner.result["error"])
+                self.assertFalse(any("flash" in cmd for cmd in self.calls))
+                self.assertEqual(self.runner.result["recovery"], "verified")
 
     def test_flash_confirmation_mismatch_never_reboots(self):
         self.args.confirm_device = "WRONG"

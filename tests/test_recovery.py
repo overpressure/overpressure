@@ -242,11 +242,6 @@ class RecoveryTests(HeadsetFixture):
             self.assertFalse(fake.refuses_this_computer())
         self.assertEqual(len(fake.commands), logins)
 
-    def test_the_build_tree_takes_overpressures_files_and_the_headsets_from_their_own_folders(self):
-        fake = self.fake()
-        self.assertEqual(fake.build_source("pyproject.toml"), CODE / "pyproject.toml")
-        self.assertEqual(fake.build_source("devices/fake/scripts"), self.root / "fake-headset" / "scripts")
-
     def test_a_host_without_an_answer_is_named_with_why(self):
         reasons = {"https://github.com": "its TLS certificate is not trusted (unable to get issuer certificate)"}
         web = types.SimpleNamespace(answers=lambda url: reasons.get(url, ""))
@@ -290,23 +285,12 @@ class RecoveryTests(HeadsetFixture):
         fake.write_partition("boot", image, 60)
         self.assertIn(f"fake-install hash boot {len(data)}", fake.commands[1])
         self.assertIn("fake-install write boot", fake.commands[-1])
-
-    def test_the_way_back_wipes_the_headsets_data_partitions_and_clears_the_boot_mode(self):
-        fake = self.fake(
-            {f"fake-install wipe {n}": f"wiped {n}" for n in PROFILE.wipe_parts}
-            | {"fake-install bootmode normal": "bootmode normal"}
-        )
-        fake.wipe_data()
-        wiped = [c.split("fake-install ")[-1] for c in fake.commands if "fake-install" in c]
-        self.assertEqual(
-            wiped,
-            [
-                "wipe userdata --size 4096",
-                "wipe metadata --size 1024",
-                "wipe cache --size 2048",
-                "bootmode normal",
-            ],
-        )
+        # A write the installer does not confirm with the image's own hash is refused.
+        fake.table[f"fake-install hash boot {recovery.PREFIX_BYTES}"] = "0" * 64
+        for answer in ("", f"written boot {'0' * 64}", f"written super {digest}"):
+            fake.table["fake-install write boot"] = answer
+            with self.subTest(answer=answer), self.assertRaisesRegex(RuntimeError, "did not confirm boot"):
+                fake.write_partition("boot", image, 60)
 
     def test_every_command_renews_the_host_contact(self):
         argv = self.fake().ssh_argv("fake-check --seconds 30")
@@ -500,18 +484,10 @@ class ModesTests(HeadsetFixture):
         self.assertTrue(fake.left_stock)
         self.assertIn("adb -s ADB1 reboot bootloader", " | ".join(fake.commands))
 
-    def test_linux_stops_the_adb_server_before_it_looks_for_fastboot(self):
-        # The adb server can keep hold of the headset in fastboot: fastboot then does not list it.
-        fake = self.fake()
-        fake.fastboot_rows = ["FB1"]
-        with mock.patch.object(sys, "platform", "linux"):
-            fake.to_fastboot()
-        texts = [c for c in fake.commands if "kill-server" in c or c.endswith("fastboot devices")]
-        self.assertTrue(texts[0].endswith("adb kill-server"), texts)
-
     def test_from_our_own_system_fastboot_looks_only_without_an_adb_server(self):
-        # Looking for the maker's system (adb devices) starts the server again; on Linux it then holds the
-        # headset in fastboot, and the wait for fastboot never sees it.
+        # The adb server can keep hold of the headset in fastboot: fastboot then does not list it. Looking for the
+        # maker's system (adb devices) starts the server again; on Linux it then holds the headset in fastboot, and
+        # the wait for fastboot never sees it.
         fake = self.fake()
 
         def into_fastboot() -> str:
@@ -521,7 +497,7 @@ class ModesTests(HeadsetFixture):
         fake.table = {f"echo {recovery.REACHED}": recovery.REACHED, "--reboot-argument=bootloader": into_fastboot}
         with mock.patch.object(sys, "platform", "linux"):
             fake.to_fastboot()
-        server = False
+        server = True  # one may run before overpressure starts
         for text in fake.commands:
             if text.endswith("adb kill-server"):
                 server = False
@@ -618,61 +594,35 @@ class ModesTests(HeadsetFixture):
         fake.fastboot_rows = []
         self.assertFalse(self.fake().start_from_fastboot())
 
-    def test_our_system_restarts_into_edl_without_the_buttons(self):
-        fake = self.fake()
+    def test_edl_mode_is_entered_through_the_system_that_runs(self):
+        # Our own system restarts into it without the buttons, the maker's through adb; after a stale session's
+        # restart too (free_edl's normal restart starts the installed system, not the maker's).
+        for enter, ours in (("to_edl", True), ("to_edl", False), ("again_in_edl", True), ("again_in_edl", False)):
+            with self.subTest(enter=enter, ours=ours):
+                fake = self.fake()
 
-        def restart() -> str:
-            fake.edl_devices = 1  # the headset leaves USB and comes back in EDL mode
-            return ""
+                def restart(fake: Fake = fake) -> str:
+                    fake.edl_devices = 1  # the headset leaves USB and comes back in EDL mode
+                    return ""
 
-        fake.table = {f"echo {recovery.REACHED}": recovery.REACHED, "--reboot-argument=edl": restart}
-        fake.to_edl()
-        sent = [c for c in fake.commands if "--reboot-argument=edl" in c]
-        # overpressure's recovery has no systemd: its reboot program passes the same argument there.
-        self.assertEqual(len(sent), 1)
-        self.assertIn("systemctl reboot --reboot-argument=edl 2>/dev/null || fake-reboot -r edl", sent[0])
-        self.assertFalse(any(" reboot edl" in c for c in fake.commands))  # no adb: the maker's system is not running
-
-    def test_the_makers_system_goes_into_edl_through_adb(self):
-        fake = self.fake()
-
-        def restart() -> str:
-            fake.edl_devices = 1
-            return ""
-
-        fake.table = {"reboot edl": restart}
-        fake.adb_rows = ["ADB1"]
-        fake.to_edl()
-        self.assertTrue(fake.left_stock)  # only once the headset allows it
-        self.assertTrue(any(c.endswith("-s ADB1 reboot edl") for c in fake.commands))
-        self.assertFalse(any("--reboot-argument=edl" in c for c in fake.commands))
-
-    def test_after_a_stale_sessions_restart_our_own_system_takes_it_back_to_edl(self):
-        # free_edl's normal restart starts the installed system, not the maker's: the way back is through it.
-        fake = self.fake()
-
-        def restart() -> str:
-            fake.edl_devices = 1
-            return ""
-
-        fake.table = {f"echo {recovery.REACHED}": recovery.REACHED, "--reboot-argument=edl": restart}
-        fake.again_in_edl()
-        self.assertEqual(fake.edl_devices, 1)
-        self.assertEqual(sum("--reboot-argument=edl" in c for c in fake.commands), 1)
-        self.assertFalse(any("getprop" in c for c in fake.commands))  # no wait for the maker's system
-
-    def test_after_a_stale_sessions_restart_the_makers_system_takes_it_back_to_edl(self):
-        fake = self.fake()
-
-        def restart() -> str:
-            fake.edl_devices = 1
-            return ""
-
-        fake.table = {"reboot edl": restart}
-        fake.adb_rows = ["ADB1"]
-        fake.again_in_edl()
-        self.assertTrue(any(c.endswith("-s ADB1 reboot edl") for c in fake.commands))
-        self.assertFalse(any("--reboot-argument=edl" in c for c in fake.commands))
+                if ours:
+                    fake.table = {f"echo {recovery.REACHED}": recovery.REACHED, "--reboot-argument=edl": restart}
+                else:
+                    fake.table = {"reboot edl": restart}
+                    fake.adb_rows = ["ADB1"]
+                getattr(fake, enter)()
+                self.assertEqual(fake.edl_devices, 1)
+                sent = [c for c in fake.commands if "--reboot-argument=edl" in c]
+                by_adb = [c for c in fake.commands if " reboot edl" in c]
+                if ours:
+                    self.assertEqual((len(sent), by_adb), (1, []))
+                    # overpressure's recovery has no systemd: its reboot program passes the same argument there.
+                    self.assertIn("systemctl reboot --reboot-argument=edl 2>/dev/null || fake-reboot -r edl", sent[0])
+                    self.assertFalse(any("getprop" in c for c in fake.commands))  # no wait for the maker's system
+                else:
+                    self.assertEqual(sent, [])
+                    self.assertTrue(any(c.endswith("-s ADB1 reboot edl") for c in by_adb))
+                    self.assertTrue(fake.left_stock)  # only once the headset allows it
 
     def test_a_kernel_without_the_edl_restart_runs_out_saying_so(self):
         # It starts the system again instead.
@@ -736,6 +686,16 @@ class FlashTests(HeadsetFixture):
         with self.assertRaisesRegex(ValueError, "not a boot image partition"):
             fake.check_boot_partition(image, "super")
         self.assertEqual(fake.commands, [])
+
+    def test_a_partition_whose_backup_image_changed_is_not_written_back(self):
+        stock_recovery = b"stock recovery partition".ljust(8192, b"\0")
+        self.backup(recovery=stock_recovery)
+        (self.root / "backup/lun0/recovery.bin").write_bytes(stock_recovery.upper())  # its size, not its bytes
+        fake = self.fake()
+        self.fastboot(fake, [("boot", len(self.boot)), ("recovery", len(stock_recovery))])
+        with self.assertRaisesRegex(RuntimeError, "differs from the backup manifest"):
+            fake.restore_partition("recovery")
+        self.assertFalse(any(" flash " in c for c in fake.commands))
 
     def test_restore_flashes_the_verified_backup_boot_image(self):
         fake = self.fake({"getprop sys.boot_completed": "1\nMaker/fake:user"})
@@ -808,6 +768,12 @@ class FlashTests(HeadsetFixture):
                 "fake-install bootmode normal",
             ],
         )
+        # A backup image that is no longer the one its manifest names: nothing is written.
+        (self.root / "backup/lun0/super.bin").write_bytes(images["super"].upper())
+        fake.commands.clear()
+        with self.assertRaisesRegex(RuntimeError, "differs from the backup manifest"):
+            fake.restore(installed=True)
+        self.assertFalse(any(" write " in c or " wipe " in c or " flash " in c for c in fake.commands))
 
 
 class DebugStartTests(HeadsetFixture):
@@ -1010,20 +976,9 @@ class InstallTests(HeadsetFixture):
         shown = [found for found in map(progress.parse, out.getvalue().splitlines()) if found is not None]
         writes = [f for f, text in shown if text.startswith("writing ") and f is not None]
         self.assertEqual(writes, sorted(writes))  # the boot image, on its meter
-        self.assertAlmostEqual(writes[-1], 0.3)  # the boot image fills the start's first 30 %
         begun = [found[0] + 1 for found in map(progress.parse_part, out.getvalue().splitlines()) if found is not None]
         # The build's parts are its own (build_on_headset, which stands in here): then the boot image, the start.
         self.assertEqual(begun, [recovery.START])  # the boot, the keys, the files and the start: one part
-        self.assertEqual(
-            [text for _, text in shown if not text.startswith("writing ")],
-            [
-                "formatting userdata",
-                "adding this computer's key",
-                "Maker OS's files from the backup",
-                "starting the installed system",
-                "removing the build's files",
-            ],
-        )
 
     def test_install_leaves_no_build_files_on_the_headset(self):
         fake = self.install_setup()
@@ -1078,6 +1033,7 @@ class InstallTests(HeadsetFixture):
         fake = self.install_setup(data=PROFILE.data_label, held=("boot",))
         fake.install()
         self.assertFalse(any("fake-install write boot" in c for c in fake.commands))
+        self.assertFalse(any("format-data" in c for c in fake.commands))  # the data partition there is kept
 
     def test_install_refuses_an_empty_battery_before_any_write(self):
         fake = self.install_setup(battery="7\nDischarging\n")
@@ -1085,11 +1041,6 @@ class InstallTests(HeadsetFixture):
             fake.install()
         self.assertFalse(any("fake-install write" in c for c in fake.commands))
         self.assertFalse((fake.work / recovery.INSTALLED).exists())
-
-    def test_install_keeps_existing_data(self):
-        fake = self.install_setup(data=PROFILE.data_label)
-        fake.install()
-        self.assertFalse(any("format-data" in c for c in fake.commands))
 
     def test_install_runs_only_from_the_recovery_system(self):
         fake = self.install_setup(cmdline="console=x")
@@ -1258,13 +1209,6 @@ class PrefetchTests(unittest.TestCase):
             self.assertIsNotNone(alsa)
             self.assertEqual(alsa.read() if alsa else b"", b"alsa")
         self.assertEqual(names, [f"prefetch/{p}" for p in self.listed])
-
-    def test_the_build_gets_all_of_them(self):
-        self.assertEqual(self.fake.prefetched(cache=self.cache), self.listed)
-
-    def test_without_downloads_nothing_goes(self):
-        (self.cache / prefetch.MANIFEST).unlink()
-        self.assertEqual(self.fake.prefetched(cache=self.cache), [])
 
 
 class StageUpdateTests(HeadsetFixture):

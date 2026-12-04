@@ -61,10 +61,6 @@ class BackupTests(unittest.TestCase):
             backup.verified_backup(folder)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Computers(unittest.TestCase):
     """A computer with a headset's backup (the way back), its identity and a file the way back needs."""
 
@@ -262,3 +258,7 @@ class KeptTests(Computers):
         self.assertFalse(backup.adopts(self.here, beside))
         self.assertTrue(backup.adopts(self.here, self.here))
         self.assertTrue(backup.adopts(BackupSet(self.here.folder.with_name("gone"), self.here.identity), beside))
+
+
+if __name__ == "__main__":
+    unittest.main()

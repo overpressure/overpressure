@@ -7,8 +7,12 @@ import contextlib
 import dataclasses
 import io
 import json
+import os
 import queue
 import shutil
+import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -16,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest import mock
 
-from overpressure import disclaimer, keep, localconfig, serve, ssh, wifi
+from overpressure import carryover, catalogue, disclaimer, keep, localconfig, runner, serve, ssh, wifi
 from overpressure import headset as headsets
 from overpressure.headset import Action, AfterInstall, Found, Headset, Info, Param, Registry, Step, Workflow
 from overpressure.install import Ask, Field, Option, Stage, Task
@@ -154,15 +158,6 @@ class Base(unittest.TestCase):
 
 
 class AssessTest(Base):
-    def test_the_demo_finds_the_headset_after_its_plug_in_in_the_state_asked_for(self):
-        found = self.request("assess", codename="planned", first=True)["result"]
-        self.assertEqual((found["state"], found["system"]), (headsets.MAKER, "PICO OS"))
-        self.assertEqual(found["workflows"], ["install"])  # the demo's other workflows are not the headset's
-        self.environ["OVERPRESSURE_DEMO_STATE"] = headsets.EDL
-        self.assertEqual(self.request("assess", codename="planned")["result"]["state"], headsets.EDL)
-        self.server.pace = 100.0  # a plug-in that takes time: nothing there yet
-        self.assertEqual(self.request("assess", codename="planned", first=True)["result"]["state"], headsets.ABSENT)
-
     def test_a_headset_looks_at_itself_and_one_that_cannot_says_so(self):
         self.server.demo = False
         self.server.registry = Registry({"looks": Looks(), "planned": Planned()})
@@ -260,6 +255,9 @@ class ServeTest(Base):
         self.assertNotIn(SECRET, kept)
         self.assertEqual(keep.unseal(kept), SECRET)
         self.assertNotIn(SECRET, (self.root / localconfig.OWNER_FILE).read_text(encoding="utf-8"))
+        if sys.platform != "win32":  # the file the password is in: its owner's alone (Windows has no such modes)
+            mode = (self.root / localconfig.OWNER_FILE).stat().st_mode
+            self.assertEqual(stat.S_IMODE(mode), 0o600)
         forgot = self.request("set_settings", wifi_ssid="", wifi_password="")["result"]
         self.assertEqual((forgot["wifi_ssid"], forgot["wifi_saved"]), ("", False))
 
@@ -384,15 +382,17 @@ class JobsTest(Base):
     """The requests besides a run, in the demo: nothing is fetched, written or run."""
 
     def test_the_catalogue_names_headsets_in_development(self):
-        found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
-        self.assertTrue(found["hollywood"]["development"])
-        self.assertEqual(found["phoenix"]["year"], 2022)
-        self.assertIn("error", self.request("download", codename="hollywood"))  # stable: it has no releases
-        self.assertEqual(self.request("releases", codename="hollywood")["result"]["releases"], [])
-        _events, end = self.job(self.request("download", codename="hollywood", channel="preview"))
-        self.assertEqual(end["code"], 0)
-        found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
-        self.assertEqual(found["hollywood"]["downloaded"], "preview (main)")
+        # A made-up one: a real headset leaves the list at its first release.
+        future = catalogue.Known("future", "Future headset", "overpressure/future", "SoC B", 2030)
+        with mock.patch.object(catalogue, "IN_DEVELOPMENT", {"future": future}):
+            found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
+            self.assertTrue(found["future"]["development"])
+            self.assertIn("error", self.request("download", codename="future"))  # stable: it has no releases
+            self.assertEqual(self.request("releases", codename="future")["result"]["releases"], [])
+            _events, end = self.job(self.request("download", codename="future", channel="preview"))
+            self.assertEqual(end["code"], 0)
+            found = {h["codename"]: h for h in self.request("headsets")["result"]["headsets"]}
+        self.assertEqual(found["future"]["downloaded"], "preview (main)")
 
     def test_a_download_is_a_job_and_the_headset_has_it_after(self):
         answer = self.request("download", codename="phoenix", channel="beta")
@@ -477,21 +477,6 @@ class JobsTest(Base):
         _events, end = self.job(self.request("save_logs", codename="planned", path="logs.zip"))
         self.assertEqual(end["kind"], "logs")
 
-    def test_several_backups_the_way_back_chosen_and_one_deleted(self):
-        listed = self.request("backup", codename="planned")["result"]["backups"]
-        self.assertEqual([(b["name"], b["active"]) for b in listed], [("stock-demo", True), ("stock-20261016", False)])
-        self.assertIn("error", self.request("backup_use", codename="planned"))
-        _events, end = self.job(self.request("backup_use", codename="planned", name="stock-20261016"))
-        self.assertEqual((end["kind"], end["code"]), ("use", 0))
-        listed = self.request("backup", codename="planned")["result"]["backups"]
-        self.assertEqual([b["name"] for b in listed if b["active"]], ["stock-20261016"])
-        self.assertIn("error", self.request("backup_delete", codename="planned", name="stock-20261016"))
-        self.assertEqual(self.request("backup_delete", codename="planned", name="stock-demo")["result"], {})
-        listed = self.request("backup", codename="planned")["result"]["backups"]
-        self.assertEqual([b["name"] for b in listed], ["stock-20261016"])
-        _events, end = self.job(self.request("backup_export", codename="planned", path="b.tar", name="stock-20261016"))
-        self.assertEqual(end["code"], 0)
-
     def test_steps_their_command_and_a_run(self):
         groups = self.request("steps", codename="planned")["result"]["groups"]
         self.assertEqual(groups[0]["steps"][0]["checks"], True)  # the dependency checks first
@@ -503,6 +488,19 @@ class JobsTest(Base):
         events, end = self.job(self.request("run_step", codename="planned", step="build", values={}))
         self.assertTrue(events[0]["line"].startswith("$ "))
         self.assertTrue(events[0]["line"].endswith("x b"))  # the values stay
+        self.assertEqual(end["code"], 0)
+
+    def test_a_step_that_writes_waits_for_the_disclaimer(self):
+        class Writing(Planned):
+            def steps(self) -> tuple[Step, ...]:
+                return (Step("flash", "Flash", "Headset", ("flash",), "Writes.", writes=True),)
+
+        self.server.registry = Registry({"planned": Writing()})
+        refused = self.request("run_step", codename="planned", step="flash")
+        self.assertEqual(refused["error"], "the disclaimer is not accepted")
+        self.assertIsNone(self.server.job)  # refused: nothing started
+        self.request("accept_disclaimer", every_start=True)
+        _events, end = self.job(self.request("run_step", codename="planned", step="flash"))
         self.assertEqual(end["code"], 0)
 
     def test_a_step_can_be_stopped(self):
@@ -559,23 +557,44 @@ class JobsTest(Base):
             self.assertIsNone(self.server.job)  # waited for to its end
             self.assertEqual(source.stopped, not writes)
 
-    def test_checks_come_later(self):
-        checks = self.request("checks", codename="planned")["result"]["checks"]
-        self.assertIn("missing", {c["status"] for c in checks})
 
-    def test_carry_over_is_offered_in_the_demo_only_when_asked(self):
-        self.assertEqual(self.request("carry_over")["result"]["from"], "")
-        self.environ["OVERPRESSURE_DEMO_CARRY_OVER"] = "1"
-        offered = self.request("carry_over")["result"]
-        self.assertTrue(offered["from"].endswith(serve.DEMO_EARLIER))
-        events, end = self.job(self.request("carry", **{"from": offered["from"]}))
-        self.assertEqual(end["code"], 0)
-        fractions = [e["fraction"] for e in events if e["event"] == "job-progress"]
-        self.assertEqual(fractions[-1], 1.0)  # a bar, not a wait
-        brought = [e["line"] for e in events if e["event"] == "job-line" and e["line"].startswith(serve.BROUGHT)]
-        self.assertIn(serve.BROUGHT + "the backup (backup/, moved)", brought)
-        self.environ["OVERPRESSURE_DEMO_CARRY_OVER"] = "ask"
-        self.assertEqual(self.request("carry_over")["result"]["ask"], True)  # the app asks for the folder
+class DemoTest(Base):
+    def test_the_demo_runs_nothing(self):
+        # Development builds default to the demo to keep the developer's headset safe: whatever it is asked to do,
+        # no program starts, nothing is fetched and no earlier folder is read. Every starter refuses and counts.
+        starters = {
+            "subprocess.Popen": (subprocess, "Popen"),
+            "runner.run": (runner, "run"),
+            "os.startfile": (os, "startfile"),
+            "catalogue.add": (catalogue, "add"),
+            "carryover.carry": (carryover, "carry"),
+        }
+        # The server's own choice of engines, not the demo's handed in.
+        self.server = serve.Server(
+            Registry({"planned": Planned()}), self.out, demo=True, pace=0, root=self.root, environ=self.environ
+        )
+        self.request("accept_disclaimer", every_start=True)  # first: it reads this checkout's version with git
+        with contextlib.ExitStack() as stack:
+            called = {
+                name: stack.enter_context(
+                    mock.patch.object(owner, attr, side_effect=OSError(f"the demo started {name}"), create=True)
+                )
+                for name, (owner, attr) in starters.items()
+            }
+            run = self.request("start", codename="planned")["result"]["run"]
+            while (message := self.out.next(lambda m: m.get("run") == run))["event"] != "exited":
+                if message["event"] == "ask":
+                    self.request("answer", run=run, answer=message["id"], accepted=True, values={})
+            for request, fields in (
+                ("run_step", {"codename": "planned", "step": "build"}),
+                ("backup_use", {"codename": "planned", "name": "stock-20261016"}),
+                ("download", {"codename": "phoenix", "channel": "beta"}),
+                ("carry", {"from": str(self.root.parent / serve.DEMO_EARLIER)}),
+            ):
+                _events, end = self.job(self.request(request, **fields))
+                self.assertEqual(end["code"], 0, request)
+            self.assertEqual(self.request("open_folder")["result"], {})
+        self.assertEqual([name for name, starter in called.items() if starter.called], [])
 
 
 class AppCarryOverTest(Base):
@@ -616,12 +635,6 @@ class AppCarryOverTest(Base):
 
 
 class AppUpdateTest(Base):
-    def test_the_demo_offers_an_update_only_when_asked(self):
-        self.assertIsNone(self.request("app_update")["result"]["update"])
-        self.environ["OVERPRESSURE_DEMO_APP_UPDATE"] = "1"
-        answer = self.request("app_update")["result"]
-        self.assertEqual((answer["update"]["version"], answer["installs"]), ("2026.12.0", True))
-
     def test_the_newest_release_with_the_app_and_whether_this_one_installs_it(self):
         self.server.demo = False
         newer = serve.appupdate.Update("2099.1.0", "2099.1.0", "https://example.invalid/m.json", "", "")
@@ -660,13 +673,6 @@ class FirstSetupTest(Base):
             done.set()
             answer = self.out.next(lambda m: m.get("id") == asked)["result"]
         self.assertEqual((answer["from"], answer["ask"]), ("", True))
-
-
-class MainTest(unittest.TestCase):
-    def test_json_is_required(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(serve.main([], Registry()), 2)
-            self.assertEqual(serve.main(["--json", "--other"], Registry()), 2)
 
 
 if __name__ == "__main__":

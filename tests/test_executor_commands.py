@@ -1,24 +1,12 @@
 # SPDX-License-Identifier: Unlicense
-"""overpressure's dev command line (devcli) and its adb and EDL steps (edl), on fakes."""
+"""overpressure's dev command line (devcli), on a fake client."""
 
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest import mock
 
-from overpressure import devcli, edl, localconfig, recovery
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def monotonic(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
+from overpressure import devcli, recovery
 
 
 class Dev(devcli.DevCommands):
@@ -50,15 +38,6 @@ class DevCommandsTests(unittest.TestCase):
         commands.client.normal.side_effect = RuntimeError("no headset")
         with mock.patch("sys.stderr"):
             self.assertEqual(commands.main(["normal"]), 1)
-
-
-class QualcommTests(unittest.TestCase):
-    def test_an_empty_adb_list_counts_only_after_a_few_seconds(self):
-        answers = iter(["List of devices attached\n", "List of devices attached\nABC\tdevice\n"])
-        clock = Clock()
-        headset = edl.QualcommHeadset(localconfig.DeviceSettings(), Path(), lambda *_a, **_k: next(answers), clock)
-        self.assertEqual(headset.adb_devices(), ["ABC"])
-        self.assertEqual(clock.now, 1)
 
 
 if __name__ == "__main__":

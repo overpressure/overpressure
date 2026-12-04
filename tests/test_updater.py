@@ -213,11 +213,6 @@ class VersionTests(unittest.TestCase):
         self.assertIsNone(updater.version_key("v1.0-beta.5"))
         self.assertEqual(updater.version_key("v2026.12.1"), updater.version_key("2026.12.1"))
 
-    def test_betas_and_previews_follow_betas(self):
-        self.assertTrue(updater.prerelease("2026.12.0b1"))
-        self.assertTrue(updater.prerelease("2026.12.1.dev202612011200"))
-        self.assertFalse(updater.prerelease("2026.12.0"))
-
 
 class ChannelTests(unittest.TestCase):
     def test_a_beta_takes_the_newest_beta_or_stable_release(self):
@@ -496,6 +491,9 @@ class StatusTests(UpdaterTestCase):
         with unittest.mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 0)
         self.assertFalse((self.paths.run / "status.json").exists())
+        self.paths.release.unlink()  # refused for another reason than the network: a scheduled check still fails
+        with unittest.mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
 
     def test_a_check_by_hand_offline_fails_with_its_reason(self):
         self.feed_bytes()
@@ -504,11 +502,6 @@ class StatusTests(UpdaterTestCase):
             self.assertEqual(updater.main(["check"], self.updater), 1)
         self.assertEqual(self.status()["state"], "failed")
         self.assertIn("the releases could not be read", self.status()["reason"])
-
-    def test_a_scheduled_check_refused_otherwise_still_fails(self):
-        self.paths.release.unlink()
-        with unittest.mock.patch("sys.stderr", io.StringIO()):
-            self.assertEqual(updater.main(["check", "--scheduled"], self.updater), 1)
 
     @unittest.skipIf(sys.platform == "win32", "Linux's lock")
     def test_a_step_while_another_runs_is_refused_and_writes_nothing(self):

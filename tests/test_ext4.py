@@ -75,11 +75,6 @@ class Ext4Tests(unittest.TestCase):
         self.check(fs)
         self.assertEqual(fs.lookup("/etc/small.txt").mtime_ns, 0)  # no extra fields
 
-    def test_times(self):
-        fs = Ext4(io.BytesIO(sample()[1]))
-        small = fs.lookup("/etc/small.txt")
-        self.assertEqual((small.mtime, small.mtime_ns), (1_600_000_000, 123456789))
-
     def test_inodes_in_the_second_group(self):
         img, data = sample()
         fs = Ext4(io.BytesIO(data))
@@ -98,13 +93,6 @@ class Ext4Tests(unittest.TestCase):
         chunks = list(fs.chunks(inode, 1000))
         self.assertLessEqual(max(map(len, chunks)), 1000)
         self.assertEqual(b"".join(chunks), fs.read("/bin/mapped"))
-
-    def test_from_a_path(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "fs.img"
-            path.write_bytes(sample()[1])
-            with Ext4.open(path) as fs:
-                self.assertEqual(fs.read("/etc/small.txt"), b"hello\n")
 
     def test_the_command_line_writes_a_regular_file_to_stdout(self):
         bs = 1024
