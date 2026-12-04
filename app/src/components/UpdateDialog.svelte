@@ -237,7 +237,7 @@
   }
 
   .notes-text h4 {
-    margin-top: 4px;
+    margin: 4px 0 0;
     font-size: 12.5px;
     font-weight: 650;
   }
@@ -313,6 +313,11 @@
 
   .gap {
     flex: 1;
+  }
+
+  /* A ghost button's label lines up with the notes' edge, not its invisible box. */
+  .foot > .btn.ghost:first-child {
+    margin-left: -14px;
   }
 
   .wait {

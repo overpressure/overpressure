@@ -14,9 +14,11 @@ const BULLET = /^\s*[-*+]\s+/;
 const HEADING = /^#{1,6}\s+/;
 const INLINE = /`([^`]+)`|(https?:\/\/[^\s)]+)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
-/** Split @p line into plain text, `code` and links; **bold** and _emphasis_ markers are dropped. */
+/** Split @p line into plain text, `code` and links; **bold** and _emphasis_ (or *emphasis*) markers are dropped. */
 export function spans(line: string): Span[] {
-  const text = line.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:])/g, "$1$2");
+  const text = line
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|\s)([_*])(\S[^_*]*?)\2(?=\s|$|[.,;:])/g, "$1$3");
   const out: Span[] = [];
   let at = 0;
   for (const match of text.matchAll(INLINE)) {

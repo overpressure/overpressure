@@ -48,6 +48,12 @@ describe("release notes", () => {
     ]);
   });
 
+  it("drops emphasis markers of either kind, not a lone star or underscore", () => {
+    expect(spans("Its *Skip* and _Later_ buttons, a_b and 2 * 3 * 4.")).toEqual([
+      { text: "Its Skip and Later buttons, a_b and 2 * 3 * 4." },
+    ]);
+  });
+
   it("ends a list at a paragraph and a paragraph at a list", () => {
     expect(blocks("- one\nafter\n- two").map((b) => b.kind)).toEqual(["list", "paragraph", "list"]);
   });
