@@ -203,9 +203,8 @@ if [[ -z $packages_dir ]]; then
 else
     packages_source="local $(git -c safe.directory='*' -C "$packages_dir" describe --always --dirty --abbrev=12 2>/dev/null || echo checkout)"
 fi
-# The image's definition: headsets/CODENAME/FLAVOUR; an older commit's headsets/CODENAME is SteamOS's alone.
+# The image's definition: headsets/CODENAME/FLAVOUR.
 definition_name=$codename/$flavour
-[[ -f $packages_dir/headsets/$definition_name/layers || $flavour != steamos ]] || definition_name=$codename
 [[ -f $packages_dir/build/packages.sh ]] || { echo "$packages_dir is no checkout of overpressure/packages" >&2; exit 2; }
 [[ -f $packages_dir/headsets/$definition_name/layers ]] ||
     { echo "$packages_dir has no $flavour for $codename (headsets/$codename/$flavour)" >&2; exit 2; }
@@ -244,9 +243,8 @@ export SOURCE_DATE_EPOCH
 if [[ $version == *.dev* ]]; then
     version="${version%.dev*}.dev$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d%H%M)"
 fi
-# The kernel's tag, which the image's version file names: kernel.json (before 1.16: kernel/release.json).
+# The kernel's tag, which the image's version file names: kernel.json.
 kernel_pin=$source_dir/kernel.json
-[ -f "$kernel_pin" ] || kernel_pin=$source_dir/kernel/release.json
 kernel=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["tag"])' "$kernel_pin")
 
 # -- 1. build environment and project packages --------------------------------------------

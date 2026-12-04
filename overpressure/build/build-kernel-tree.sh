@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: Unlicense
 # The reproducible core of a headset's kernel build: a checkout of overpressure/linux at one of its commits built
 # into Image.gz, the headset's device tree, its config, version and build.json. Sourced by build-kernel.sh (which
-# overpressure/linux's CI and the kernel step run with the headset's kernel.json), or by an older headset's own
-# kernel/build-tree.sh, after it set:
+# overpressure/linux's CI and the kernel step run with the headset's kernel.json), after it set:
 #
 #   tree work out   the checkout, the build's output tree and state (O=, Linux file system), the output folder
 #   DTB             the device tree (qcom/DTB.dtb), FRAGMENT the config fragment merged over Valve's gabe_defconfig

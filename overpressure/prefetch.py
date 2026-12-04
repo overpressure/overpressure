@@ -83,7 +83,7 @@ class Prefetch:
     """A headset's downloads for its pins into @p cache, through @p opener (web's, the tests' fake).
 
     @p codename names its folder in overpressure/packages (headsets/CODENAME), @p flavour the system the build makes
-    (headsets/CODENAME/FLAVOUR; an older commit's headsets/CODENAME is SteamOS's); @p pin is its packages.json,
+    (headsets/CODENAME/FLAVOUR, SteamOS by default); @p pin is its packages.json,
     @p build_host its build-host.json (the build host's repository for the rootfs the pin builds in); @p extra are
     files of the pinned commit the headset's build takes too: (path in the build folder, path in the commit), each
     with {commit} filled in.
@@ -138,15 +138,9 @@ class Prefetch:
         msg = f"the pinned commit of {self.pin['repository']} has no {path}"
         raise ValueError(msg)
 
-    def definition(self, archive: bytes) -> str:
+    def definition(self, archive: bytes) -> str:  # noqa: ARG002  # plugin API 2's signature
         """Return the folder of the flavour's image definition in the pinned commit (@p archive, GitHub's)."""
-        own = f"headsets/{self.codename}/{self.flavour}"
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-            names = {member.name.split("/", 1)[-1] for member in tar}
-        flat = f"headsets/{self.codename}"  # an older commit's: SteamOS's alone
-        if f"{own}/pacman.conf" not in names and self.flavour == STEAMOS.key and f"{flat}/pacman.conf" in names:
-            return flat
-        return own
+        return f"headsets/{self.codename}/{self.flavour}"
 
     def plan(self) -> list[Download]:
         """Return every file the headset's build would download for the pin, the small ones fetched already."""

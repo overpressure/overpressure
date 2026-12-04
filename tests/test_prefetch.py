@@ -158,7 +158,7 @@ class World:
             )
         )
 
-    def write_archive(self, definition: str = "headsets/example") -> None:
+    def write_archive(self, definition: str = "headsets/example/steamos") -> None:
         """Write GitHub's archive of the pinned commit with pacman.conf and the lock in @p definition."""
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w:gz") as tar:
@@ -244,16 +244,16 @@ class PrefetchTests(unittest.TestCase):
         )
         self.assertEqual((self.cache / "downloads/host/server").read_text().strip(), HOST_SERVER)
 
-    def test_the_flavours_definition_is_its_own_folder_and_an_older_flat_one_is_steamos(self):
+    def test_the_flavours_definition_is_its_own_folder(self):
         self.world.write_archive("headsets/example/other")
         self.assertTrue(self.fetcher("other").run())
         with self.assertRaisesRegex(ValueError, "headsets/example/steamos/pacman.conf"):
-            self.fetcher().run()  # SteamOS has no folder of its own there, and no flat one
+            self.fetcher().run()  # SteamOS has no folder of its own there
 
     def test_a_second_run_downloads_nothing(self):
-        self.fetcher().run()
+        first = self.fetcher().run()
         self.world.gets.clear()
-        self.assertEqual(len(self.fetcher().run()), 20)
+        self.assertEqual(self.fetcher().run(), first)
         self.assertEqual(self.world.gets, [])
 
     def test_a_file_that_is_not_the_pinned_one_stops_with_nothing_kept(self):
