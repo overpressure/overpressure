@@ -2,7 +2,7 @@
 <!-- Add a headset: the catalogue, then its plugin's version: the newest stable, the newest beta or one release; under
      Developer options (folded away) a branch's newest commit, main first: a preview, untested. Then the download. A
      headset in development has only branches, with a warning. With CODENAME it opens at that headset's version
-     (Change version). -->
+     (Change plugin version). -->
 <script lang="ts">
   import { app } from "../lib/app.svelte";
   import type { JobState } from "../lib/job";

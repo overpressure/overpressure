@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Unlicense -->
-<!-- A headset: a compact hero (its picture, its name, one line of facts; an update and Change version on the right),
+<!-- A headset: a compact hero (its picture, its name, one line of facts; Update plugin and Change plugin version on the right),
      then the headset itself. A headset that looks at itself on USB asks to be plugged in first; the look changes
      nothing and finds what runs on it, and the actions offered are those that fit that state, the recommended one
      first; Show every action beside the heading adds the others, marked as not fitting. Then the tools as tiles: the backup, the logs, Advanced mode. The long words live in tooltips. -->
@@ -133,7 +133,7 @@
       <span data-tip={headset.soc || undefined}>{shortSoc(headset.soc)}</span>
       {#if headset.year}<span>{headset.year}</span>{/if}
       <span data-tip={headset.downloaded || undefined}
-        >{shortVersion(headset.downloaded)}{headset.branch && headset.commit ? ` ${headset.commit}` : ""}{headset.channel
+        >Plugin {shortVersion(headset.downloaded)}{headset.branch && headset.commit ? ` ${headset.commit}` : ""}{headset.channel
           ? ` (${channelName(headset.channel)})`
           : ""}</span
       >
@@ -145,11 +145,11 @@
         class="btn update"
         data-tip="Download plugin {update}: the headset follows when you upgrade it"
         disabled={busy}
-        onclick={updateNow}><Icon name="up" /> Update to {update}</button
+        onclick={updateNow}><Icon name="up" /> Update plugin to {update}</button
       >
     {/if}
     {#if !headset.checkout}
-      <button class="btn secondary" disabled={busy} onclick={() => (changing = true)}>Change version</button>
+      <button class="btn secondary" disabled={busy} onclick={() => (changing = true)}>Change plugin version</button>
     {/if}
   </div>
 </section>

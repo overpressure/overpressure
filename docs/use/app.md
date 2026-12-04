@@ -28,8 +28,8 @@ only branches, after a warning.
 
 ## A headset's page
 
-A compact header shows the headset's picture, one line of facts with its plugin's version, *Update to …* when there
-is a newer plugin release, and *Change version*.
+A compact header shows the headset's picture, one line of facts with its plugin's version, *Update plugin to …* when there
+is a newer plugin release, and *Change plugin version*.
 
 **The look.** A headset that can look at itself asks to be plugged in first. The look changes nothing: it shows
 what runs on the headset (*Connected:* and the headset's name, with a dot while it is there and a spinner while it
@@ -159,8 +159,8 @@ A stable app takes stable releases only; a beta takes betas too, and a stable re
 
 ## Updating a headset's plugin
 
-A headset's plugin follows the channel you downloaded it from: *Update to …* on its page offers a newer release
-on it (for a branch, its newer commit). *Change version* takes another release of its plugin. A
+A headset's plugin follows the channel you downloaded it from: *Update plugin to …* on its page offers a newer release
+on it (for a branch, its newer commit). *Change plugin version* takes another release of its plugin. A
 release chosen by its version stays as it is: it gets no updates. A release this overpressure cannot run is listed
 with the reason, and the channels take the newest that runs.
 

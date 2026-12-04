@@ -49,7 +49,7 @@
         <div class="art"><HeadsetArt codename={h.codename} name={h.name} size={88} /></div>
         <div>
           <h3>{h.name}</h3>
-          <p class="muted">{versionLine(h.downloaded, h.channel)}</p>
+          <p class="muted">Plugin {versionLine(h.downloaded, h.channel)}</p>
         </div>
       </button>
       <span class="badges">
