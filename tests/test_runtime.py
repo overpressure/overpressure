@@ -138,6 +138,9 @@ class LibraryTests(unittest.TestCase):
             build.index('mount_data "$dev" "$mnt"'),
             build.index('cp /etc/overpressure/build-info "$mnt/$RECOVERY_RECORD"'),
         )
+        # A factory reset keeps it, whatever the headset keeps: without it no update installs.
+        reset = writer[writer.index("wipe_data() {") :]
+        self.assertIn('data_reset "$mnt" "$OP_RESET_KEEP $RECOVERY_RECORD"', reset)
 
     def test_every_writing_command_holds_the_writer(self) -> None:
         writer = text(RUNTIME / "usr/bin/overpressure-install")

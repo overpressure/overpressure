@@ -58,7 +58,7 @@ installs the same file at the same path. A value the file leaves out keeps the l
 | `OP_HEADSET_DIR` | none | the plugin's folder in the build tree the PC sends (`devices/<codename>`): what `overpressure-install build` builds |
 | `OP_VENDOR_DIR` | `var/lib/PREFIX-stock` | where the stock system's files the installed system needs go on the data partition |
 | `OP_WRITE_PARTS`, `OP_SYSTEM_PART`, `OP_WIPE_PARTS`, `OP_MISC_PART` | `boot super`, `super`, `userdata metadata`, `misc` | what `overpressure-install` may write, where the build makes the system's file system (one of them), what the way back wipes, and the bootloader message's partition |
-| `OP_RESET_KEEP`, `OP_RESET_WIPE` | `OP_VENDOR_DIR root/.ssh/authorized_keys etc/upper/overpressure/install-id`, `home var etc/upper root` | the factory reset (`overpressure-install wipe-data`): what stays on the data partition and what goes |
+| `OP_RESET_KEEP`, `OP_RESET_WIPE` | `OP_VENDOR_DIR root/.ssh/authorized_keys etc/upper/overpressure/install-id`, `home var etc/upper root` | the factory reset (`overpressure-install wipe-data`): what stays on the data partition and what goes; the record of the recovery that built the system (`var/lib/overpressure/recovery.json`, which the updater reads) stays too, whatever the headset keeps |
 | `OP_UI` | none | the plugin's screen program for [the recovery menu](#the-recovery-menu); none: no menu |
 
 ## overpressure's recovery

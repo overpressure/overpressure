@@ -627,8 +627,10 @@ wipe_data() {
 	mkdir -p "$STATE" "$mnt"
 	writable "$dev"
 	mount_data "$dev" "$mnt"
-	log "install: resetting the data on $OP_DATA_PART; keeping $OP_RESET_KEEP"
-	data_reset "$mnt" "$OP_RESET_KEEP" "$OP_RESET_WIPE" "$OP_DATA_MARKER" > "$STATE/reset.log" 2>&1 || rc=1
+	# The recovery's record stays whatever the headset keeps: without it the updater takes no update.
+	log "install: resetting the data on $OP_DATA_PART; keeping $OP_RESET_KEEP $RECOVERY_RECORD"
+	data_reset "$mnt" "$OP_RESET_KEEP $RECOVERY_RECORD" "$OP_RESET_WIPE" "$OP_DATA_MARKER" > "$STATE/reset.log" 2>&1 ||
+		rc=1
 	sync
 	umount "$mnt" || { umount -l "$mnt"; rc=1; }
 	readonly_again "$dev"
