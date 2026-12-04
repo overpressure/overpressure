@@ -60,6 +60,14 @@ class UserspaceTests(unittest.TestCase):
         build = BUILD
         self.assertIn('usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$user"', build)
 
+    def test_network_online_waits_for_networkmanager_not_networkd(self):
+        # networkd runs only the USB link, which isn't required for online: its wait had no link and ran into its
+        # 2-minute timeout on every start. Disabled after the presets, which bring it along with networkd.
+        preset = BUILD.index('in_t systemctl preset "${preset_units[@]}"')
+        disable = BUILD.index("in_t systemctl disable systemd-networkd-wait-online.service")
+        self.assertLess(preset, disable)
+        self.assertNotIn("NetworkManager-wait-online", BUILD)
+
     @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash"), "Linux")
     def test_every_layers_presets_are_applied(self):
         # Each layer's packages carry its prefix; an image that applied only the headset's presets started without

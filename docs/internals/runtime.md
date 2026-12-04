@@ -254,7 +254,10 @@ device in both systems. The gadget records its interface, MAC and address in `/r
 The other parts of the link:
 
 - **The network.** systemd-networkd gives `usb0` `172.16.42.1/24` and one DHCP lease for the PC
-  (`50-overpressure-usb.network`). NetworkManager leaves the USB interfaces alone.
+  (`50-overpressure-usb.network`). NetworkManager leaves the USB interfaces alone. The link is not required for
+  online, as a cable may never come, so `network-online.target` waits for NetworkManager alone, as on SteamOS: the
+  build disables networkd's own wait (`systemd-networkd-wait-online`), which with no link to wait for ran into its
+  2-minute timeout on every start.
 - **Internet through the PC.** `overpressure-usb-internet.service` makes the PC's end of the link (`OP_HOST_IP`,
   or `overpressure.host_ip=`) the last-resort gateway and DNS server, behind Wi-Fi's and Ethernet's routes.
 - **The Frame's own gadget.** `/tmp/usb_gadget_block` keeps the Frame's own gadget off the controller.
