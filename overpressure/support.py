@@ -77,10 +77,13 @@ def headset_version(codename: str, root: Path) -> str:
 
 
 def about(headset: Headset, root: Path) -> str:
-    """Return the bundle's about.txt: this overpressure, the headset's release and build image, this system."""
+    """Return the bundle's about.txt: this overpressure, the headset's release and build image, this system.
+
+    Overpressure's version comes from its own code; @p root is the data folder, where the headsets are.
+    """
     codename = headset.info.codename
     lines = [
-        version.describe(root),
+        version.describe(),
         f"headset: {headset.info.name} ({codename}) {headset_version(codename, root) or 'version unknown'}",
         f"headset download: {catalogue.identity(codename, root) or 'not downloaded'}",
         f"build image: {linux.IMAGE}",
