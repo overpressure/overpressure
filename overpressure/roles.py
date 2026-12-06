@@ -844,9 +844,13 @@ class Roles[S: DeviceSettings]:
         except RuntimeError:
             replug_until(ctx, "EDL mode", self.EDL_SECONDS, in_edl)
 
-    def recovery_started(self, ctx: Context) -> bool:  # noqa: ARG002  # the restore's look's done check
-        """Tell whether the restore's look can be skipped: never, every run looks where the headset is first."""
-        return False
+    def recovery_started(self, ctx: Context) -> bool:  # the restore's look's done check
+        """Tell whether the restore's look can be skipped: only going on with a run that took EDL mode.
+
+        A run that stopped after the look on the EDL route or the stuck bootloader's leaves the headset where no
+        recovery answers, so looking again finds nothing new. Every other run looks where the headset is first.
+        """
+        return bool(ctx.stopped_after()) and ctx.recall(START_RECOVERY) in (STOCK_STUCK, EDL_ONLY)
 
     def restore_part(self, part: str, *options: str) -> Callable[[Context], None]:
         """Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).

@@ -776,9 +776,17 @@ class RestoreTests(Harness):
         for recalled, completed, done in ((roles.STOCK_RAN, False, True), ("", True, True), ("", False, False)):
             ctx.recall.return_value, ctx.completed.return_value = recalled, completed
             self.assertEqual(self.plan.restore_written("system")(ctx), done, (recalled, completed))
-        # The look runs on every run, whatever an earlier one recorded.
-        ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_RAN, True
-        self.assertFalse(self.plan.recovery_started(ctx))
+        # The look runs on every run, whatever an earlier one recorded, unless the run goes on in EDL mode.
+        ctx.completed.return_value = True
+        for stopped, route, skipped in (
+            (False, roles.EDL_ONLY, False),
+            (True, roles.STOCK_RAN, False),
+            (True, "", False),
+            (True, roles.EDL_ONLY, True),
+            (True, roles.STOCK_STUCK, True),
+        ):
+            ctx.stopped_after.return_value, ctx.recall.return_value = stopped, route
+            self.assertEqual(self.plan.recovery_started(ctx), skipped, (stopped, route))
 
     def test_a_headset_waiting_in_its_bootloader_is_started_and_what_comes_up_decides(self):
         # This computer's install records say it stopped before overpressure's recovery: they decide nothing.

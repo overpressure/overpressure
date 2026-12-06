@@ -1657,7 +1657,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `recovery_by_hand(self, ctx: Context, dev: Recovery) -> None`: Have the owner start overpressure's recovery with the headset's buttons (RECOVERY_BY_HAND); wait for it.
   - `back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
-  - `recovery_started(self, ctx: Context) -> bool`: Tell whether the restore's look can be skipped: never, every run looks where the headset is first.
+  - `recovery_started(self, ctx: Context) -> bool`: Tell whether the restore's look can be skipped: only going on with a run that took EDL mode.
   - `restore_part(self, part: str, *options: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
   - static `restore_written(part: str) -> Callable[[Context], bool]`: Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL).
 

@@ -100,9 +100,11 @@ The restore decides from what the headset shows, never from what this computer r
 
 A run goes on with what an earlier one did only when that run stopped, failed or was cut off after the look, and the
 headset is where the restore leaves it: never in an installed system, and in overpressure's recovery only on a route
-through it. Anything else says the headset changed since (another install, a restore elsewhere, days later). Its route then stands, and overpressure's recovery starts
-again where a write through it is left. Otherwise the look forgets what earlier runs did after it, and their
-recorded routes, and decides anew (`Context.stopped_after`, `Context.forget_after`). The owner's answers stay. A
+through it. Its route then stands, and overpressure's recovery starts again where a write through it is left; a run
+that goes on in EDL mode (the whole backup, or the stock bootloader first) skips the look, as no recovery answers
+there. Anything else says the headset changed since (another install, a restore elsewhere, days later): the look
+forgets what earlier runs did after it, and their recorded routes, and decides anew (`Context.stopped_after`,
+`Context.forget_after`). The owner's answers stay. A
 workflow's first write drops the other workflows' progress, keeping their answers and the record of a finished run:
 from then on the headset is where this one leaves it.
 
