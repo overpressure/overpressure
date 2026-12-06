@@ -96,7 +96,7 @@ wheels = [
 
 [[package]]
 name = "overpressure"
-version = "2026.12.0b3"
+version = "2026.12.0b4.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "brotli" },
