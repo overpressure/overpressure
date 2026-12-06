@@ -935,6 +935,22 @@ class Context:
         """Tell whether the task @p task is done or skipped, in this run or an earlier one."""
         return self.engine.status(task) in COMPLETE
 
+    def stopped_after(self) -> bool:
+        """Tell whether the earlier run stopped, failed or was cut off in a task after this one.
+
+        Only then may this run go on with what that run did after this task. A finished run, one that ended before
+        it, and progress another release made (which starts over) leave nothing to go on with.
+        """
+        return self.engine.earlier_task() in self.engine.later_ids(self.task.id)
+
+    def forget_after(self) -> None:
+        """Forget what the tasks after this one did and recorded in earlier runs: what the headset shows decides."""
+        choices = self.engine.state.get("choices", {})
+        for task in self.engine.later_ids(self.task.id):
+            self.engine.state["tasks"].pop(task, None)
+            choices.pop(task, None)
+        self.engine.save_state()
+
 
 # -- waits for the headset in a new USB mode ---------------------------------
 def replug(what: str, seconds: float) -> Ask:
@@ -1053,6 +1069,8 @@ class Engine:
         self.secrets: set[str] = set()
         self.stopping = False
         self.state: dict = {"schema": SCHEMA, "tasks": {}}
+        self.earlier: dict = {}  #: how the earlier run ended (the state's "last" before this run's)
+        self.others_dropped = False  #: this run has written: the other workflows' progress is gone
         self.loaded = False  #: the run has read the state file: only then may its end be recorded in it
         self._child: tuple[subprocess.Popen, bool, list[str]] | None = None  #: the child, whether it writes, its argv
         self._logs: dict[str, IO[str]] = {}
@@ -1136,6 +1154,38 @@ class Engine:
         """Forget what the other workflows had done: the headset is where this one left it, not where they did."""
         for other in self.others:
             workflow_folder(self.root, self.info.codename, other).joinpath(STATE).unlink(missing_ok=True)
+
+    def drop_others_progress(self) -> None:
+        """Drop the other workflows' progress at this run's first write: from now on the headset is where it leaves it.
+
+        Their owner's answers and the record of a finished run stay; what their tasks did, and how they ended, no
+        longer says where the headset is.
+        """
+        for other in self.others:
+            path = workflow_folder(self.root, self.info.codename, other) / STATE
+            state = _read_state(path)
+            if not state or not (state.get("tasks") or state.get("last")):
+                continue
+            state["tasks"] = {}
+            state.pop("last", None)
+            part = path.with_name(STATE + ".part")
+            part.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+            part.replace(path)
+
+    def later_ids(self, task_id: str) -> list[str]:
+        """Return the ids of the plan's tasks after the task @p task_id, in order."""
+        ids = [t.id for s in self.stages for t in s.tasks]
+        return ids[ids.index(task_id) + 1 :] if task_id in ids else []
+
+    def earlier_task(self) -> str:
+        """Return the task the earlier run ended in when it stopped, failed or was cut off; "" for any other end."""
+        status = self.earlier.get("status")
+        if status in (STOPPED, FAILED):
+            return str(self.earlier.get("task") or "")
+        if status == RUNNING:  # cut off (the computer went down): its task is still recorded as running
+            running = (t for t, r in self.state["tasks"].items() if isinstance(r, dict) and r.get("status") == RUNNING)
+            return next(running, "")
+        return ""
 
     def forget(self, stage_id: str) -> None:
         """Forget what was done from stage @p stage_id on (--restart)."""
@@ -1326,6 +1376,9 @@ class Engine:
         refused = self._refused(stage, task)
         if refused is not None:
             return refused
+        if task.writes and self.changes and not self.others_dropped:
+            self.drop_others_progress()
+            self.others_dropped = True
         self.set_status(stage, task, RUNNING)
         try:
             with self._output_as_log(ctx):
@@ -1362,6 +1415,8 @@ class Engine:
                 self.save_state()
             if restart:
                 self.forget(restart)
+            # A run started over goes on with nothing of the earlier one's.
+            self.earlier = {} if restart else dict(self.state.get("last") or {})
             self.loaded = True
             if self.changes:  # until it ends: a run cut off (the computer went down) says so the next time
                 self.state["last"] = {"status": RUNNING, "at": _now()}

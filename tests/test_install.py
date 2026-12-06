@@ -217,6 +217,61 @@ class EngineTests(unittest.TestCase):
         state = json.loads((self.out / "fake" / "state.json").read_text())
         self.assertEqual((state["release"], state["choices"]), ("v1.1 bbbb", {"one": "skip", "flavour": "steamos"}))
 
+    def test_a_look_goes_on_only_with_the_run_that_stopped_after_it(self):
+        # What a run recorded after a look stands for the next run only when that run stopped after the look: not
+        # after a finish, another release's progress or a start over (the restore's stale route, 6 December 2026).
+        seen: list[bool] = []
+        stop = {"write": True}
+
+        def look(ctx: Context) -> None:
+            seen.append(ctx.stopped_after())
+            if not seen[-1]:
+                ctx.forget_after()
+
+        def write(ctx: Context) -> None:
+            ctx.remember("route")
+            if stop["write"]:
+                raise install.Stopped
+
+        def at(release: str, restart: str | None = None) -> str:
+            stages = (
+                Stage("a", "A", "", (Task("look", "Look", look, done=lambda _c: False), Task("write", "Write", write))),
+            )
+            return Engine(INFO, stages, Recorder(), root=self.out, env=self.env, release=release).run(restart)
+
+        def choices() -> dict:
+            return json.loads((self.out / "fake" / "state.json").read_text()).get("choices", {})
+
+        self.assertEqual(at("v1 aaaa"), "stopped")
+        self.assertEqual(at("v1 aaaa"), "stopped")  # stopped in write, after the look: it goes on
+        self.assertEqual(at("v1 aaaa", restart="a"), "stopped")  # started over: nothing to go on with
+        self.assertEqual(at("v2 bbbb"), "stopped")  # another release's progress
+        self.assertEqual(seen, [False, True, False, False])
+        stop["write"] = False
+        self.assertEqual(at("v2 bbbb"), "done")
+        self.assertEqual(choices(), {"write": "route"})
+        seen.clear()
+        self.assertEqual(at("v2 bbbb"), "done")  # after a finished run the look forgets what came after it
+        self.assertEqual((seen, choices()), ([False], {"write": "route"}))  # write ran again and recorded anew
+
+    def test_the_first_write_drops_the_other_workflows_progress_and_keeps_their_answers(self):
+        other = self.out / "fake" / "restore" / "state.json"
+        other.parent.mkdir(parents=True)
+        kept = {"schema": 1, "choices": {"consent": "yes"}, "completed": {"release": "v1", "at": "2026"}}
+        other.write_text(json.dumps({**kept, "tasks": {"system": {"status": "done"}}, "last": {"status": "stopped"}}))
+
+        def stop(_ctx: Context) -> None:
+            raise install.Stopped
+
+        def run(*tasks: Task) -> None:  # stopped at its end: a finished run forgets the others' state whole
+            stages = (Stage("a", "A", "", (*tasks, Task("stop", "Stop", stop))),)
+            Engine(INFO, stages, Recorder(), root=self.out, env=self.env, others=("restore",)).run()
+
+        run(self.task("look"))  # nothing written: the restore's progress stays
+        self.assertIn("system", json.loads(other.read_text())["tasks"])
+        run(self.task("look"), self.task("flash", writes=True))
+        self.assertEqual(json.loads(other.read_text()), {**kept, "tasks": {}})
+
     def test_a_missing_backup_fails_in_the_core_s_words_and_offers_its_import(self):
         def no_backup(_ctx: Context) -> None:
             raise NoBackup(Path("backup/stock"), "the way back needs it", "Nothing was written.")
