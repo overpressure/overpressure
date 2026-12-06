@@ -224,6 +224,7 @@ class Harness(unittest.TestCase):
         self.dev.recovery_running.return_value = False
         self.dev.refuses_this_computer.return_value = False  # this computer installed it: its key gets in
         self.dev.listens.return_value = True  # its own system answers on its link
+        self.dev.start_from_fastboot.return_value = False  # not waiting in its bootloader
         self.dev.ssh_argv.side_effect = lambda command: ["ssh", "root@fake", command]
         self.plan = self.new_plan()
 
@@ -749,6 +750,7 @@ class RestoreTests(Harness):
         ctx = mock.Mock(clock=FakeClock())
         ctx.settings.return_value = mock.Mock(adb_serial=ADB, tool=mock.Mock(return_value="adb"))
         ctx.output.return_value = listing
+        ctx.stopped_after.return_value = False  # no earlier run to go on with
         return ctx
 
     def stopped(self, tasks: dict, **more: object) -> None:
@@ -774,56 +776,58 @@ class RestoreTests(Harness):
         for recalled, completed, done in ((roles.STOCK_RAN, False, True), ("", True, True), ("", False, False)):
             ctx.recall.return_value, ctx.completed.return_value = recalled, completed
             self.assertEqual(self.plan.restore_written("system")(ctx), done, (recalled, completed))
-        # overpressure's recovery: not needed, or running already.
-        ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_RAN, False
-        self.assertTrue(self.plan.recovery_started(ctx))
-        ctx.recall.return_value = ""
-        for running in (True, False):
-            self.dev.recovery_running.return_value = running
-            self.assertEqual(self.plan.recovery_started(ctx), running)
+        # The look runs on every run, whatever an earlier one recorded.
+        ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_RAN, True
+        self.assertFalse(self.plan.recovery_started(ctx))
 
-    def test_a_restore_after_an_install_that_stopped_early_writes_only_the_bootloader(self):
-        # The install stopped before it wrote overpressure's recovery: the stock system is still there.
+    def test_a_headset_waiting_in_its_bootloader_is_started_and_what_comes_up_decides(self):
+        # This computer's install records say it stopped before overpressure's recovery: they decide nothing.
         self.stopped({"backup": {"status": "done"}, "stage-abl": {"status": "failed"}})
-        self.dev.listens.return_value = False
-        ctx = self.ctx()
-        self.dev.start_from_fastboot.return_value = True
-        with mock.patch.object(self.plan, "back_in_fastboot", return_value=False):  # the stock system starts
-            self.plan.restore_start_recovery(ctx)
-        self.dev.start_from_fastboot.assert_called_once_with()
-        self.dev.recovery.assert_not_called()
-        ctx.remember.assert_called_once_with(roles.STOCK_RAN)  # the system, data and recovery are skipped
-        self.assertEqual([c.args[0] for c in ctx.note.call_args_list], [Plan.STOPPED_EARLY])
-        # Once the install wrote overpressure's recovery, or an install ever finished, the system was replaced.
-        for tasks, more in (
-            ({"flash": {"status": "done"}, "install": {"status": "failed"}}, {}),
-            ({"stage-abl": {"status": "failed"}}, {"completed": {"release": "1.0-beta", "at": "2026"}}),
+        for found, route, notes in (
+            (roles.STOCK_RAN, roles.STOCK_RAN, 1),  # the stock system: its system is stock, only the bootloader
+            ("own", "", 0),  # its own system: overpressure's recovery from there
+            ("", roles.EDL_ONLY, 2),  # nothing, or its bootloader again: the whole backup from EDL mode by hand
         ):
-            self.stopped(tasks, **more)
-            ctx.reset_mock()
+            self.edl = 0
             self.dev.reset_mock()
-            self.plan.restore_start_recovery(ctx)
-            self.dev.recovery.assert_called_once_with()
-            ctx.remember.assert_called_once_with("")
+            self.dev.listens.return_value = False
+            self.dev.start_from_fastboot.return_value = True
+            self.dev.refuses_this_computer.return_value = False
+            ctx = self.ctx()
+            with (
+                mock.patch.object(self.plan, "after_fastboot", return_value=found),
+                mock.patch.object(self.plan, "edl_by_hand", side_effect=lambda _ctx: setattr(self, "edl", 1)) as edl,
+            ):
+                self.plan.restore_start_recovery(ctx)
+            self.dev.start_from_fastboot.assert_called_once_with()
+            ctx.remember.assert_called_once_with(route)
+            self.assertEqual(self.dev.recovery.called, route == "", found)
+            self.assertEqual(edl.called, route == roles.EDL_ONLY, found)
+            self.assertEqual(len(ctx.note.call_args_list), notes, found)
+        self.assertEqual(ctx.note.call_args_list[0].args[0], Plan.NO_START)
 
-    def test_an_install_started_over_after_its_flash_did_not_stop_early(self):
-        # Starting over forgets the tasks, not their logs: the flash ran, so recovery and misc may be ours.
-        self.stopped({"tools": {"status": "skipped"}, "doctor": {"status": "done"}})
-        (self.root / "out" / "install" / INFO.codename / "flash.log").write_text("flashed\n", encoding="utf-8")
-        self.dev.listens.return_value = False
-        self.dev.fastboot_listed.return_value = True  # in its bootloader: overpressure's recovery starts from there
-        ctx = self.ctx()
-        self.plan.restore_start_recovery(ctx)
-        self.assertNotIn(Plan.STOPPED_EARLY, [c.args[0] for c in ctx.note.call_args_list])
-        self.dev.start_from_fastboot.assert_not_called()
-        self.dev.recovery.assert_called_once_with()
+    def test_what_comes_up_after_the_bootloader(self):
+        ctx = mock.Mock(clock=FakeClock())
+        dev = mock.Mock()
 
-    def test_a_headset_whose_own_system_answers_never_stopped_early(self):
+        def comes_up(fastboot: list[bool], adb: list[bool], link: list[bool]) -> str:
+            dev.fastboot_listed.side_effect = iter(fastboot)
+            dev.listens.side_effect = iter(link)
+            with mock.patch.object(self.plan, "stock_running", side_effect=iter(adb)):
+                return self.plan.after_fastboot(ctx, dev)
+
+        self.assertEqual(comes_up([True, False, False, True], [False, False], [False, False]), "")  # back
+        self.assertEqual(comes_up([False], [True], []), roles.STOCK_RAN)
+        self.assertEqual(comes_up([False], [False], [True]), "own")
+        self.assertEqual(comes_up([True] * 100, [], []), "")  # it never left
+        self.assertEqual(comes_up([False] * 100, [False] * 100, [False] * 100), "")  # nothing comes
+
+    def test_this_computers_install_records_decide_nothing(self):
         # This computer's install stopped early, but the headset runs a system another data folder installed.
         self.stopped({"tools": {"status": "skipped"}, "prefetch": {"status": "done"}})
         ctx = self.ctx()
         self.plan.restore_start_recovery(ctx)
-        self.assertNotIn(Plan.STOPPED_EARLY, [c.args[0] for c in ctx.note.call_args_list])
+        self.dev.start_from_fastboot.assert_not_called()
         self.dev.recovery.assert_called_once_with()
         ctx.remember.assert_called_once_with("")
 
@@ -861,7 +865,6 @@ class RestoreTests(Harness):
         ctx.note.assert_called_once_with(Plan.EDL_RESTORE)
         ctx.recall.side_effect = lambda task: roles.EDL_ONLY if task == roles.START_RECOVERY else ""
         ctx.completed.return_value = False
-        self.assertTrue(self.plan.recovery_started(ctx))
         for part in ("system", "data", "recovery"):
             self.assertTrue(self.plan.restore_written(part)(ctx), part)
         self.dev.recovery_running.assert_not_called()
@@ -965,28 +968,48 @@ class RestoreTests(Harness):
             self.assertEqual(ask.needed({roles.REACH: roles.REACH_HAND}), [])
             self.assertEqual([f.name for f in ask.every_field()], [roles.REACH, roles.REACH_KEY_FILE])
 
-    def test_a_headset_that_boots_back_into_fastboot_is_stuck(self):
-        # After an early stop every start ends in fastboot: the stock bootloader goes back first, over EDL.
-        self.stopped({"backup": {"status": "done"}, "stage-abl": {"status": "failed"}})
-        self.dev.listens.return_value = False
-        ctx = self.ctx()
-        self.dev.start_from_fastboot.return_value = True
-        with mock.patch.object(self.plan, "back_in_fastboot", return_value=True) as back:
+    def test_a_restore_goes_on_only_where_the_headset_is_where_it_stopped(self):
+        # 6 December 2026: a restore an older app stopped (its route "the stock system ran") went on days later on a
+        # headset that ran the installed system again: it skipped every write and waited for the stock system.
+        recall: dict[str, str] = {}
+        for route, listens, answers, installed, goes_on in (
+            ("", True, True, True, False),  # this computer's installed system runs: the headset changed since
+            ("", True, False, False, False),  # another computer's installed system
+            ("", True, True, False, True),  # overpressure's recovery, where a restore through it leaves it
+            (roles.STOCK_RAN, True, True, False, False),  # a recovery the stock system's route never went through
+            (roles.STOCK_RAN, False, False, False, True),  # its bootloader, EDL mode or the stock system
+        ):
+            recall[roles.START_RECOVERY] = route
+            self.dev.reset_mock()
+            self.dev.listens.return_value, self.dev.answers.return_value = listens, answers
+            self.dev.installed_running.return_value = installed
+            self.dev.refuses_this_computer.return_value = listens and not answers
+            ctx = self.ctx()
+            ctx.stopped_after.return_value = True
+            ctx.recall.side_effect = lambda task: recall.get(task, "")
+            with mock.patch.object(self.plan, "reach_recovery", return_value=self.dev):
+                self.plan.restore_start_recovery(ctx)
+            case = (route, listens, answers, installed)
+            self.assertEqual(ctx.forget_after.called, not goes_on, case)
+            if goes_on:  # its route stands
+                ctx.remember.assert_not_called()
+            else:  # it looks afresh: the headset's own system restarts into overpressure's recovery
+                ctx.remember.assert_called_once_with("")
+                self.dev.recovery.assert_called_once_with()
+        # Going on through overpressure's recovery starts it again where a write through it is left.
+        recall[roles.START_RECOVERY] = ""
+        for running, written, starts in ((False, False, True), (True, False, False), (False, True, False)):
+            self.dev.reset_mock()
+            self.dev.listens.return_value, self.dev.answers.return_value = True, True
+            self.dev.installed_running.return_value = False
+            self.dev.recovery_running.return_value = running
+            ctx = self.ctx()
+            ctx.stopped_after.return_value = True
+            ctx.completed.return_value = written
+            ctx.recall.side_effect = lambda task: recall.get(task, "")
             self.plan.restore_start_recovery(ctx)
-        back.assert_called_once_with(ctx, self.dev)
-        ctx.remember.assert_called_once_with(roles.STOCK_STUCK)
-        self.assertEqual([c.args[0] for c in ctx.note.call_args_list], [Plan.STOPPED_EARLY, Plan.STUCK])
-        self.dev.recovery.assert_not_called()
-        ctx.recall.return_value, ctx.completed.return_value = roles.STOCK_STUCK, False
-        self.assertTrue(self.plan.recovery_started(ctx))
-        self.assertTrue(all(self.plan.restore_written(part)(ctx) for part in ("system", "data", "recovery")))
-        # A headset the owner put into EDL already counts as stuck, without starting it.
-        ctx.reset_mock()
-        self.dev.reset_mock()
-        self.edl = 1
-        self.plan.restore_start_recovery(ctx)
-        self.dev.start_from_fastboot.assert_not_called()
-        ctx.remember.assert_called_once_with(roles.STOCK_STUCK)
+            self.assertEqual(self.dev.recovery.called, starts, (running, written))
+            ctx.forget_after.assert_not_called()
 
     def test_a_headset_is_stuck_when_it_comes_back_to_fastboot_and_starts_when_the_stock_system_answers(self):
         ctx = mock.Mock(clock=FakeClock())

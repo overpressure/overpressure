@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from . import REPO, android, doctor, install, process, qualcomm, runner, ssh, tools, usbaccess, wifi
+from . import REPO, android, doctor, process, qualcomm, runner, ssh, tools, usbaccess, wifi
 from . import backup as backups
 from .install import Ask, Context, Failed, Field, Option, Task, replug_until
 from .process import until
@@ -68,8 +68,8 @@ def part_task(part: str) -> str:
 
 
 #: What the restore's task that starts overpressure's recovery remembers of where it found the headset: the stock
-#: system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the
-#: whole backup over EDL); and what the stock bootloader's first write records.
+#: system ran (its writes are not needed), only EDL mode (the whole backup over EDL); and what the stock bootloader's
+#: first write records. STOCK_STUCK (the stock bootloader first) is an earlier overpressure's: plugins still read it.
 STOCK_RAN = "pico-os"
 STOCK_STUCK = "pico-os-stuck"
 EDL_ONLY = "edl"
@@ -156,13 +156,10 @@ class Roles[S: DeviceSettings]:
     EDL_WHERE: ClassVar[str] = EDL_WHERE
     STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE
     LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE
-    #: The restore's ask to plug in, what it tells of a headset an install left early, one that cannot start the
-    #: stock system and one in EDL mode only; the ask to enter EDL mode by hand; how long it waits for each.
+    #: The restore's ask to plug in, what it tells of a headset that starts nothing from its bootloader, one in EDL mode
+    #: only and one that answers on no link; the ask to enter EDL mode by hand; how long it waits for each.
     RESTORE_PLUG_IN: ClassVar[Ask | None] = None
-    STOPPED_EARLY: ClassVar[str] = (
-        "The install stopped before it wrote overpressure's recovery: only the bootloader goes back."
-    )
-    STUCK: ClassVar[str] = "The headset cannot start the stock system: its stock bootloader goes back first, over EDL."
+    NO_START: ClassVar[str] = "The headset does not start from its bootloader: the whole backup goes back over EDL."
     EDL_RESTORE: ClassVar[str] = "The headset is in EDL mode: the whole backup goes back over EDL."
     SILENT: ClassVar[str] = (
         "The headset answers on no link (not its stock system, not its own system, not its bootloader): the whole "
@@ -633,34 +630,38 @@ class Roles[S: DeviceSettings]:
         return bool(settings.adb_serial) and settings.adb_serial in rows
 
     def restore_start_recovery(self, ctx: Context) -> None:
-        """Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
+        """Look where the headset is, on every run, and start overpressure's recovery for the restore's writes.
 
-        A headset that runs the stock system already has its stock system: the restore's writes are skipped
-        (STOCK_RAN). One whose install stopped before overpressure's recovery still has the stock system's: only the
-        stock bootloader goes back; but not one whose own system answers on its link, whatever this computer's
-        install recorded (another computer, or another data folder, installed it). One in EDL mode otherwise, where
-        no bootloader starts any more, gets the whole backup over EDL (EDL_ONLY). One whose installed system lets this
-        computer in with none of its keys goes into overpressure's recovery another way (reach_recovery), which takes
-        any computer. One that answers on no link at all, a while after the plug-in (silent), goes into EDL mode by
-        hand (SILENT). Any other is taken to carry the installed system.
+        Nothing this computer recorded decides it. A run goes on with the restore an earlier one stopped in only when
+        that run ended after this look (Context.stopped_after) and the headset carries no installed system, which no
+        step of the restore leaves on it (resume). Otherwise what earlier runs did after this look is forgotten
+        (Context.forget_after), and the headset tells:
+        - the stock system answers adb: its system is stock already, only its bootloader goes back (STOCK_RAN);
+        - EDL mode: no bootloader starts any more, the whole backup goes back over EDL (EDL_ONLY);
+        - an installed system that lets this computer in with none of its keys: another computer installed it, and
+          overpressure's recovery, which takes any computer, is reached another way (reach_recovery);
+        - waiting in its bootloader: it is started, and what comes up tells (after_fastboot); one that comes back to
+          its bootloader, or brings up nothing, gets the whole backup over EDL from EDL mode by hand (NO_START);
+        - nothing on any link a while after the plug-in (silent): EDL mode by hand, the whole backup (SILENT).
+        Any other carries overpressure's recovery or the installed system, which restarts into it.
         """
         if self.RESTORE_PLUG_IN is not None:
             ctx.ask(self.RESTORE_PLUG_IN)
+        dev = self.client(ctx)
+        if self.resume(ctx, dev):
+            return
+        ctx.forget_after()
         if self.stock_running(ctx):
             ctx.note(f"{self.STOCK} runs on the headset already: only its bootloader is left.")
             ctx.remember(STOCK_RAN)
             return
-        if self.install_stopped_early() and not self.client(ctx).listens():
-            ctx.note(self.STOPPED_EARLY)
-            dev = self.client(ctx)
-            stuck = self.edl_count() == 1 or (dev.start_from_fastboot() and self.back_in_fastboot(ctx, dev))
-            ctx.remember(STOCK_STUCK if stuck else STOCK_RAN)
-            if stuck:
-                ctx.note(self.STUCK)
-            return
-        dev = self.client(ctx)
         if self.edl_count() != 1 and dev.refuses_this_computer():  # another computer installed it
             dev = self.reach_recovery(ctx, dev)
+        elif self.edl_count() != 1 and not dev.listens() and dev.start_from_fastboot():
+            started = self.from_fastboot(ctx, dev)
+            if started is None:
+                return
+            dev = started
         elif self.silent(ctx, dev):
             # A recovery that never comes up on USB (misc starts it at every boot), or nothing that starts at all:
             # nothing but EDL mode reaches it, and only the whole backup brings back recovery and misc too.
@@ -672,6 +673,72 @@ class Roles[S: DeviceSettings]:
             return
         ctx.remember("")
         dev.recovery()
+
+    def resume(self, ctx: Context, dev: Recovery) -> bool:
+        """Go on with the restore an earlier run stopped in after the look; tell whether it does.
+
+        Only where that run stopped after the look (Context.stopped_after) and the headset is where the restore leaves
+        it: its steps leave it in overpressure's recovery (a restore through it), its bootloader, EDL mode or the stock
+        system, never in an installed system. One that runs one, or a recovery that answers where the restore's route
+        never went through it, says the headset changed since. Its route stands; one through overpressure's recovery
+        starts it again when a write through it is left and it does not run.
+        """
+        if not ctx.stopped_after():
+            return False
+        route = ctx.recall(START_RECOVERY)
+        if dev.listens() and (route or not dev.answers() or dev.installed_running()):
+            return False
+        ctx.note("The restore goes on where it stopped.")
+        written = all(ctx.completed(part_task(part)) for part in ("system", "data"))
+        if route == "" and not written and not dev.recovery_running():
+            dev.recovery()
+        return True
+
+    def from_fastboot(self, ctx: Context, dev: Recovery) -> Recovery | None:
+        """Tell from what comes up after the bootloader how the restore reaches the headset; None: it needs no recovery.
+
+        The stock system: its system is stock already (STOCK_RAN). Its own system: as found on its link, another
+        computer's reached another way (reach_recovery). Nothing, or its bootloader again: EDL mode by hand, for the
+        whole backup (NO_START). Return the client that reaches it.
+        """
+        found = self.after_fastboot(ctx, dev)
+        if found == STOCK_RAN:
+            ctx.note(f"{self.STOCK} started from the bootloader: only its bootloader is left.")
+            ctx.remember(STOCK_RAN)
+            return None
+        if not found:
+            ctx.note(self.NO_START)
+            self.edl_by_hand(ctx)
+            return dev
+        return self.reach_recovery(ctx, dev) if dev.refuses_this_computer() else dev
+
+    def after_fastboot(self, ctx: Context, dev: Recovery) -> str:
+        """Return what comes up once the headset, started from its bootloader, has left it.
+
+        STOCK_RAN: the stock system answers adb. "own": its own system answers on its link (overpressure's recovery
+        or an installed system). "": it came back to its bootloader, or nothing answered within
+        BACK_IN_FASTBOOT_SECONDS.
+        """
+
+        def listed() -> bool:
+            dev.release_adb()  # Linux: an adb server can hold the headset in fastboot, which then is not listed
+            return dev.fastboot_listed()
+
+        until = ctx.clock.monotonic() + self.LEAVE_FASTBOOT_SECONDS
+        while listed():
+            if ctx.clock.monotonic() >= until:
+                return ""  # it never left
+            ctx.clock.sleep(2)
+        until = ctx.clock.monotonic() + self.BACK_IN_FASTBOOT_SECONDS
+        while ctx.clock.monotonic() < until:
+            ctx.clock.sleep(5)
+            if self.stock_running(ctx):
+                return STOCK_RAN
+            if dev.listens():
+                return "own"
+            if listed():
+                return ""
+        return ""
 
     def silent(self, ctx: Context, dev: Recovery) -> bool:
         """Tell whether the headset answers on no link for SILENT_SECONDS: not EDL, its bootloader or its own system.
@@ -777,40 +844,9 @@ class Roles[S: DeviceSettings]:
         except RuntimeError:
             replug_until(ctx, "EDL mode", self.EDL_SECONDS, in_edl)
 
-    def install_stopped_early(self) -> bool:
-        """Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
-
-        Then the headset still has the stock system's own system, boot and recovery: the engineering bootloader and the
-        unlock are all an install wrote before that step. Without such a record the headset is taken to carry
-        the installed system, as one another computer installed would. An install started over forgets its tasks,
-        not its logs: once the flash ran (its log, the task's own), overpressure's recovery may be in recovery and
-        misc may start it, so the install did not stop early.
-        """
-        records = self.root / "out" / "install"
-        codename = self.headset.info.codename
-        if install.installed_release(codename, records):
-            return False
-        try:
-            state = json.loads(
-                (install.workflow_folder(records, codename, install.INSTALL) / install.STATE).read_text(
-                    encoding="utf-8"
-                )
-            )
-        except (OSError, ValueError):
-            return False
-        tasks = state.get("tasks") if isinstance(state, dict) else None
-        if not isinstance(tasks, dict) or not tasks:
-            return False
-        if (install.workflow_folder(records, codename, install.INSTALL) / "flash.log").exists():
-            return False
-        flash = tasks.get("flash")
-        return not (isinstance(flash, dict) and flash.get("status") in install.COMPLETE)
-
-    def recovery_started(self, ctx: Context) -> bool:
-        """Tell whether the restore needs no recovery (done, or the stock system is there) or one runs."""
-        if ctx.completed(part_task("recovery")) or ctx.recall(START_RECOVERY) in (STOCK_RAN, STOCK_STUCK, EDL_ONLY):
-            return True
-        return self.link(ctx).recovery_running()
+    def recovery_started(self, ctx: Context) -> bool:  # noqa: ARG002  # the restore's look's done check
+        """Tell whether the restore's look can be skipped: never, every run looks where the headset is first."""
+        return False
 
     def restore_part(self, part: str, *options: str) -> Callable[[Context], None]:
         """Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).

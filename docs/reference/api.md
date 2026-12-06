@@ -839,6 +839,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `remember(self, choice: str, *, key: str = "") -> None`: Record the owner's CHOICE for this task in the state (never a secret): a later run reads it back.
   - `recall(self, task: str) -> str`: Return the choice recorded under @p task (a task, or its own key), in this or an earlier run; "" for none.
   - `completed(self, task: str) -> bool`: Tell whether the task @p task is done or skipped, in this run or an earlier one.
+  - `stopped_after(self) -> bool`: Tell whether the earlier run stopped, failed or was cut off in a task after this one.
+  - `forget_after(self) -> None`: Forget what the tasks after this one did and recorded in earlier runs: what the headset shows decides.
 - `replug(what: str, seconds: float) -> Ask`: Return the ask after a wait for @p what that ran out after @p seconds: plug the headset in again.
 - `link_ask(problem: str) -> Ask`: Return the ask for a USB link that is up without the headset's address (usblink.problem's @p problem).
 - `replug_until[T](ctx: Context, what: str, seconds: float, operation: Callable[[], T], *, modes: Sequence[usbaccess.UsbMode] = (), link: Callable[[], str] | None = None) -> T`: Wait for @p what as process.until() does; when @p seconds run out, show how to replug, then wait anew.
@@ -850,6 +852,9 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `status(self, task: str) -> str`: Return a task's recorded status (pending when it has none).
   - `set_status(self, stage: Stage, task: Task, status: str, *, record: bool = True) -> None`: Show a task's status and record it in the state file.
   - `forget_others(self) -> None`: Forget what the other workflows had done: the headset is where this one left it, not where they did.
+  - `drop_others_progress(self) -> None`: Drop the other workflows' progress at this run's first write: from now on the headset is where it leaves it.
+  - `later_ids(self, task_id: str) -> list[str]`: Return the ids of the plan's tasks after the task @p task_id, in order.
+  - `earlier_task(self) -> str`: Return the task the earlier run ended in when it stopped, failed or was cut off; "" for any other end.
   - `forget(self, stage_id: str) -> None`: Forget what was done from stage @p stage_id on (--restart).
   - `redact(self, text: str) -> str`: Return @p text with every secret value masked.
   - `check_argv(self, argv: Sequence[str]) -> None`: Refuse a command line that carries a secret value: secrets go on stdin only.
@@ -1577,7 +1582,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `STALE_EDL_WHERE`
 - `LINK_LOST_WHERE`
 - `part_task(part: str) -> str`: Return the id of the restore's task that writes its @p part (dev restore --only PART).
-- `STOCK_RAN = "pico-os"`: What the restore's task that starts overpressure's recovery remembers of where it found the headset: the stock system ran (its writes are not needed), it could not start it (its stock bootloader first), only EDL mode (the whole backup over EDL); and what the stock bootloader's first write records.
+- `STOCK_RAN = "pico-os"`: What the restore's task that starts overpressure's recovery remembers of where it found the headset: the stock system ran (its writes are not needed), only EDL mode (the whole backup over EDL); and what the stock bootloader's first write records. STOCK_STUCK (the stock bootloader first) is an earlier overpressure's: plugins still read it.
 - `STOCK_STUCK = "pico-os-stuck"`
 - `EDL_ONLY = "edl"`
 - `BOOTLOADER_WRITTEN = "written"`
@@ -1596,9 +1601,8 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `EDL_WHERE: ClassVar[str] = EDL_WHERE`: What a failure over EDL says of where the headset is (EDL_WHERE and the others), in the headset's words.
   - `STALE_EDL_WHERE: ClassVar[str] = STALE_EDL_WHERE`
   - `LINK_LOST_WHERE: ClassVar[str] = LINK_LOST_WHERE`
-  - `RESTORE_PLUG_IN: ClassVar[Ask | None] = None`: The restore's ask to plug in, what it tells of a headset an install left early, one that cannot start the stock system and one in EDL mode only; the ask to enter EDL mode by hand; how long it waits for each.
-  - `STOPPED_EARLY: ClassVar[str]`
-  - `STUCK: ClassVar[str]`
+  - `RESTORE_PLUG_IN: ClassVar[Ask | None] = None`: The restore's ask to plug in, what it tells of a headset that starts nothing from its bootloader, one in EDL mode only and one that answers on no link; the ask to enter EDL mode by hand; how long it waits for each.
+  - `NO_START: ClassVar[str]`
   - `EDL_RESTORE: ClassVar[str]`
   - `SILENT: ClassVar[str]`
   - `EDL_BY_HAND: ClassVar[Ask | None] = None`
@@ -1644,14 +1648,16 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
   - `backup_folder(self, ctx: Context) -> bool`: Choose the backup's folder: this headset's unfinished one goes on (True), any other stays as it is.
   - `unfinished_here(self, ctx: Context) -> bool`: Tell whether .env's backup folder holds this headset's unfinished backup, which can go on.
   - `stock_running(self, ctx: Context) -> bool`: Tell whether the headset .env names answers adb now: the stock system runs, its system is stock already.
-  - `restore_start_recovery(self, ctx: Context) -> None`: Start overpressure's recovery from wherever the headset is, for the restore's writes (dev recovery).
+  - `restore_start_recovery(self, ctx: Context) -> None`: Look where the headset is, on every run, and start overpressure's recovery for the restore's writes.
+  - `resume(self, ctx: Context, dev: Recovery) -> bool`: Go on with the restore an earlier run stopped in after the look; tell whether it does.
+  - `from_fastboot(self, ctx: Context, dev: Recovery) -> Recovery | None`: Tell from what comes up after the bootloader how the restore reaches the headset; None: it needs no recovery.
+  - `after_fastboot(self, ctx: Context, dev: Recovery) -> str`: Return what comes up once the headset, started from its bootloader, has left it.
   - `silent(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset answers on no link for SILENT_SECONDS: not EDL, its bootloader or its own system.
   - `reach_recovery(self, ctx: Context, dev: Recovery) -> Recovery`: Reach overpressure's recovery on a headset whose installed system lets in none of this computer's keys.
   - `recovery_by_hand(self, ctx: Context, dev: Recovery) -> None`: Have the owner start overpressure's recovery with the headset's buttons (RECOVERY_BY_HAND); wait for it.
   - `back_in_fastboot(self, ctx: Context, dev: Recovery) -> bool`: Tell whether the headset, started from fastboot, comes back to it instead of starting the stock system.
   - `edl_by_hand(self, ctx: Context) -> None`: Have the owner put the headset into EDL mode, unless it is the one EDL device already; wait for it.
-  - `install_stopped_early(self) -> bool`: Tell whether this computer's install stopped before it wrote overpressure's recovery, and none finished.
-  - `recovery_started(self, ctx: Context) -> bool`: Tell whether the restore needs no recovery (done, or the stock system is there) or one runs.
+  - `recovery_started(self, ctx: Context) -> bool`: Tell whether the restore's look can be skipped: never, every run looks where the headset is first.
   - `restore_part(self, part: str, *options: str) -> Callable[[Context], None]`: Return the task that writes the restore's @p part from the backup (dev restore --only PART @p options).
   - static `restore_written(part: str) -> Callable[[Context], bool]`: Return the done check of the restore's @p part: written in an earlier run, or not needed (stock, EDL).
 

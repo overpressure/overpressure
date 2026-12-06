@@ -86,20 +86,25 @@ before its write when it has dropped below the limit (30 %,
 
 ## Where the restore starts
 
-The restore decides from what the headset shows, and from this computer's install only where the headset shows
-nothing of ours (`Roles.restore_start_recovery`):
+The restore decides from what the headset shows, never from what this computer recorded
+(`Roles.restore_start_recovery`). Its look runs at the start of every run:
 
 | The headset | The restore |
 | --- | --- |
 | its stock system answers on adb | only its bootloader goes back |
-| this computer's install stopped before its flash ever ran (no `flash.log`), and its own system does not answer | only the stock bootloader goes back, over EDL when the headset is stuck in fastboot |
 | in EDL mode | the whole backup over EDL |
 | its installed system lets this computer in with none of its keys | [another computer installed it](#a-headset-another-computer-installed) |
+| waiting in its bootloader | it is started: the stock system answering adb means only its bootloader goes back, its own system the rows here; back in its bootloader, or nothing within two minutes, and the owner puts it into EDL mode by hand for the whole backup over EDL |
 | nothing answers within a minute: not adb, not its own system, not its bootloader, not EDL (a recovery that never comes up on USB, which misc starts at every boot) | the owner puts it into EDL mode by hand, and the whole backup goes back over EDL |
 | anything else | the installed system: overpressure's recovery writes the restore |
 
-An install started over keeps its tasks' logs: once its flash ran, overpressure's recovery may be in `recovery` and
-`misc` may start it, so the restore never takes the install for one that stopped early.
+A run goes on with what an earlier one did only when that run stopped, failed or was cut off after the look, and the
+headset is where the restore leaves it: never in an installed system, and in overpressure's recovery only on a route
+through it. Anything else says the headset changed since (another install, a restore elsewhere, days later). Its route then stands, and overpressure's recovery starts
+again where a write through it is left. Otherwise the look forgets what earlier runs did after it, and their
+recorded routes, and decides anew (`Context.stopped_after`, `Context.forget_after`). The owner's answers stay. A
+workflow's first write drops the other workflows' progress, keeping their answers and the record of a finished run:
+from then on the headset is where this one leaves it.
 
 ## A headset another computer installed
 
