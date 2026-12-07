@@ -107,6 +107,11 @@ images and drivers. A new headset is a plugin repository of its own and an entry
 `backup/`, `assets/`, `cache/`, `out/`, `settings.json` and `.env`. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SECURITY.md](SECURITY.md).
 
+## Sponsoring
+
+overpressure is free and made in its contributors' spare time. [GitHub Sponsors](https://github.com/sponsors/overpressure)
+is its tip jar: it pays the project's running costs and the next headsets to bring up.
+
 ## License
 
 The project's own code is in the public domain ([the Unlicense](LICENSE)). What comes from elsewhere keeps its
