@@ -55,6 +55,13 @@ stock OTA, a plugin's kernel and packages) goes through [overpressure/web.py](..
   or not at all, and takes the fastest; what comes from it is checked as from any other (each member's CRC-32, and
   pins where a plugin has them). A host is fast for an archive its edge has cached: PICO's US host gave 16 to
   22 MB/s for one, under 1 MB/s for one it had not served.
+- **Pinned files** (a plugin's loader, say: `ota.PinnedMember`) may have several sources: the zip that holds them
+  on the vendor's hosts and elsewhere (`mirrors`), and the file itself (`copies`). Each is probed with 1 MB, for at
+  most 15 s; a source that doesn't answer, or a copy of another size, is left out. The rest are read fastest
+  first, each checked by its pinned size and SHA-256 (a zip's member by its CRC-32 too): a source that fails or
+  gives another file is left out for the run and the next one is read, and only when none gives the file does the
+  download fail, each source's reason in the log. As the pins decide, a source may be plain HTTP: a vendor's
+  host whose certificate has expired still serves the same file that way.
 
 The pinned host tools come the same way, each archive checked by its SHA-256
 ([host tools](../reference/settings.md#host-tools)).

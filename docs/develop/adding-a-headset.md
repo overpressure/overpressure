@@ -162,7 +162,7 @@ Most of what a plugin for a headset on its stock Android kernel needs is generic
 | Its settings: serials, the EDL backup, the Firehose loader, edl-ng, the NCM Python, the owner's SSH key | `overpressure.localconfig.DeviceSettings` |
 | Its dependency checks: settings, EDL backup and tools, adb and fastboot, Windows' USB link (the build container is checked for every plugin) | `overpressure.doctor` |
 | Stock firmware: a boot image or partitions from the vendor's OTA, checked against the zip | `overpressure.ota` |
-| A file pinned by size and SHA-256 out of a vendor's remote zip (a loader, say), over HTTP ranges | `overpressure.ota.PinnedMember`, `fetch_pinned` |
+| A file pinned by size and SHA-256 out of a vendor's remote zip (a loader, say), over HTTP ranges; since 2.4 its other sources, `mirrors` (the same zip on other hosts) and `copies` (the file itself), all ranked by a probe and read fastest first, each one that fails or gives another file left out for the run (`read_pinned`) | `overpressure.ota.PinnedMember`, `fetch_pinned` |
 | A recovery: Alpine Linux in the stock boot image, kernel and device trees untouched | `overpressure.recovery_ramdisk` (a `Spec`: packages, overlay, prebuilt files) |
 | overpressure's recovery on that ramdisk and the installed system's first process and policies: init, PID 1, services, the USB link, the read-only storage, the recovery deadline, preinit with the plugin's hooks, boot attempts ([runtime.md](../internals/runtime.md)) | `overpressure/runtime/`, overpressure/packages' `overpressure-base`, `overpressure.contract` |
 | A boot image's ramdisk and command line changed, the result checked | `overpressure.bootimg.ramdisk_tree`, `with_ramdisk` |

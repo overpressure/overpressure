@@ -1,6 +1,6 @@
 # Plugin API reference
 
-**TL;DR.** Every name a headset may use in plugin API 2.3, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in plugin API 2.4, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
@@ -595,7 +595,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 3}`: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 4}`: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -1111,12 +1111,15 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `stream_member(src: payload.Source, info: zipfile.ZipInfo, out: IO[bytes], log: Callable[[str], None] = print, meter: progress.Meter | None = None) -> None`: Write a zip member's data into @p out, checked against its CRC-32; @p meter counts what is downloaded.
 - `zip_infos(src: payload.Source) -> dict[str, zipfile.ZipInfo]`: Return a zip's members by name, from its central directory.
 - `read_member(src: payload.Source, name: str, log: Callable[[str], None] = print) -> bytes`: Return a zip member's data, checked against its CRC-32.
+- `PINNED_PROBE = 1 << 20`: How much of each pinned member's source the ranking reads: a member is a few hundred kB, so how soon a host answers counts as much as its rate.
 - class `PinnedMember` (@dataclass(frozen=True)): One file in a vendor's remote zip, pinned by its size and SHA-256.
   - `url: str`
   - `member: str`
   - `size: int`
   - `sha256: str`
-- `read_pinned(item: PinnedMember, log: Callable[[str], None] = print) -> bytes`: Return a pinned member's data, read from its zip over HTTP ranges (CRC-32 checked, not yet the hash).
+  - `mirrors: tuple[str, ...] = field(default=(), kw_only=True)`
+  - `copies: tuple[str, ...] = field(default=(), kw_only=True)`
+- `read_pinned(item: PinnedMember, log: Callable[[str], None] = print, *, probe: int = PINNED_PROBE, clock: Callable[[], float] = time.monotonic) -> bytes`: Return a pinned member's data from the fastest of its sources that gives the known file.
 - `fetch_pinned[P: PinnedMember](item: P, path: Path, log: Callable[[str], None] = print, read: Callable[[P], bytes] | None = None) -> Path`: Put a pinned member at @p path unless it is there already; return the path.
 - `fetch_boot_image(location: str, cache_dir: str | None = None, log: Callable[[str], None] = print, partition: str = "boot") -> bytes`: Return the raw stock boot.img, or another partition's image such as recovery's.
 - `parse_rangeset(text: str) -> list[tuple[int, int]]`: Return a transfer list's range set ("4,0,10,20,30": two ranges) as (first, end) block pairs.
