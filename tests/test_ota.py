@@ -6,6 +6,7 @@ The block images are applied as AOSP's updater writes them.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
@@ -377,6 +378,90 @@ class PinnedMemberTests(unittest.TestCase):
         zip_path.write_bytes(buffer.getvalue())
         item = ota.PinnedMember(str(zip_path), self.item.member, self.item.size, self.item.sha256)
         self.assertEqual(ota.read_pinned(item, log=lambda _line: None), self.data)
+
+    def zip_with(self, name: str, members: dict[str, bytes]) -> str:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for member, data in members.items():
+                archive.writestr(member, data)
+        path = self.root / name
+        path.write_bytes(buffer.getvalue())
+        return str(path)
+
+    def file_with(self, name: str, data: bytes) -> str:
+        path = self.root / name
+        path.write_bytes(data)
+        return str(path)
+
+    def test_a_plugin_adds_its_own_fields_to_a_pinned_member(self):
+        @dataclasses.dataclass(frozen=True)
+        class Own(ota.PinnedMember):
+            setting: str
+
+        own = Own("https://vendor.example/ota.zip", "loader.elf", 1, "00", "loader", copies=("https://copy.example/x",))
+        self.assertEqual((own.setting, own.mirrors, own.copies), ("loader", (), ("https://copy.example/x",)))
+
+    def test_each_source_that_fails_is_left_out_until_one_gives_the_known_file(self):
+        item = ota.PinnedMember(
+            self.zip_with("another.zip", {"dir/loader.elf": b"another loader"}),  # another build in its place
+            "dir/loader.elf",
+            len(self.data),
+            self.item.sha256,
+            mirrors=(str(self.root / "gone.zip"), self.zip_with("without.zip", {"dir/other": b""})),
+            copies=(self.file_with("short.elf", self.data[:-1]), self.file_with("loader.elf", self.data)),
+        )
+        lines = []
+        self.assertEqual(ota.read_pinned(item, lines.append), self.data)
+        left_out = [line for line in lines if line.endswith("left out for this run")]
+        self.assertEqual(len(left_out), 4, lines)  # the zips, then the copies, local files in their order
+        self.assertIn("another file (SHA-256", left_out[0])
+        self.assertIn("no dir/loader.elf in its zip", left_out[2])
+        self.assertIn(f"another file ({len(self.data) - 1} bytes)", left_out[3])
+        self.assertIn("loader.elf: 10 bytes, SHA-256 checked", lines[-1])
+
+        broken = dataclasses.replace(item, copies=item.copies[:1])
+        with self.assertRaisesRegex(ota.web.DownloadError, "none of its 4 sources gives the known file"):
+            ota.read_pinned(broken, lambda _line: None)
+        with self.assertRaisesRegex(ota.web.DownloadError, "none of its 4 sources"):
+            ota.fetch_pinned(broken, self.root / "assets" / "loader.elf", lambda _line: None)
+        self.assertFalse((self.root / "assets" / "loader.elf").exists())
+
+    def test_the_fastest_source_is_read_first_and_a_host_that_fails_its_probe_never(self):
+        clock = [0.0]
+        local = {
+            "https://slow.example/ota.zip": self.zip_with("ota.zip", {"dir/loader.elf": self.data}),
+            "https://fast.example/loader.elf": self.file_with("fast.elf", self.data),
+        }
+        hosts = {
+            "https://slow.example/ota.zip": Host(5000, 2.0, clock),
+            "https://down.example/ota.zip": Host(5000, 0, clock, TimeoutError("timed out")),
+            "https://fast.example/loader.elf": Host(len(self.data), 0.1, clock),
+            "https://other.example/loader.elf": Host(len(self.data) + 1, 0.01, clock),  # another file, faster still
+        }
+        item = ota.PinnedMember(
+            "https://slow.example/ota.zip",
+            "dir/loader.elf",
+            len(self.data),
+            self.item.sha256,
+            mirrors=("https://down.example/ota.zip",),
+            copies=("https://other.example/loader.elf", "https://fast.example/loader.elf"),
+        )
+        opened = []
+
+        def open_source(url: str, _log: object) -> ota.payload.Source:
+            opened.append(url)
+            return ota.payload.FileSource(local[url])
+
+        with (
+            mock.patch.object(ota.web, "open_once", lambda request, _timeout: hosts[request.full_url]),
+            mock.patch.object(ota.payload, "open_source", open_source),
+        ):
+            self.assertEqual(ota.read_pinned(item, lambda _line: None, clock=lambda: clock[0]), self.data)
+            self.assertEqual(opened, ["https://fast.example/loader.elf"])
+            local["https://fast.example/loader.elf"] = self.file_with("bad.elf", b"x" * len(self.data))
+            opened.clear()
+            self.assertEqual(ota.read_pinned(item, lambda _line: None, clock=lambda: clock[0]), self.data)
+            self.assertEqual(opened, ["https://fast.example/loader.elf", "https://slow.example/ota.zip"])
 
 
 if __name__ == "__main__":

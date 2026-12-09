@@ -11,7 +11,9 @@ against the CRC-32 the zip records; the brotli package (pinned, see pyproject.to
 decompresses the block images, the brotli command where a Python lacks it. A headset keeps a
 catalog of its vendor's builds (``{"builds": {NAME: {"url": ...}}}``) and says which members it
 needs. A PinnedMember is one
-file out of a remote zip, pinned by its size and SHA-256 and checked before it is written.
+file out of a remote zip, pinned by its size and SHA-256 and checked before it is written; it may have
+several sources (the same zip on other hosts, the file itself elsewhere), tried fastest first, each one
+that fails left out for the run.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ import urllib.request
 import zipfile
 import zlib
 from concurrent import futures
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, cast
 
@@ -67,24 +69,36 @@ def sources(build: Mapping[str, Any]) -> list[str]:
     return [build["url"], *build.get("mirrors", ())]
 
 
-def fastest(
-    urls: Sequence[str],
-    size: int,
-    log: Callable[[str], None] = print,
-    *,
-    probe: int = PROBE,
-    clock: Callable[[], float] = time.monotonic,
-) -> str:
-    """Return the URL of @p urls that serves the archive fastest, by one range of @p probe bytes from its middle.
+def _where(url: str) -> str:
+    """Return a source's host for the log: plain HTTP said as such, a local file by its path."""
+    if url.startswith("https://"):
+        return url.split("/")[2]
+    if url.startswith("http://"):
+        return f"{url.split('/')[2]} (plain HTTP)"
+    return url
 
-    A host that answers with another size than @p size (another archive), an error or no answer within
-    PROBE_SECONDS is left out; what is read from the one chosen is checked as everywhere else (CRC-32, pins).
-    Raises OSError when no host answers.
+
+def _rates(
+    urls: Sequence[str],
+    size: int | None,
+    log: Callable[[str], None],
+    *,
+    probe: int,
+    clock: Callable[[], float],
+) -> list[tuple[float, str]]:
+    """Return each URL of @p urls that answers, with its rate in bytes per second, in the order of @p urls.
+
+    One range of @p probe bytes, from the middle of a file of @p size bytes (from its start when @p size is
+    None: any size then), for at most PROBE_SECONDS. A host that answers with another size (another file), an
+    error or nothing is left out and logged; a local file is not probed and counts as the fastest.
     """
-    best, best_rate = "", 0.0
-    start = max(0, size // 2 - probe // 2)
+    rates: list[tuple[float, str]] = []
+    start = 0 if size is None else max(0, size // 2 - probe // 2)
     for url in urls:
-        request = urllib.request.Request(  # noqa: S310  # the catalog's https URLs
+        if not url.startswith(("http://", "https://")):
+            rates.append((float("inf"), url))
+            continue
+        request = urllib.request.Request(  # noqa: S310  # http(s), checked above
             url, headers={"Range": f"bytes={start}-{start + probe - 1}", "User-Agent": payload.USER_AGENT}
         )
         began = clock()
@@ -99,19 +113,39 @@ def fastest(
                         break
                     read += len(chunk)
         except (OSError, http.client.HTTPException) as exc:
-            log(f"  {url.split('/')[2]}: {web.describe(exc)}")
+            log(f"  {_where(url)}: {web.describe(exc)}")
             continue
-        if total != str(size) or not read:
-            log(f"  {url.split('/')[2]}: another archive ({total} bytes), left out")
+        if not read:
+            log(f"  {_where(url)}: sends nothing, left out")
+            continue
+        if size is not None and total != str(size):
+            log(f"  {_where(url)}: {total} bytes, not {size}: another file, left out")
             continue
         rate = read / max(clock() - began, 1e-6)
-        log(f"  {url.split('/')[2]}: {rate / 1e6:.1f} MB/s")
-        if rate > best_rate:
-            best, best_rate = url, rate
-    if not best:
+        log(f"  {_where(url)}: {rate / 1e6:.1f} MB/s")
+        rates.append((rate, url))
+    return rates
+
+
+def fastest(
+    urls: Sequence[str],
+    size: int,
+    log: Callable[[str], None] = print,
+    *,
+    probe: int = PROBE,
+    clock: Callable[[], float] = time.monotonic,
+) -> str:
+    """Return the URL of @p urls that serves the archive fastest, by one range of @p probe bytes from its middle.
+
+    A host that answers with another size than @p size (another archive), an error or no answer within
+    PROBE_SECONDS is left out; what is read from the one chosen is checked as everywhere else (CRC-32, pins).
+    Raises OSError when no host answers.
+    """
+    rates = _rates(urls, size, log, probe=probe, clock=clock)
+    if not rates:
         msg = f"none of the archive's {len(urls)} hosts answers"
         raise OSError(msg)
-    return best
+    return max(rates, key=lambda rate: rate[0])[1]
 
 
 def _member_start(src: payload.Source, info: zipfile.ZipInfo) -> int:
@@ -175,19 +209,80 @@ def read_member(src: payload.Source, name: str, log: Callable[[str], None] = pri
     return out.getvalue()
 
 
+#: How much of each pinned member's source the ranking reads: a member is a few hundred kB, so how soon a host
+#: answers counts as much as its rate.
+PINNED_PROBE = 1 << 20
+
+
 @dataclass(frozen=True)
 class PinnedMember:
-    """One file in a vendor's remote zip, pinned by its size and SHA-256."""
+    """One file in a vendor's remote zip, pinned by its size and SHA-256.
+
+    Since interface 2.4 it may have more sources than its zip at @p url: @p mirrors, the same zip on other hosts,
+    and @p copies, URLs that serve the file itself. Both are keyword-only, so a subclass adds its own fields.
+    """
 
     url: str
     member: str
     size: int
     sha256: str
+    mirrors: tuple[str, ...] = field(default=(), kw_only=True)
+    copies: tuple[str, ...] = field(default=(), kw_only=True)
 
 
-def read_pinned(item: PinnedMember, log: Callable[[str], None] = print) -> bytes:
-    """Return a pinned member's data, read from its zip over HTTP ranges (CRC-32 checked, not yet the hash)."""
-    return read_member(payload.open_source(item.url, log), item.member, log)
+def _read_copy(url: str, size: int, log: Callable[[str], None]) -> bytes:
+    """Return a pinned member's copy: the file itself at @p url, which must be @p size bytes."""
+    src = payload.open_source(url, log)
+    if src.size != size:
+        msg = f"another file ({src.size} bytes)"
+        raise ValueError(msg)
+    return src.read_at(0, size)
+
+
+def read_pinned(
+    item: PinnedMember,
+    log: Callable[[str], None] = print,
+    *,
+    probe: int = PINNED_PROBE,
+    clock: Callable[[], float] = time.monotonic,
+) -> bytes:
+    """Return a pinned member's data from the fastest of its sources that gives the known file.
+
+    Every source is ranked by one range of @p probe bytes (a host that does not answer, or a copy of another
+    size, is left out), then read fastest first: the member out of a zip over HTTP ranges (CRC-32 checked), a
+    copy whole, each checked against the size and SHA-256. A source that fails or gives another file is left
+    out for the run and the next one is read. Raises web.DownloadError (an OSError) when none gives it.
+    """
+    zips = (item.url, *item.mirrors)
+    count = len(zips) + len(item.copies)
+    log(f"{item.member}: {count} source{'s' if count > 1 else ''}")
+    ranked = sorted(
+        [
+            *_rates(zips, None, log, probe=probe, clock=clock),
+            *_rates(item.copies, item.size, log, probe=probe, clock=clock),
+        ],
+        key=lambda rate: -rate[0],
+    )
+    for _rate, url in ranked:
+        try:
+            if url in item.copies:
+                data = _read_copy(url, item.size, log)
+            else:
+                data = read_member(payload.open_source(url, log), item.member, log)
+        except KeyError:
+            log(f"  {_where(url)}: no {item.member} in its zip, left out for this run")
+            continue
+        except (OSError, http.client.HTTPException, ValueError, zipfile.BadZipFile) as exc:
+            log(f"  {_where(url)}: {web.describe(exc)}, left out for this run")
+            continue
+        found = hashlib.sha256(data).hexdigest()
+        if found != item.sha256 or len(data) != item.size:
+            log(f"  {_where(url)}: another file (SHA-256 {found}), left out for this run")
+            continue
+        log(f"  {item.member} from {_where(url)}: {item.size} bytes, SHA-256 checked")
+        return data
+    msg = f"{item.member}: none of its {count} sources gives the known file (each one's reason is logged above)"
+    raise web.DownloadError(msg)
 
 
 def fetch_pinned[P: PinnedMember](
@@ -195,8 +290,8 @@ def fetch_pinned[P: PinnedMember](
 ) -> Path:
     """Put a pinned member at @p path unless it is there already; return the path.
 
-    Only its member is read from the archive (@p read, by default over HTTP ranges), a few MB of
-    an archive of gigabytes. A size or hash mismatch writes nothing.
+    Only its member is read from an archive (@p read, by default read_pinned: the fastest of its sources that
+    gives the known file), a few MB of an archive of gigabytes. A size or hash mismatch writes nothing.
     """
     if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == item.sha256:
         log(f"{path}: already there")
