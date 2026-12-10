@@ -465,11 +465,18 @@ class RestoreAllTests(unittest.TestCase):
         self.storage = f'"total_blocks": {SECTORS}\nUFS Current LUN Number: = 0x0'
         self.serial = "Serial Number: EDL1"
         self.commands: list[list[str]] = []
+        self.off_fails = False
+        self.left = True  # whether the device leaves USB after a power command (qualcomm.drain_until_gone)
 
     def edl(self, argv: list[str], _timeout: float = 60) -> str:
         self.commands.append(argv)
         if "printgpt" in argv:
             return f"{self.serial}\n{self.storage}"
+        if "reset" in argv:
+            if self.off_fails:
+                msg = "Command failed (1): Power command failed"
+                raise ValueError(msg)
+            return "Power command 'Off' sent successfully."
         at = argv.index("write-sector") if "write-sector" in argv else argv.index("read-sector")
         start = int(argv[at + 1]) * SECTOR
         if argv[at] == "write-sector":
@@ -490,6 +497,7 @@ class RestoreAllTests(unittest.TestCase):
         out = io.StringIO()
         with (
             patch.object(devicecli, "run", side_effect=self.edl),
+            patch.object(devicecli.qualcomm, "drain_until_gone", side_effect=lambda *_a, **_k: self.left),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
         ):
@@ -529,6 +537,27 @@ class RestoreAllTests(unittest.TestCase):
             code, out = self.execute()
             self.assertEqual(code, 1, message)
             self.assertIn(message, out)
+            self.assertEqual([c for c in self.commands if "write-sector" in c], [])
+
+    def test_a_loader_an_earlier_session_started_is_turned_off_for_edl_mode_by_hand(self):
+        # On Linux the loader keeps running between sessions: every later session meets it and names no serial.
+        self.serial = "Detected device mode: Firehose"
+        code, out = self.execute()
+        self.assertEqual(code, 1, out)
+        self.assertIn("turned off now", out)
+        self.assertIn("run this again", out)
+        words = [next(w for w in c if w in ("printgpt", "reset", "write-sector")) for c in self.commands]
+        self.assertEqual(words, ["printgpt", "reset"])  # nothing written
+        self.assertEqual(self.commands[-1][-2:], ["--mode", "Off"])
+
+    def test_a_loader_that_does_not_turn_off_leaves_it_to_the_power_key(self):
+        self.serial = "Detected device mode: Firehose"
+        for off_fails, left in ((True, True), (False, False)):
+            self.off_fails, self.left, self.commands = off_fails, left, []
+            code, out = self.execute()
+            self.assertEqual(code, 1, out)
+            self.assertIn("power key held 10 s", out)
+            self.assertNotIn("turned off now", out)
             self.assertEqual([c for c in self.commands if "write-sector" in c], [])
 
     def test_execution_needs_the_serial_edl_ng_and_a_work_folder_outside_the_backup(self):

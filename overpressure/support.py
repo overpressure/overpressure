@@ -4,8 +4,9 @@
     overpressure support-bundle FILE
 
 The zip holds about.txt (this overpressure, the headset's release, this computer's system), the installer's
-records of the headset under installer/ (out/install/<codename>/: each step's log and every workflow's state)
-and what the headset adds under headset/ (Headset.support_files: its own logs, its device's bundle). Every text
+records of the headset under installer/ (out/install/<codename>/: each step's log and every workflow's state),
+the logs of the evidence folders those name under evidence/ (where a stopped step's programs say why), and
+what the headset adds under headset/ (Headset.support_files: its own logs, its device's bundle). Every text
 file is masked: the values of the serial settings (recorded, a developer's .env, the environment), what the
 headset names (Headset.support_masks) and this computer's home folder; a binary file goes in as it is (a
 headset's own bundle masks itself). Nothing is sent anywhere: the owner reads the file and attaches it to a bug report.
@@ -40,6 +41,13 @@ SUFFIX = ".zip"
 SERIAL, HOME = "<serial>", "~"
 #: A shorter value is not masked: it would match all over the logs and says nothing about the headset.
 SHORTEST = 6
+#: How a step's log names the folder with its evidence (a headset's cycle: the programs it ran, their own logs).
+EVIDENCE = "evidence:"
+#: What of an evidence folder goes in: its logs and records, not the images and readbacks beside them; the newest
+#: folders the logs name, at most this many, and each file at most this big.
+EVIDENCE_FILES = (".log", ".json", ".txt")
+EVIDENCE_FOLDERS = 5
+EVIDENCE_BYTES = 2 << 20
 
 
 def identifiers(env: Path, environ: Mapping[str, str]) -> dict[str, str]:
@@ -64,6 +72,34 @@ def mask(text: str, found: Mapping[str, str]) -> str:
     for value in sorted(found, key=len, reverse=True):
         text = text.replace(value, found[value])
     return text
+
+
+def evidence_folders(logs: Path, out: Path) -> list[Path]:
+    """Return the evidence folders the step logs under @p logs name, those in @p out only, the newest last.
+
+    A step that stops says why in its own log, beside its evidence ("evidence: FOLDER"); the installer's log only
+    names the failed program. A folder named elsewhere, or gone, is left out.
+    """
+    named: list[Path] = []
+    for log in sorted(logs.rglob("*.log")) if logs.is_dir() else ():
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            text = line.strip()
+            if not text.startswith(EVIDENCE):
+                continue
+            folder = Path(text[len(EVIDENCE) :].strip()).expanduser()
+            if folder.is_dir() and out.resolve() in folder.resolve().parents and folder not in named:
+                named.append(folder)
+    return sorted(named, key=lambda folder: folder.stat().st_mtime)[-EVIDENCE_FOLDERS:]
+
+
+def copy_evidence(folders: list[Path], target: Path) -> None:
+    """Copy each evidence folder's logs and records (EVIDENCE_FILES, up to EVIDENCE_BYTES each) under @p target."""
+    for folder in folders:
+        for path in folder.rglob("*"):
+            if path.is_file() and path.suffix in EVIDENCE_FILES and path.stat().st_size <= EVIDENCE_BYTES:
+                copy = target / folder.name / path.relative_to(folder)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, copy)
 
 
 def headset_version(codename: str, root: Path) -> str:
@@ -123,6 +159,7 @@ def bundle(  # noqa: PLR0913  # the headset and the file; where things are keywo
         logs = records / headset.info.codename
         if logs.is_dir():
             shutil.copytree(logs, work / "installer", ignore=shutil.ignore_patterns("*.lock"))
+        copy_evidence(evidence_folders(logs, records.parent), work / "evidence")
         own = work / "headset"
         own.mkdir()
         try:

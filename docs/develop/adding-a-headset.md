@@ -350,7 +350,9 @@ window's backup card work.
 
 **Logs for a bug report.** The window's *Save logs…* (`overpressure support-bundle FILE`) writes one
 zip with the installer's records of the headset (each step's log, every workflow's state) and this computer's
-system, the serial settings' values and the home folder masked in every text file.
+system, the serial settings' values and the home folder masked in every text file. A step's log that names its
+evidence (a line `evidence: FOLDER`, a folder under the data folder's `out/`) brings that folder's `.log`, `.json`
+and `.txt` files along, up to 2 MiB each, from the five newest such folders.
 `Headset.support_files(folder)` adds the plugin's own files there: its tools' logs, its device's own bundle.
 `Headset.support_masks()` names what else the zip must not show, each value with what it becomes, such as a code
 derived from the headset's chip that its tools log: masked in every text file as the serials are.
