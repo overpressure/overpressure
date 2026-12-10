@@ -19,6 +19,8 @@ cuts off a write to the headset: it finishes first.
 
 - which overpressure, which release of the headset's plugin and which system this computer runs;
 - what the installer recorded about the headset: each step's log and every workflow's state;
+- the logs of the evidence folders those name (`out/cycle-...`), where a stopped step's programs say why, without
+  the images and readbacks beside them;
 - the headset's own files, such as its tools' logs.
 
 Nothing is sent anywhere.

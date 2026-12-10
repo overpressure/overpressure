@@ -123,6 +123,36 @@ class BundleTests(unittest.TestCase):
             text = archive.read("installer/unlock.log").decode()
         self.assertEqual(text, f">> fastboot -s {support.SERIAL} oem <code> unlock\nab\n")  # "ab": too short
 
+    def test_the_logs_of_the_evidence_folders_the_logs_name_are_in_it_masked(self):
+        # A stopped cycle names its evidence; why it stopped is only in the log of the program it ran there.
+        cycle = self.folder / "out" / "cycle-20261206-223335"
+        (cycle / "restore-all" / "images").mkdir(parents=True)
+        (cycle / "restore-all.log").write_text(f"Serial Number: {SERIAL}\nerror: names no serial\n", encoding="utf-8")
+        (cycle / "restore-all" / "progress.json").write_text("{}", encoding="utf-8")
+        (cycle / "restore-all" / "images" / "boot.img").write_bytes(b"\0" * 16)  # an image: never in it
+        (cycle / "huge.log").write_bytes(b"x" * (support.EVIDENCE_BYTES + 1))
+        elsewhere = self.folder / "private"
+        elsewhere.mkdir()
+        (elsewhere / "notes.txt").write_text("not the installer's", encoding="utf-8")
+        log = self.records / "owned" / "restore" / "restore-all.log"
+        log.write_text(
+            f"STOPPED: python3 failed (1); see restore-all.log\nevidence: {cycle}\nevidence: {elsewhere}\n"
+            f"evidence: {self.folder / 'out' / 'gone'}\n",
+            encoding="utf-8",
+        )
+        with self.bundle(Owned()) as archive:
+            names = archive.namelist()
+            text = archive.read("evidence/cycle-20261206-223335/restore-all.log").decode()
+        self.assertEqual(  # no image, no huge log, nothing from a folder outside out/
+            {n for n in names if n.startswith("evidence/")},
+            {
+                "evidence/cycle-20261206-223335/restore-all.log",
+                "evidence/cycle-20261206-223335/restore-all/progress.json",
+            },
+        )
+        self.assertNotIn(SERIAL, text)
+        self.assertIn("error: names no serial", text)
+
     def test_the_headset_s_identifiers_failing_saves_the_logs_and_says_they_are_not_masked(self):
         with self.bundle(Unlisted()) as archive:
             names = archive.namelist()

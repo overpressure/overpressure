@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -103,12 +104,27 @@ def image_arg(text: str) -> tuple[str, Path]:
     return label, Path(file)
 
 
+def _turn_off(program: Path | str, loader: Path) -> bool:
+    """Turn off an EDL device whose loader an earlier session started (Firehose's power off); tell whether it left.
+
+    That loader names no serial, and on Linux it keeps running between sessions, so every later session meets it:
+    only EDL mode entered afresh, by hand from off, names the serial again. Nothing is written. On Linux the loader
+    powers off only once its last message is read (qualcomm.drain_until_gone).
+    """
+    try:
+        run([str(a) for a in qualcomm.edl_ng(program, loader, "reset", "--mode", "Off")], 60)
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+    return qualcomm.drain_until_gone(time)
+
+
 def restore_all(args: argparse.Namespace, manifest: dict) -> None:
     """Write the whole verified backup back over EDL, each write read back (qualcomm.write_back); preview by default.
 
     Before any write, one read-only session at edl-ng's debug level names the serial, which must be
     @p args.edl_serial (the settings'), and each LUN's own size, which must be the backup's: a broken partition
-    table does not change them. userdata and metadata get zeros at their start, the other partitions a
+    table does not change them. A device that names no serial runs an earlier session's loader: it is turned off
+    (_turn_off), for EDL mode by hand. userdata and metadata get zeros at their start, the other partitions a
     backup leaves out stay as they are. The headset stays in EDL mode afterwards.
     """
     plan = qualcomm.write_back_plan(args.backup, manifest)
@@ -136,10 +152,17 @@ def restore_all(args: argparse.Namespace, manifest: dict) -> None:
         raise ValueError(msg)
     output = run([str(a) for a in qualcomm.edl_ng(program, args.loader, "--loglevel", "Debug", "printgpt")], 300)
     if not qualcomm.serial_shown(output):
-        msg = (
-            "the EDL device runs an earlier session's loader and names no serial: nothing was written; power the "
-            "headset off (power key held 10 s), then hold both volume buttons while plugging in USB, and run this first"
-        )
+        if _turn_off(program, args.loader):
+            msg = (
+                "the EDL device ran an earlier session's loader, which names no serial: nothing was written; it is "
+                "turned off now: hold both volume buttons while plugging in USB, and run this again"
+            )
+        else:
+            msg = (
+                "the EDL device runs an earlier session's loader and names no serial: nothing was written; power the "
+                "headset off (power key held 10 s), then hold both volume buttons while plugging in USB, and run this "
+                "again"
+            )
         raise RuntimeError(msg)
     qualcomm.check_edl_serial(output, args.edl_serial)
     backup = {lun: qualcomm.backup_lun_sectors(args.backup, lun) for lun in manifest["luns"]}
