@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from overpressure import backup, stockcheck
+from overpressure import backup, lp, stockcheck
 
 #: The vendor's images, as a build's OTA holds them; the backup's partitions are longer (zero-padded).
 IMAGES = {"xbl": b"xbl image " * 100, "aop": b"aop image " * 50, "boot": b"boot image " * 300}
@@ -75,6 +75,34 @@ class CheckTests(unittest.TestCase):
         self.partitions["lun5/aop.img"] = IMAGES["aop"]
         self.write()
         self.assertEqual(stockcheck.check(self.folder, "b", PINS).missing, ("aop",))
+
+    def super_with(self, vendor: bytes, odm: bytes) -> None:
+        """Put a super with logical partitions vendor and odm, holding @p vendor and @p odm, into the backup."""
+        layout = lp.Layout(size=8 << 20, alignment=1 << 20, alignment_offset=0)
+        region, extents = lp.build(layout, "main", 0, [("vendor", 1 << 20), ("odm", 1 << 20)])
+        image = bytearray(region) + bytearray(layout.size - len(region))
+        for name, data in (("vendor", vendor), ("odm", odm)):
+            start = extents[name][0].start
+            image[start : start + len(data)] = data
+        self.partitions["lun0/super.bin"] = bytes(image)
+        self.write()
+
+    def test_a_logical_partition_is_read_inside_super(self):
+        vendor, odm = b"vendor image " * 1000, b"odm image " * 100
+        self.super_with(vendor, odm)
+        pins = (pin("vendor", vendor), pin("odm", odm), pin("product", b"product"))
+        pins = tuple(stockcheck.Pin(p.partition, p.size, p.sha256, within="super") for p in pins)
+        result = stockcheck.check(self.folder, "b", (*pins, PINS[0]))
+        self.assertEqual((result.matched, result.differs, result.missing), (("vendor", "odm", "xbl"), (), ("product",)))
+        self.super_with(vendor, b"ODM image " + odm[10:])
+        self.assertEqual(stockcheck.check(self.folder, "b", pins).differs, ("odm",))
+
+    def test_without_super_or_its_metadata_the_logical_partitions_are_missing(self):
+        within = stockcheck.Pin("vendor", 4, "0" * 64, within="super")
+        self.assertEqual(stockcheck.check(self.folder, "b", (within,)).missing, ("vendor",))
+        self.partitions["lun0/super.bin"] = bytes(1 << 20)
+        self.write()
+        self.assertEqual(stockcheck.check(self.folder, "b", (within,)).missing, ("vendor",))
 
 
 if __name__ == "__main__":
