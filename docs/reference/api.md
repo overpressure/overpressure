@@ -1,6 +1,6 @@
 # Plugin API reference
 
-**TL;DR.** Every name a headset may use in plugin API 2.4, `overpressure.api.v2`: its
+**TL;DR.** Every name a headset may use in plugin API 2.5, `overpressure.api.v2`: its
 modules, and in each its functions and classes with their signatures, dataclass fields and constants, each
 with the first paragraph of its documentation. A headset imports only these
 (`from overpressure.api.v2 import REPO, qualcomm`, `from overpressure.api.v2.headset import Headset, Step`).
@@ -55,6 +55,7 @@ first paragraph.
 | [`roles`](#roles) | the building blocks of a headset's workflows |
 | [`runner`](#runner) | a step's command line |
 | [`ssh`](#ssh) | SSH with the project's key |
+| [`stockcheck`](#stockcheck) | Plugin API 2 (since 2.5): a backup's stock partitions against a known-good build |
 | [`storage`](#storage) | the read-only storage policy |
 | [`tools`](#tools) | the pinned host tools |
 | [`update`](#update) | a headset's update: its build tree, manifest and signature |
@@ -595,7 +596,7 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 
 `overpressure.api.v2.headset`: the headset, its steps, workflows and finished page ([source](../../overpressure/headset.py)).
 
-- `SUPPORTED: dict[int, int] = {2: 4}`: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
+- `SUPPORTED: dict[int, int] = {2: 5}`: The plugin API, MAJOR.MINOR (docs/develop/adding-a-headset.md#the-plugin-api): each major this overpressure runs, with its newest minor. A minor only adds to its major; a change that breaks one makes a new major, and the old one stays, as its module overpressure.api.vMAJOR, until it is retired (RETIRED).
 - `API = f"{max(SUPPORTED)}.{SUPPORTED[max(SUPPORTED)]}"`: The newest interface: what a new headset is made for.
 - `RETIRED: dict[int, str] = {1: "2026.11.0b1"}`: The majors this overpressure no longer runs, each with the last overpressure version that ran it.
 - `MANIFEST = "headset.json"`: A headset folder's description of itself: devices/<codename>/headset.json.
@@ -1685,6 +1686,25 @@ The interface's package itself ([source](../../overpressure/api/v2/__init__.py))
 - `PUBLIC_KEY`: The ask for the owner's own public key, which a headset's install enrolls beside this computer's.
 - `NO_PUBLIC_KEY`
 - `ask_public_key(ctx: Context) -> str`: Ask for the owner's own public key until the answer is one; return its line, empty for none.
+
+## stockcheck
+
+`overpressure.api.v2.stockcheck`: Plugin API 2 (since 2.5): a backup's stock partitions against a known-good build ([source](../../overpressure/stockcheck.py)).
+
+- `CHUNK = 1 << 20`: How much of an image is read at a time.
+- class `Pin` (@dataclass(frozen=True)): A partition's known-good image: its size and SHA-256.
+  - `partition: str`
+  - `size: int`
+  - `sha256: str`
+- class `Result` (@dataclass(frozen=True)): What check() found for one build: the partitions that match, that differ and that the backup doesn't hold.
+  - `build: str`
+  - `matched: tuple[str, ...]`
+  - `differs: tuple[str, ...]`
+  - `missing: tuple[str, ...]`
+  - property `ok(self) -> bool`: Tell whether every pinned partition is in the backup and matches.
+  - `summary(self) -> str`: Return the result in one line, for a log.
+- `prefix_sha256(path: Path, size: int) -> str | None`: Return the SHA-256 of the first @p size bytes of @p path; None when it is shorter.
+- `check(folder: Path, build: str, pins: Iterable[Pin]) -> Result`: Compare the backup in @p folder with @p build's @p pins, partition by partition.
 
 ## storage
 
