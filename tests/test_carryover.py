@@ -82,6 +82,20 @@ class CarryOverTests(unittest.TestCase):
         self.assertEqual((self.new / "out" / "dev" / "known_hosts").read_text(encoding="utf-8"), "newer")
         self.assertFalse((self.new / "out" / "userspace").exists())  # only the recovery client's files
 
+    def test_the_files_the_settings_name_come_too(self):
+        """A setting that names a file is half a setting where the file stays behind."""
+        localconfig.save_owner_settings(
+            {"ssh_public_key": "out/dev/owner-key.pub", "ssh_private_key": "out/dev/owner-key"}, self.old
+        )
+        (self.old / "out" / "dev" / "owner-key.pub").write_text("owner key", encoding="utf-8")
+        (self.old / "out" / "dev" / "owner-key").write_text("owner key", encoding="utf-8")
+        brought = carryover.carry(self.old, self.new, say=lambda _text: None)
+        self.assertIn("the file your settings name (out/dev/owner-key.pub)", brought)
+        self.assertEqual((self.new / "out" / "dev" / "owner-key.pub").read_text(encoding="utf-8"), "owner key")
+        self.assertEqual(localconfig.owner_settings(self.new)["ssh_public_key"], "out/dev/owner-key.pub")
+        self.assertFalse((self.new / "out" / "dev" / "owner-key").exists())  # the private key stays by its location
+        self.assertEqual(localconfig.owner_settings(self.new)["ssh_private_key"], "out/dev/owner-key")
+
     def test_a_folder_beside_it_that_cannot_be_entered_is_passed_by(self):
         locked = self.root / "systemd-private-x"
         locked.mkdir()

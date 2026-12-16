@@ -94,10 +94,11 @@ other requests.
 
 Bringing it over ([overpressure/carryover.py](../../overpressure/carryover.py)): the backup moves (a rename on the
 same disk) and the rest is copied, replacing nothing the data root has, and the earlier folder gets a `MOVED.txt`
-that says where its backup went. The settings and records merge key by key, and where the earlier folder's programs
-came from (a tool of its own in its `cache/`) stays behind: the fetched tools count here. *Start fresh* is
-remembered (`out/carried-over.json`), and a checkout is never asked. `overpressure carry-over [FOLDER]` does the same
-from a terminal.
+that says where its backup went. The settings and records merge key by key, and the file they name comes too:
+the owner's public key, which overpressure writes itself (the private key is kept by its location only and
+stays). Where the earlier folder's programs came from (a tool of its own in its `cache/`) stays behind: the
+fetched tools count here. *Start fresh* is remembered (`out/carried-over.json`), and a checkout is never
+asked. `overpressure carry-over [FOLDER]` does the same from a terminal.
 
 ## Versions
 

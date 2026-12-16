@@ -11,8 +11,9 @@ the headsets downloaded into devices/. A fresh folder finds the earlier one besi
 the backup moves (a rename on the same disk; it is too large to keep twice), the rest is copied, and nothing
 that is here already is replaced. The SSH key and records overpressure's recovery client keeps under out/ come
 too, by name, whatever release of the headset came along; a headset names the other files its way back needs
-(Headset.backup_set): those are copied too. The window asks on its first start in a fresh folder;
-`overpressure carry-over [FOLDER]` does it from a terminal.
+(Headset.backup_set): those are copied too. The owner's public key setting names a file overpressure writes
+itself: that comes as well, or the settings arrive naming a file this folder never had. The window asks on its
+first start in a fresh folder; `overpressure carry-over [FOLDER]` does it from a terminal.
 """
 
 from __future__ import annotations
@@ -299,6 +300,7 @@ def carry(
         count.start(f"Copying {words}")
         _copy(src, dst, count)
         brought.append(words)
+    brought += _owner_files(old, root, count)
     brought += _headsets_files(old, root, headset_files, count)
     if backup:
         say(f"Moving the backup from {old / BACKUP} ...")
@@ -385,6 +387,29 @@ def _settings(old: Path, root: Path) -> list[str]:
         localconfig.record(found, root)
     moved = localconfig.migrate(old / SETTINGS, root) if (old / SETTINGS).is_file() else []
     return ["your settings and what overpressure knows about the headset"] if owner or found or moved else []
+
+
+def _owner_files(old: Path, root: Path, count: _Count) -> list[str]:
+    """Copy the file the owner's public key setting names that ROOT lacks and OLD holds.
+
+    _settings brings the settings key by key; a setting that names a file only works where the file comes
+    too. Left behind, the carried-over settings name a file this folder never had, and the step that reads
+    it fails: ssh.authorized_keys raises "{PICO4_SSH_PUBLIC_KEY}: no file ...". Only the public key comes:
+    overpressure writes that file itself (pasted in Settings, or the install's own), while ssh_private_key
+    is kept by its location only — never read or copied (localconfig, serve.py) — so it stays where the
+    owner keeps it.
+    """
+    owner = localconfig.owner_settings(root)  # after _settings: the merged settings, ROOT's own kept
+    value = owner.get("ssh_public_key")
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        return []  # nothing named, or a place outside the two folders
+    src, dst = old / value, root / value
+    if not _there(src, file=True) or _there(dst, file=True):
+        return []  # OLD lacks it, or ROOT has its own already
+    count.total += _size(src)
+    count.start(f"Copying {value}")
+    _copy(src, dst, count)
+    return [f"the file your settings name ({value})"]
 
 
 def question(old: Path) -> str:
